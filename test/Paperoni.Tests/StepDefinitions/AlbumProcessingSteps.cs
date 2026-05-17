@@ -104,7 +104,8 @@ public class AlbumProcessingSteps
         services.AddSingleton<AlbumWorkingDirectory>(_ => new AlbumWorkingDirectory { DownloadBasePath = _tempBase });
         services.AddSingleton<AlbumIdAccessor>();
         services.AddSingleton<ITelegramReplier>(_telegram);
-        services.AddAiService();
+        services.AddSingleton<FakeAiService>();
+        services.AddSingleton<IAiService>(sp => sp.GetRequiredService<FakeAiService>());
         services.AddImageProcessing();
         services.AddAlbumProcessor();
         services.AddSingleton<IConfiguration>(config);

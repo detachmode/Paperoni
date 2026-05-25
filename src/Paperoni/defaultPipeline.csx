@@ -86,7 +86,12 @@ dann die einzelnen Artikel als Tabelle
 
 string GetFilename(AlbumNote note)
 {
-    var safeTitle = MarkdownHelper.AutoFixDate(note.Title ?? "Unknown");
+    if (string.IsNullOrWhiteSpace(note.Title))
+    {
+        throw new InvalidOperationException("Title is empty — the LLM must provide a title.");
+    }
+
+    var safeTitle = MarkdownHelper.AutoFixDate(note.Title);
     return MarkdownHelper.SanitizeFilename(safeTitle);
 }
 

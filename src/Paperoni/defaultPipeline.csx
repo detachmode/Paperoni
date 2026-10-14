@@ -84,6 +84,42 @@ list the individual items as a table
 
 """;
 
+void Validate(AlbumNote note, ValidationContext context)
+{
+    context.Assert(!string.IsNullOrWhiteSpace(note.Title),
+        "Title must not be empty. Use the format: YYYY-MM-DD Category Counterparty Tags.");
+    context.Assert(!string.IsNullOrWhiteSpace(note.DocumentType),
+        "DocumentType must not be empty.");
+    context.Assert(!string.IsNullOrWhiteSpace(note.Counterparty),
+        "Counterparty must not be empty. Use the issuer, company, person, or other party visible in the document.");
+    context.Assert(!string.IsNullOrWhiteSpace(note.Importance),
+        "Importance must be high, medium, or low.");
+    context.Assert(!string.IsNullOrWhiteSpace(note.Area),
+        "Area must not be empty. Use one of: Car, Motorcycle, Health, Cooking, Housing, Work, Finance, Other.");
+    context.Assert(!string.IsNullOrWhiteSpace(note.MarkdownBody),
+        "MarkdownBody must not be empty and must include the requested summary and key facts.");
+    context.Assert(note.Tags is { Length: >= 3 and <= 6 },
+        "Tags must contain 3 to 6 relevant tags.");
+
+    if (note.Tags is not null)
+    {
+        context.Assert(note.Tags.All(tag => !string.IsNullOrWhiteSpace(tag)),
+            "Tags must not contain empty entries.");
+    }
+
+    if (!string.IsNullOrWhiteSpace(note.DocumentDate))
+    {
+        context.Assert(DateTime.TryParse(note.DocumentDate, out _),
+            "DocumentDate must be a parseable date, or empty when no date is visible.");
+    }
+
+    if (note.Amount.HasValue)
+    {
+        context.Assert(note.Amount.Value >= 0,
+            "Amount must not be negative.");
+    }
+}
+
 string GetFilename(AlbumNote note)
 {
 	Log("The AI returned following response:");

@@ -3,6 +3,7 @@ services:
     image: ghcr.io/detachmode/paperoni:latest
     restart: on-failure:3
     environment:
+      DOTNET_gcServer: "0"
       Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
 
       # Local LLM endpoint (example: llama.cpp server)

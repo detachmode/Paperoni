@@ -126,9 +126,25 @@ Processing behaviour is defined by a C# script (`.csx`). The script controls:
 - **Prompt** — the system prompt and extraction rules
 - **Filename** — how the LLM result maps to a safe filename
 - **Format** — the Markdown output (including YAML frontmatter)
+- **Validate** — optional custom validation that can ask the LLM to fix a parsed response
 
 The default script is [`src/Paperoni/defaultPipeline.csx`](./src/Paperoni/defaultPipeline.csx). To customize, copy it and point `Ai:ScriptFilePath` to your copy.
 The script is reloaded on every album, so changes take effect immediately. Also check the logs on startup to see if the script has compilation errors.
+
+Required script conventions:
+
+| Convention | Type | Description |
+|---|---|---|
+| `Schema` | `Type` | Record type used to generate the JSON schema for the LLM response |
+| `Prompt` | `string` | Instructions sent to the LLM |
+| `GetFilename(T)` | `string` | Maps the parsed LLM result to the base filename for `.md` and `.pdf` output |
+| `Format(T)` | `string` | Maps the parsed LLM result to the final Markdown content |
+
+Optional script convention:
+
+| Convention | Type | Description |
+|---|---|---|
+| `Validate(T)` | `void` | Throws `ValidationException` when a parsed response is invalid. Paperoni sends the validation failures back to the LLM and retries according to `Ai__MaxRetries`. |
 
 Example of the default Markdown output:
 

@@ -2,13 +2,21 @@ using OpenTelemetry;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Paperoni;
-using Paperoni.Ai;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
-using Paperoni.ImageProcessing;
 using Paperoni.Telegram;
 using Serilog;
 using ActivityExtensions = Paperoni.Diagnostics.ActivityExtensions;
+
+if (args.Contains(WorkerEntrypoint.ValidateScriptArg))
+{
+    return await WorkerEntrypoint.RunValidateScriptAsync(args);
+}
+
+if (args.Contains(WorkerEntrypoint.ProcessAlbumArg))
+{
+    return await WorkerEntrypoint.RunProcessAlbumAsync(args);
+}
 
 Console.WriteLine($"Paperoni starting...");
 
@@ -21,7 +29,7 @@ try
 catch (IOException)
 {
     Console.Error.WriteLine("Another instance of Paperoni is already running.");
-    return;
+    return 1;
 }
 
 SplashScreen.Render();
@@ -32,9 +40,7 @@ var builder = Host.CreateApplicationBuilder(args);
 var smokeTestInPipeline = builder.Configuration.GetValue("SmokeTestInPipeline", false);
 
 builder.Services.AddDiagnostics(builder.Configuration);
-builder.Services.AddAiService(builder.Configuration);
-builder.Services.AddAlbumProcessor(builder.Configuration);
-builder.Services.AddImageProcessing(builder.Configuration);
+builder.Services.AddDaemonAlbumProcessor(builder.Configuration);
 
 if (!smokeTestInPipeline)
 {
@@ -48,6 +54,7 @@ else
 }
 
 var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
+builder.Services.AddHostedService<MetricsServerService>();
 
 builder.Services.AddSerilog(config =>
 {
@@ -75,6 +82,7 @@ builder.Services.AddOpenTelemetry()
 
 var host = builder.Build();
 
-await host.Services.ValidatePipelineScript();
+await SubprocessAlbumWorkRunner.ValidatePipelineScriptAsync();
 
 host.Run();
+return 0;

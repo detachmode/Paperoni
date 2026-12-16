@@ -86,7 +86,11 @@ public static class DependencyInjection
                         Endpoint = new Uri(aiSettings.Endpoint),
                         NetworkTimeout = TimeSpan.FromSeconds(aiSettings.TimeoutSeconds)
                     });
-                return openAiClient.GetChatClient(aiSettings.Model).AsIChatClient();
+                var workingDir = configuration["PaperoniWorkingDirectory"] ?? "/data";
+                return new UsageTrackingChatClient(
+                    openAiClient.GetChatClient(aiSettings.Model).AsIChatClient(),
+                    aiSettings.Model,
+                    workingDir);
             })
             .UseFunctionInvocation();
 

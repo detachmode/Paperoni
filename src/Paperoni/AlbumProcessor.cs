@@ -6,6 +6,7 @@ namespace Paperoni;
 
 internal sealed class AlbumProcessor(
     AlbumQueue queue,
+    WorkingDirectory workingDirectory,
     IAlbumWorkRunner workRunner,
     ITelegramReplier telegram,
     AlbumIdAccessor albumIdAccessor,
@@ -16,7 +17,7 @@ internal sealed class AlbumProcessor(
         while (!stoppingToken.IsCancellationRequested)
         {
             WorkItem? item = null;
-            bool success = false;
+            var success = false;
             try
             {
                 item = await queue.Dequeue(stoppingToken);
@@ -27,29 +28,56 @@ internal sealed class AlbumProcessor(
                 {
                     scope.SetTag("isRetry", item.IsRetry);
                     scope.SetTag("forceLlmCrop", item.ForceLlmCrop);
+                    scope.SetTag("skipCrop", item.SkipCrop);
 
                     using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.MessageId });
                     logger.ProcessingAlbum(item.IsRetry);
                     success = await workRunner.RunAsync(item, () => queue.PendingCount, stoppingToken);
                 });
-
-                albumIdAccessor.Id = null;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                albumIdAccessor.Id = null;
                 break;
             }
             catch (Exception e)
             {
-                albumIdAccessor.Id = null;
                 logger.AlbumProcessingFailed(e, item?.MessageId);
+            }
+            finally
+            {
+                albumIdAccessor.Id = null;
+                if (item is not null)
+                {
+                    RecordOutcome(item.MessageId, success);
+                    queue.Complete(item.MessageId);
+                }
             }
 
             if (success && queue.PendingCount == 0)
             {
                 await telegram.DeleteDashboard();
             }
+        }
+    }
+
+    private void RecordOutcome(int id, bool success)
+    {
+        var path = Path.Combine(workingDirectory.BasePath, id.ToString());
+        var marker = Path.Combine(path, "failed");
+        try
+        {
+            if (success)
+            {
+                File.Delete(marker);
+            }
+            else if (Directory.Exists(path))
+            {
+                File.WriteAllText(marker, "");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Unable to update status for album {Id}", id);
         }
     }
 }

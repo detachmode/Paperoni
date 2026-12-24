@@ -19,6 +19,7 @@ internal static class WorkerEntrypoint
     public const string PendingArg = "--pending";
     public const string RetryArg = "--retry";
     public const string ForceLlmCropArg = "--force-llm-crop";
+    public const string SkipCropArg = "--skip-crop";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task<int> RunValidateScriptAsync(string[] args)
@@ -46,7 +47,7 @@ internal static class WorkerEntrypoint
     {
         if (!TryParseProcessAlbumArgs(args, out var item, out var pendingCount))
         {
-            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry] [--force-llm-crop]");
+            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry] [--force-llm-crop] [--skip-crop]");
             return 2;
         }
 
@@ -58,7 +59,7 @@ internal static class WorkerEntrypoint
         builder.Services.AddAlbumWorkerServices(builder.Configuration, logConfig: false);
         builder.Services.AddImageProcessing(builder.Configuration);
 
-        if (!smokeTestInPipeline)
+        if (!smokeTestInPipeline && item.MessageId > 0 && builder.Configuration.GetValue("Telegram:Enabled", true))
         {
             builder.Services.AddTelegramClient(builder.Configuration, logConfig: false);
         }
@@ -145,7 +146,7 @@ internal static class WorkerEntrypoint
             return false;
         }
 
-        item = new WorkItem(albumId.Value, isRetry, forceLlmCrop);
+        item = new WorkItem(albumId.Value, isRetry, forceLlmCrop, args.Contains(SkipCropArg));
         return true;
     }
 }

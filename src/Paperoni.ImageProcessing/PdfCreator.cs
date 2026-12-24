@@ -29,7 +29,7 @@ internal sealed class PdfCreator(
     }
 
     public async Task CreatePdf(int messageId, Func<string, Task>? statusCallback = null, bool forceLlmCrop = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool skipCrop = false)
     {
         await Tracer.TraceAsync<PdfCreator>(async scope =>
         {
@@ -44,12 +44,14 @@ internal sealed class PdfCreator(
             scope.SetTag("imageCount", originalImages.Count);
             scope.SetTag("title", aiResult.Filename);
 
-            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, forceLlmCrop, cancellationToken);
+            var mode = skipCrop ? CroppingMode.Off : forceLlmCrop ? CroppingMode.ForceLlm : croppingOptions.Mode;
+            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, mode, cancellationToken);
 
             var pdfBytes = PdfMerger.MergeToPdf(processedData.Select(i => i.ImprovedImage));
             var pdfPath = Path.Combine(downloadPath, $"{aiResult.Filename}.pdf");
 
-            await File.WriteAllBytesAsync(pdfPath, pdfBytes, cancellationToken);
+            await File.WriteAllBytesAsync(pdfPath + ".tmp", pdfBytes, cancellationToken);
+            File.Move(pdfPath + ".tmp", pdfPath, overwrite: true);
             sw.Stop();
 
             scope.SetTag("file", Path.GetFileName(pdfPath));
@@ -83,9 +85,8 @@ internal sealed class PdfCreator(
         => AutoCorrect(imageData, s_defaultOptions, ct);
 
     public async Task<List<AutoCorrectImageResult>> AutoCorrect(List<string> originalImages, string workingDirectoryPath,
-        Func<string, Task>? statusCallback, bool forceLlmCrop, CancellationToken cancellationToken)
+        Func<string, Task>? statusCallback, CroppingMode mode, CancellationToken cancellationToken)
     {
-        var mode = forceLlmCrop ? CroppingMode.ForceLlm : croppingOptions.Mode;
         using var llmSemaphore = new SemaphoreSlim(Math.Max(1, croppingOptions.LlmMaxConcurrency));
 
         var tasks = originalImages.Select((imageFile, index) => Tracer.TraceAsync<PdfCreator, AutoCorrectImageResult>(async scope =>

@@ -1,12 +1,24 @@
 # Paperoni
 
-Send photos of documents to a Telegram bot — Paperoni generates structured Markdown notes and A4 PDFs, ready for your vault or archive.
+Upload photos in your browser or send them to the Telegram bot. Paperoni generates a Markdown note and an A4 PDF for each album.
 
-<!-- TODO: add screenshot showing Telegram app with sent photos, and the generated Markdown + PDF output side by side -->
+## Review albums in the browser
+
+Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. Choose **New album** to upload up to 20 JPEG or PNG photos in page order. Keep the entire request under 30 MB. You can include a caption for the pipeline.
+
+Select a recent album from either source. Switch between **PDF** and **Markdown** to preview or download the finished files. PDF preview uses the browser's PDF viewer. Markdown preview displays front matter separately and disables HTML, external images and links.
+
+**Redo album** runs the full pipeline again and replaces the published files. Select **Redo without auto-trim** to keep the full page for that run. Other image corrections still apply. The next run uses your configured crop mode.
+
+The list covers the working directory retention period (seven days by default). Older installations need both the retained PDF and the original published Markdown for a preview. Cleanup removes retained previews and photos. Published files stay in the output folders.
+
+The UI has no login. Anyone with access can read every retained album and trigger AI requests. Keep it on a trusted machine. The Compose examples bind the published port to loopback. Other containers on the same Docker network can also reach the server.
+
+For browser-only use, replace the `Telegram__BotToken` line in Compose with `Telegram__Enabled: "false"`.
 
 ## What it does
 
-1. You send photos of documents (receipts, invoices, contracts, etc.) to a Telegram bot — individually or as an album
+1. You upload photos of documents such as receipts, invoices and contracts
 2. Paperoni processes the images (perspective correction, grayscale, configurable contrast/shadow correction)
 3. An LLM extracts structured data: title, date, counterparty, tags, category, importance, and a Markdown summary
 4. A formatted Markdown file and an A4 PDF are saved to your output directory (like an Obsidian a vault)
@@ -24,7 +36,10 @@ services:
   paperoni:
     image: ghcr.io/detachmode/paperoni:latest
     restart: on-failure:3
+    ports:
+      - "127.0.0.1:5080:5080"
     environment:
+      Web__Container: "true"
       Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
       Ai__Endpoint: "http://host.docker.internal:2276"
       Ai__Model: "qwen-3.6-35b-a3b-q4"
@@ -52,7 +67,10 @@ services:
   paperoni:
     image: ghcr.io/detachmode/paperoni:latest
     restart: on-failure:3
+    ports:
+      - "127.0.0.1:5080:5080"
     environment:
+      Web__Container: "true"
       Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
       Ai__Endpoint: "https://opencode.ai/zen/go/v1"
       Ai__Model: "qwen3.6-plus"
@@ -79,8 +97,9 @@ Send photos to the bot and check your `output/` folder.
 
 Download binaries at [GitHub Releases](https://github.com/detachmode/paperoni/releases) for Windows (x64), Linux (x64, arm64), and macOS (x64, arm64).
 
-Modify the appsettings.json:
-- set Telegram BotToken
+Install the ASP.NET Core 10 runtime and configure `appsettings.json`.
+- set Telegram BotToken or set Telegram Enabled to false
+- set the Markdown and PDF output paths
 - set AI model and endpoint
 
 ## Configuration
@@ -91,7 +110,7 @@ All settings are configured via environment variables or `appsettings.json`. Use
 
 | Setting | Description |
 |---|---|
-| `Telegram__BotToken` | Telegram bot token |
+| `Telegram__BotToken` | Telegram bot token when Telegram is enabled |
 | `Ai__Endpoint` | OpenAI-compatible endpoint URL (local or cloud) |
 | `Ai__Model` | Model name for your LLM |
 | `AlbumProcessing__MarkdownOutputPath` | Where to save generated Markdown files |
@@ -101,6 +120,9 @@ All settings are configured via environment variables or `appsettings.json`. Use
 
 | Setting | Default | Description |
 |---|---|---|
+| `Telegram__Enabled` | `true` | Set to false for browser-only use |
+| `Web__Port` | `5080` | Local browser port. Set to 0 to disable the UI |
+| `Web__Container` | `false` | Listen on all interfaces inside Docker. Publish only to host loopback |
 | `Ai__ApiKey` | — | API key (required for remote/cloud endpoints) |
 | `Ai__TimeoutSeconds` | `600` | Request timeout |
 | `Ai__MaxRetries` | `2` | Retries on failure |

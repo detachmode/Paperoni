@@ -88,3 +88,4 @@ Desktop.ini
 [Pp]ackages/
 node_modules/
 /FakeDocuments
+/.codegraph/

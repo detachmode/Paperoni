@@ -25,5 +25,7 @@ RUN case "$TARGETARCH" in \
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0
 WORKDIR /app
+ENV DOTNET_gcServer=0 \
+    DOTNET_GCConserveMemory=9
 COPY --from=build /app .
 ENTRYPOINT ["./Paperoni"]

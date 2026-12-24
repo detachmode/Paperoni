@@ -7,8 +7,8 @@ namespace Paperoni.Telegram;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddTelegramPhotoAlbumCollector(this IServiceCollection collection,
-        IConfiguration configuration)
+    public static IServiceCollection AddTelegramClient(this IServiceCollection collection,
+        IConfiguration configuration, bool logConfig = true)
     {
         collection.AddOptions<TelegramSettings>()
             .Bind(configuration.GetSection("Telegram"))
@@ -18,8 +18,12 @@ public static class DependencyInjection
         collection.AddSingleton<TelegramSettings>(sp =>
         {
             var settings = sp.GetRequiredService<IOptions<TelegramSettings>>().Value;
-            Console.WriteLine("Telegram:");
-            Console.WriteLine($"└─ BotToken={(!string.IsNullOrEmpty(settings.BotToken) ? "***" : "not set")}");
+            if (logConfig)
+            {
+                Console.WriteLine("Telegram:");
+                Console.WriteLine($"└─ BotToken={(!string.IsNullOrEmpty(settings.BotToken) ? "***" : "not set")}");
+            }
+
             return settings;
         });
 
@@ -32,6 +36,13 @@ public static class DependencyInjection
         });
         collection.AddSingleton<ITelegramBotClient>(sp => sp.GetRequiredService<TelegramBotClient>());
 
+        return collection;
+    }
+
+    public static IServiceCollection AddTelegramPhotoAlbumCollector(this IServiceCollection collection,
+        IConfiguration configuration)
+    {
+        collection.AddTelegramClient(configuration);
         collection.AddHostedService<TelegramPhotoAlbumCollector>();
 
         return collection;

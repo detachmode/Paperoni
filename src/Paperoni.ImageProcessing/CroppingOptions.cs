@@ -19,7 +19,8 @@ public enum CropStrategy
 {
     NoCrop,
     OpenCv,
-    Llm
+    Llm,
+    Manual
 }
 
 public sealed record CroppingOptions

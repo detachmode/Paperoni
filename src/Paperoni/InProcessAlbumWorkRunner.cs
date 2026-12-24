@@ -6,6 +6,8 @@ using Paperoni.Telegram;
 
 namespace Paperoni;
 
+internal sealed record PublishedAlbum(string Filename, string Markdown);
+
 internal sealed class InProcessAlbumWorkRunner(
     IPipelineService pipeline,
     [FromKeyedServices(PublisherTarget.Markdown)]
@@ -25,6 +27,7 @@ internal sealed class InProcessAlbumWorkRunner(
 
         try
         {
+            string? previousName = null;
             if (item.IsRetry)
             {
                 var retryMetaData = await workingDirectory.GetData<MetaData>(albumId, stoppingToken);
@@ -43,13 +46,9 @@ internal sealed class InProcessAlbumWorkRunner(
                     File.Delete(tracePath);
                 }
 
-                var oldResult = await workingDirectory.GetData<PipelineResult>(albumId, stoppingToken);
-                if (oldResult?.Filename is not null)
-                {
-                    logger.CleaningOldFiles(oldResult.Filename);
-                    await markdownPublisher.DeletePreviousAsync(oldResult.Filename, ".md", stoppingToken);
-                    await pdfPublisher.DeletePreviousAsync(oldResult.Filename, ".pdf", stoppingToken);
-                }
+                var published = await workingDirectory.GetData<PublishedAlbum>(albumId, stoppingToken);
+                previousName = published?.Filename ??
+                    (await workingDirectory.GetData<PipelineResult>(albumId, stoppingToken))?.Filename;
             }
 
             logger.AiSummaryStarting();
@@ -64,8 +63,15 @@ internal sealed class InProcessAlbumWorkRunner(
             await pdfCreator.CreatePdf(albumId,
                 status => telegram.UpdateDashboard(albumId, status, getPendingCount()),
                 item.ForceLlmCrop,
-                stoppingToken);
+                stoppingToken, item.SkipCrop);
             logger.PdfCreationDone();
+
+            if (previousName is not null)
+            {
+                logger.CleaningOldFiles(previousName);
+                await markdownPublisher.DeletePreviousAsync(previousName, ".md", stoppingToken);
+                await pdfPublisher.DeletePreviousAsync(previousName, ".pdf", stoppingToken);
+            }
 
             logger.PublishingMarkdown();
             await telegram.UpdateDashboard(albumId, $"📤 Publishing..", getPendingCount());
@@ -75,6 +81,8 @@ internal sealed class InProcessAlbumWorkRunner(
             var workingDir = workingDirectory.RequireWorkingDirectory(albumId);
             var pdfPath = Path.Combine(workingDir, $"{result.Filename}.pdf");
             await pdfPublisher.PublishFileAsync(pdfPath, result.Filename, stoppingToken);
+            await workingDirectory.WriteData(albumId, new PublishedAlbum(result.Filename, result.FormattedContent),
+                stoppingToken);
 
             await telegram.SetReaction(albumId, "👏");
 

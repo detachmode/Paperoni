@@ -29,7 +29,8 @@ public class WorkingDirectory
             var path = Path.Combine(workDir, typeof(T).Name + ".json");
             var json = JsonSerializer.Serialize(data,
                 new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(path, json, stoppingToken);
+            await File.WriteAllTextAsync(path + ".tmp", json, stoppingToken);
+            File.Move(path + ".tmp", path, overwrite: true);
         }
         finally
         {
@@ -46,8 +47,7 @@ public class WorkingDirectory
         await _semaphore.WaitAsync(stoppingToken);
         try
         {
-            var workDir = RequireWorkingDirectory(messageId);
-            var path = Path.Combine(workDir, typeof(T).Name + ".json");
+            var path = Path.Combine(BasePath, messageId.ToString(), typeof(T).Name + ".json");
 
             if (!File.Exists(path))
             {

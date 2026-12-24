@@ -42,19 +42,22 @@ var smokeTestInPipeline = builder.Configuration.GetValue("SmokeTestInPipeline", 
 builder.Services.AddDiagnostics(builder.Configuration);
 builder.Services.AddDaemonAlbumProcessor(builder.Configuration);
 
-if (!smokeTestInPipeline)
+if (!smokeTestInPipeline && builder.Configuration.GetValue("Telegram:Enabled", true))
 {
     builder.Services.AddTelegramPhotoAlbumCollector(builder.Configuration);
 }
 else
 {
-    builder.Services.AddSingleton<AlbumQueue>();
     builder.Services.AddSingleton<ITelegramReplier, NoOpTelegramReplier>();
-    Console.WriteLine("SmokeTestInPipeline enabled: skipping Telegram bot registration.");
+    Console.WriteLine("Skipping Telegram bot registration.");
 }
 
 var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
 builder.Services.AddHostedService<MetricsServerService>();
+if (!smokeTestInPipeline && builder.Configuration.GetValue("Web:Port", 5080) > 0)
+{
+    builder.Services.AddHostedService<AlbumWebServer>();
+}
 
 builder.Services.AddSerilog(config =>
 {

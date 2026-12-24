@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paperoni · Albums</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside>
+    <header><img src="/icon.svg" width="46" height="46" alt="">Paperoni</header>
+    <button id="new" class="primary">New album</button>
+    <h2>Recent albums</h2>
+    <nav id="list" aria-label="Recent albums">Loading albums…</nav>
+  </aside>
+  <main>
+    <p id="connection" role="alert" hidden>Can’t reach Paperoni. Reconnecting…</p>
+    <p id="error" role="alert" hidden></p>
+    <form id="upload" hidden>
+      <h1>New album</h1>
+      <p>Choose photos in page order. Paperoni will create a PDF and a Markdown note.</p>
+      <label for="files">Page photos</label>
+      <input id="files" type="file" name="files" multiple required accept="image/jpeg,image/png" aria-describedby="limits">
+      <small id="limits">Up to 20 JPEG or PNG files, under 30 MB total.</small>
+      <label for="caption">Caption (optional)</label>
+      <textarea id="caption" name="caption" maxlength="2000" rows="3"></textarea>
+      <label><input type="checkbox" name="skipCrop"> Keep full pages without auto-trim</label>
+      <button class="primary">Generate PDF and Markdown</button>
+    </form>
+    <section id="album" hidden>
+      <p id="details"></p>
+      <h1 id="title" tabindex="-1"></h1>
+      <div class="row">
+        <label><input type="checkbox" id="skip"> Redo without auto-trim</label>
+        <button id="redo" class="primary">Redo album</button>
+      </div>
+      <p id="status" role="status"></p>
+      <div id="preview" hidden>
+        <div class="row tools">
+          <div role="group" aria-label="Preview format">
+            <button id="pdf" aria-pressed="true">PDF</button>
+            <button id="md" aria-pressed="false">Markdown</button>
+          </div>
+          <a id="download" download>Download PDF</a>
+        </div>
+        <iframe title="PDF preview" width="800" height="640"></iframe>
+        <article tabindex="0" aria-label="Markdown preview" hidden></article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

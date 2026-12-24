@@ -12,7 +12,10 @@
 
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting"/>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Markdig" />
+    <EmbeddedResource Include="Web/*.*;icon.svg" />
+    <InternalsVisibleTo Include="Paperoni.Tests" />
     <PackageReference Include="OpenTelemetry"/>
     <PackageReference Include="OpenTelemetry.Exporter.Console"/>
     <PackageReference Include="OpenTelemetry.Extensions.Hosting"/>

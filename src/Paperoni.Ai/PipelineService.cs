@@ -42,6 +42,7 @@ internal sealed class PipelineService(
             var workingDir = workingDirectory.RequireWorkingDirectory(albumId);
             var files = Directory.GetFiles(workingDir)
                 .Where(FileHelpers.IsImageFile)
+                .OrderBy(Path.GetFileName, StringComparer.Ordinal)
                 .ToList();
 
             scope.SetTag("fileCount", files.Count);
@@ -115,6 +116,11 @@ internal sealed class PipelineService(
                     if (string.IsNullOrWhiteSpace(filename))
                     {
                         throw new InvalidOperationException($"GetFilename returned empty for album {albumId}");
+                    }
+
+                    if (filename != Path.GetFileName(filename) || filename.Contains('\\'))
+                    {
+                        throw new InvalidOperationException("GetFilename must return a filename without a directory.");
                     }
 
                     var pipelineResult = new PipelineResult(filename,

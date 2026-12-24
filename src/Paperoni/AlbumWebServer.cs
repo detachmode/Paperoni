@@ -125,7 +125,8 @@ internal sealed class AlbumWebServer(
         var status = queue.Status(id) ?? (File.Exists(Path.Combine(path, "failed")) ? "Failed" :
             ready ? "Ready" : "Incomplete");
         var hasPreview = File.Exists(Path.Combine(path, "preview", "1.jpg"));
-        return new AlbumSummary(id, metadata.Date, name, metadata.AlbumMessageIds.Count, status, hasPreview,
+        var caption = string.Join("\n", metadata.Caption.Where(line => !string.IsNullOrWhiteSpace(line)));
+        return new AlbumSummary(id, metadata.Date, name, caption, metadata.AlbumMessageIds.Count, status, hasPreview,
             ready ? pdf.LastWriteTimeUtc.Ticks.ToString() : null, Directory.EnumerateFiles(path).Any(FileHelpers.IsImageFile));
     }
 
@@ -277,6 +278,6 @@ internal sealed class AlbumWebServer(
         }
     }
 
-    private sealed record AlbumSummary(int Id, DateTime Date, string? Name, int Pages, string Status, bool HasPreview,
+    private sealed record AlbumSummary(int Id, DateTime Date, string? Name, string Caption, int Pages, string Status, bool HasPreview,
         string? Version, bool HasImages);
 }

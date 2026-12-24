@@ -2,6 +2,7 @@ import { showPage } from './corners.js';
 
 const $ = selector => document.querySelector(selector);
 const form = $('#upload');
+const editor = $('#editor');
 const pages = [];
 let index = 0;
 let busy = false;
@@ -13,7 +14,7 @@ function message(text = '') {
 
 function lock(value) {
   busy = value;
-  for (const selector of ['#choose', '#add', '#take', '#options', '#history']) {
+  for (const selector of ['#add', '#take', '#options']) {
     $(selector).disabled = busy;
   }
   $('#generate').disabled = busy || !pages.length;
@@ -26,30 +27,32 @@ function selectPage(position) {
   const page = pages[index];
   for (const [i, thumb] of Array.from($('#pages').children).entries()) {
     thumb.setAttribute('aria-pressed', i === index);
-    if (i === index) thumb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (i === index && !editor.open) thumb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  $('#summary').textContent = 'Page ' + (index + 1);
+  $('#summary').textContent = 'Page ' + (index + 1) + ' of ' + pages.length;
   $('#earlier').disabled = !index;
   $('#later').disabled = index >= pages.length - 1;
-  showPage(page, form.elements.skipCrop.checked);
+  if (editor.open) showPage(page, form.elements.skipCrop.checked);
 }
 
 function renderPages() {
   const count = pages.length;
   form.classList.toggle('filled', count > 0);
   $('#draft').hidden = !count;
-  $('#choose').hidden = count > 0;
   $('#generate').disabled = busy || !count;
   $('#pages').replaceChildren();
   pages.forEach((page, i) => {
     const thumb = document.createElement('button');
     thumb.type = 'button';
-    thumb.setAttribute('aria-label', 'Page ' + (i + 1));
+    thumb.setAttribute('aria-label', 'Edit page ' + (i + 1));
     const image = new Image(50, 64);
     image.src = page.url;
     image.alt = '';
     thumb.append(image);
-    thumb.onclick = () => selectPage(i);
+    thumb.onclick = () => {
+      editor.showModal();
+      selectPage(i);
+    };
     thumb.onkeydown = event => {
       if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       const to = i + (event.key === 'ArrowLeft' ? -1 : 1);
@@ -91,7 +94,7 @@ async function add(files) {
     return;
   }
   lock(true);
-  $('#guide').textContent = 'Reading photos…';
+  $('#uploadStatus').textContent = 'Reading photos…';
   const added = [];
   try {
     for (const file of files) {
@@ -107,9 +110,9 @@ async function add(files) {
     renderPages();
   } catch {
     added.forEach(page => URL.revokeObjectURL(page.url));
-    $('#guide').textContent = '';
     message('Couldn’t open these photos. Choose JPEG or PNG files.');
   } finally {
+    $('#uploadStatus').textContent = '';
     lock(false);
   }
 }
@@ -122,7 +125,7 @@ function upload(body) {
     request.responseType = 'json';
     request.upload.onprogress = event => {
       if (event.lengthComputable) {
-        $('#guide').textContent = 'Uploading ' + Math.round(100 * event.loaded / event.total) + '%';
+        $('#uploadStatus').textContent = 'Uploading ' + Math.round(100 * event.loaded / event.total) + '%';
       }
     };
     request.onerror = reject;
@@ -132,7 +135,7 @@ function upload(body) {
 }
 
 export function setupUpload(onUploaded) {
-  $('#choose').onclick = () => $('#files').click();
+  editor.onclose = () => showPage(null);
   $('#add').onclick = () => $('#files').click();
   $('#take').onclick = () => $('#camera').click();
   $('#caption').onkeydown = event => {
@@ -148,14 +151,14 @@ export function setupUpload(onUploaded) {
       add(files);
     };
   }
-  form.ondragover = event => {
+  document.ondragover = event => {
     event.preventDefault();
     if (event.dataTransfer.types.includes('Files')) form.classList.add('over');
   };
-  form.ondragleave = event => {
+  document.ondragleave = event => {
     if (!form.contains(event.relatedTarget)) form.classList.remove('over');
   };
-  form.ondrop = event => {
+  document.ondrop = event => {
     event.preventDefault();
     form.classList.remove('over');
     add(Array.from(event.dataTransfer.files));
@@ -168,11 +171,12 @@ export function setupUpload(onUploaded) {
   };
   $('#remove').onclick = () => {
     message();
+    editor.close();
     URL.revokeObjectURL(pages[index].url);
     pages.splice(index, 1);
     index = Math.max(0, Math.min(index, pages.length - 1));
     renderPages();
-    ($('#pages').children[index] || $('#choose')).focus();
+    ($('#pages').children[index] || $('#add')).focus();
   };
   form.elements.skipCrop.onchange = () => selectPage(index);
   form.onsubmit = async event => {
@@ -186,15 +190,15 @@ export function setupUpload(onUploaded) {
     });
     message();
     lock(true);
-    $('#guide').textContent = 'Uploading…';
+    $('#uploadStatus').textContent = 'Uploading…';
     let id;
     try {
       id = await upload(body);
     } catch {
-      $('#guide').textContent = '';
       message('Upload failed. Your pages are still here. Check your connection and try again.');
       return;
     } finally {
+      $('#uploadStatus').textContent = '';
       lock(false);
     }
     pages.splice(0).forEach(page => URL.revokeObjectURL(page.url));

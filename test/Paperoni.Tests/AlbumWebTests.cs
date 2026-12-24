@@ -123,6 +123,68 @@ public sealed class AlbumWebTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AdjustedCornersFollowTheirPageAndFullPageRedoBypassesThem()
+    {
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
+        using var detection = await _client.PostAsync("/corners", new ByteArrayContent(image));
+        detection.EnsureSuccessStatusCode();
+        var result = await detection.Content.ReadFromJsonAsync<JsonElement>();
+        var corners = result.GetProperty("corners").Deserialize<CropPoint[]>(JsonSerializerOptions.Web);
+        Assert.NotNull(corners);
+        Assert.Equal(4, corners.Length);
+        Assert.All(corners, point =>
+        {
+            Assert.InRange(point.X, 0, 1);
+            Assert.InRange(point.Y, 0, 1);
+        });
+
+        corners[0] = new CropPoint(0.18, 0.12);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(image), "files", "first.png");
+        form.Add(new ByteArrayContent(image), "files", "second.png");
+        form.Add(new StringContent(JsonSerializer.Serialize(corners, JsonSerializerOptions.Web)), "corners1");
+        using var response = await _client.PostAsync("/albums", form);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        foreach (var service in _services.GetServices<IHostedService>())
+        {
+            await service.StartAsync(default);
+        }
+
+        await WaitForStatus("Ready");
+        var url = $"/albums/{id}";
+        var original = await _client.GetByteArrayAsync(url + "/pages/1");
+        var adjusted = await _client.GetByteArrayAsync(url + "/pages/2");
+        Assert.NotEqual(original, adjusted);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/pages/3")).StatusCode);
+        var decision = Path.Combine(_root.FullName, id.ToString(), "1002.cropDecision.json");
+        using var artifact = JsonDocument.Parse(await File.ReadAllTextAsync(decision));
+        Assert.Equal("Manual", artifact.RootElement.GetProperty("finalStrategy").GetString());
+
+        using var redo = await _client.PostAsync(url + "/redo?skipCrop=true", null);
+        Assert.Equal(HttpStatusCode.Accepted, redo.StatusCode);
+        await WaitForStatus("Ready");
+        Assert.Equal(await _client.GetByteArrayAsync(url + "/pages/1"), await _client.GetByteArrayAsync(url + "/pages/2"));
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("[]")]
+    [InlineData("""[{"x":0,"y":0},{"x":1,"y":1},{"x":0,"y":1},{"x":1,"y":0}]""")]
+    [InlineData("""[{"x":-1,"y":0},{"x":1,"y":0},{"x":1,"y":1},{"x":0,"y":1}]""")]
+    public async Task InvalidCornerSelectionDoesNotQueueOrRetainPhotos(string corners)
+    {
+        using var form = new MultipartFormDataContent();
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
+        form.Add(new ByteArrayContent(image), "files", "one.png");
+        form.Add(new StringContent(corners), "corners0");
+        using var response = await _client.PostAsync("/albums", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, _services.GetRequiredService<AlbumQueue>().PendingCount);
+        Assert.Empty(_root.GetFileSystemInfos());
+    }
+
+    [Fact]
     public async Task RetainedTelegramAlbumSupportsSafePreviewAndRetry()
     {
         var directory = _services.GetRequiredService<WorkingDirectory>();

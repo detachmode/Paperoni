@@ -2,36 +2,103 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Paperoni · Albums</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Paperoni · Scanner</title>
   <link rel="icon" href="/icon.svg">
   <link rel="stylesheet" href="/app.css">
-  <script defer src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <aside>
-    <header><img src="/icon.svg" width="46" height="46" alt="">Paperoni</header>
-    <button id="new" class="primary">New album</button>
-    <h2>Recent albums</h2>
+  <header>
+    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 11V5q0-3 3-3h6m10 0h6q3 0 3 3v6m0 10v6q0 3-3 3h-6m-10 0H5q-3 0-3-3v-6"/><path d="M8 16h16"/></svg>Paperoni</h1>
+    <button id="options" aria-label="Scan settings" title="Scan settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg>
+    </button>
+    <button id="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v13H3zM5 5h14M8 2h8"/></svg>Albums
+    </button>
+  </header>
+  <dialog id="library" aria-labelledby="library-title">
+    <div class="row"><h2 id="library-title">Albums</h2><button class="close">Close</button></div>
     <nav id="list" aria-label="Recent albums">Loading albums…</nav>
-  </aside>
+  </dialog>
   <main>
     <p id="connection" role="alert" hidden>Can’t reach Paperoni. Reconnecting…</p>
     <p id="error" role="alert" hidden></p>
-    <form id="upload" hidden>
-      <h1>New album</h1>
-      <p>Choose photos in page order. Paperoni will create a PDF and a Markdown note.</p>
-      <label for="files">Page photos</label>
-      <input id="files" type="file" name="files" multiple required accept="image/jpeg,image/png" aria-describedby="limits">
-      <small id="limits">Up to 20 JPEG or PNG files, under 30 MB total.</small>
-      <label for="caption">Caption (optional)</label>
-      <textarea id="caption" name="caption" maxlength="2000" rows="3"></textarea>
-      <label><input type="checkbox" name="skipCrop"> Keep full pages without auto-trim</label>
-      <button class="primary">Generate PDF and Markdown</button>
+    <form id="upload" aria-label="New album">
+      <input id="files" type="file" multiple hidden accept="image/jpeg,image/png">
+      <input id="camera" type="file" hidden accept="image/jpeg,image/png" capture="environment">
+      <dialog id="settings" aria-labelledby="settings-title">
+        <div class="row"><h2 id="settings-title">Scan settings</h2><button type="button" class="close">Done</button></div>
+        <label class="row" id="trim">Keep full pages<input type="checkbox" name="skipCrop"></label>
+        <p>Skip cropping on every page of this album.</p>
+        <p>Each album creates a PDF and a Markdown note.</p>
+      </dialog>
+      <div id="stage">
+        <button type="button" id="choose" aria-describedby="limits">
+          <strong><svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M9 33H7q-3 0-3-3V9q0-3 3-3h26q3 0 3 3v2"/>
+            <rect x="11" y="13" width="33" height="28" rx="4"/>
+            <circle cx="21" cy="22" r="3"/>
+            <path d="m12 37 9-7 5 4 9-10 9 10"/>
+          </svg>Choose photos</strong>
+          <span id="limits">JPEG or PNG · 20 pages · 30 MB</span>
+        </button>
+        <div class="brackets" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div id="image" hidden>
+          <img alt="Selected page" width="900" height="1200">
+          <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+            <path fill-rule="evenodd"/><polygon vector-effect="non-scaling-stroke"/>
+          </svg>
+          <button type="button" aria-label="Top left corner"></button>
+          <button type="button" aria-label="Top right corner"></button>
+          <button type="button" aria-label="Bottom right corner"></button>
+          <button type="button" aria-label="Bottom left corner"></button>
+        </div>
+        <canvas width="220" height="220" hidden aria-hidden="true"></canvas>
+        <p id="fileError" role="alert" hidden></p>
+      </div>
+      <div id="draft" hidden>
+        <div class="row" id="toolbar">
+          <div class="group">
+            <button type="button" id="earlier" aria-label="Move page earlier" title="Move page earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <span id="summary" aria-live="polite"></span>
+            <button type="button" id="later" aria-label="Move page later" title="Move page later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+          <div class="group">
+            <button type="button" id="resetCrop" title="Reset corners" aria-label="Reset corners">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>
+            </button>
+            <button type="button" id="crop" title="Crop page" aria-label="Crop page" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg>
+            </button>
+            <button type="button" id="remove" aria-label="Remove page" title="Remove page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>
+          </div>
+        </div>
+        <div id="pages" role="group" aria-label="Page order"></div>
+      </div>
+      <p id="guide" role="status"></p>
+      <label id="captionRow" for="caption">
+        Caption
+        <input type="text" id="caption" name="caption" maxlength="2000" placeholder="Add a note (optional)" enterkeyhint="done">
+      </label>
+      <footer>
+        <button type="button" id="add">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
+          <span>Add photos</span>
+        </button>
+        <button type="button" id="take" aria-label="Take photo" title="Take photo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button type="submit" id="generate" disabled title="Create PDF and Markdown">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5 11-11"/></svg>
+          <span>Create album</span>
+        </button>
+      </footer>
     </form>
     <section id="album" hidden>
-      <p id="details"></p>
-      <h1 id="title" tabindex="-1"></h1>
+      <div class="row"><p id="details"></p><button id="new">New scan</button></div>
+      <h2 id="title" tabindex="-1"></h2>
       <div class="row">
         <label><input type="checkbox" id="skip"> Redo without auto-trim</label>
         <button id="redo" class="primary">Redo album</button>
@@ -45,7 +112,7 @@
           </div>
           <a id="download" download>Download PDF</a>
         </div>
-        <iframe title="PDF preview" width="800" height="640"></iframe>
+        <div id="document" aria-label="PDF pages" role="group"></div>
         <article tabindex="0" aria-label="Markdown preview" hidden></article>
       </div>
     </section>

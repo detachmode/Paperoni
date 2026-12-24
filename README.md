@@ -4,9 +4,13 @@ Upload photos in your browser or send them to the Telegram bot. Paperoni generat
 
 ## Review albums in the browser
 
-Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. Choose **New album** to upload up to 20 JPEG or PNG photos in page order. Keep the entire request under 30 MB. You can include a caption for the pipeline.
+Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. Choose photos, drop them onto the scanner, or tap the shutter on a phone. Add up to 20 JPEG or PNG images and keep the request under 30 MB. Tap a thumbnail to select a page. Use the arrows to move it in the filmstrip or the trash button to remove it. Drafts stay in the current tab until you submit or reload.
 
-Select a recent album from either source. Switch between **PDF** and **Markdown** to preview or download the finished files. PDF preview uses the browser's PDF viewer. Markdown preview displays front matter separately and disables HTML, external images and links.
+Selecting a page sends that photo to Paperoni for OpenCV edge detection. Drag the handles or focus one and use the arrow keys. The scanner remembers your adjustments. The reset button restores the detected outline and the crop button toggles cropping on that page. Manual crops affect the PDF. The AI reads the original images.
+
+Use **Add photos** to append more pages. Enter an optional caption below the filmstrip. In **Scan settings**, choose **Keep full pages** to bypass all crops for this run. Tap **Create album** to generate both files.
+
+Open **Albums** to review previous scans and Telegram submissions. Switch between **PDF** and **Markdown** to preview or download finished files. PDF pages are rendered from the same A4 layout as the download. Older albums use the browser's PDF viewer. Markdown preview displays front matter separately and disables HTML, external images and links.
 
 **Redo album** runs the full pipeline again and replaces the published files. Select **Redo without auto-trim** to keep the full page for that run. Other image corrections still apply. The next run uses your configured crop mode.
 
@@ -122,6 +126,7 @@ All settings are configured via environment variables or `appsettings.json`. Use
 |---|---|---|
 | `Telegram__Enabled` | `true` | Set to false for browser-only use |
 | `Web__Port` | `5080` | Local browser port. Set to 0 to disable the UI |
+| `Web__Address` | `127.0.0.1` | Set to the host's LAN IPv4 address to allow phone access on a trusted network. Overrides container binding. Anyone who can reach this address can view and submit albums over unencrypted HTTP. |
 | `Web__Container` | `false` | Listen on all interfaces inside Docker. Publish only to host loopback |
 | `Ai__ApiKey` | — | API key (required for remote/cloud endpoints) |
 | `Ai__TimeoutSeconds` | `600` | Request timeout |

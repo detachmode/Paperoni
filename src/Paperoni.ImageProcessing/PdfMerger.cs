@@ -12,9 +12,9 @@ internal sealed class PdfMerger
         Settings.License = LicenseType.Community;
     }
 
-    internal static byte[] MergeToPdf(IEnumerable<byte[]> images)
+    internal static byte[] MergeToPdf(IEnumerable<byte[]> images, string previewDirectory)
     {
-        return Document.Create(container =>
+        var document = Document.Create(container =>
         {
             foreach (var imageBytes in images)
             {
@@ -25,6 +25,19 @@ internal sealed class PdfMerger
                     page.Content().Image(imageBytes).FitArea();
                 });
             }
-        }).GeneratePdf();
+        });
+
+        var pdf = document.GeneratePdf();
+        Directory.CreateDirectory(previewDirectory);
+        var page = 0;
+        var settings = new ImageGenerationSettings { RasterDpi = 120, ImageFormat = ImageFormat.Jpeg };
+        foreach (var bytes in document.GenerateImages(settings))
+        {
+            var path = Path.Combine(previewDirectory, $"{++page}.jpg");
+            File.WriteAllBytes(path + ".tmp", bytes);
+            File.Move(path + ".tmp", path, overwrite: true);
+        }
+
+        return pdf;
     }
 }

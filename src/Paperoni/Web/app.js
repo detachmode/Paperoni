@@ -1,11 +1,13 @@
+import { setupUpload } from './upload.js';
+
 const $ = selector => document.querySelector(selector);
 const form = $('#upload');
 const list = $('#list');
-const frame = $('iframe');
+const pdfPages = $('#document');
 const article = $('article');
 const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 let albums = [];
-let selected;
+let selected = null;
 let format = 'pdf';
 let previewKey;
 let revision = 0;
@@ -28,7 +30,15 @@ function drawList() {
     button.dataset.album = album.id;
     button.textContent = title(album);
     const detail = document.createElement('small');
-    detail.textContent = date.format(new Date(album.date)) + ' · ' + album.status;
+    detail.textContent = date.format(new Date(album.date)) + ' · ' +
+      new Date(album.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + album.status;
+    if (album.hasPreview && album.version) {
+      const thumb = new Image(42, 58);
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      thumb.src = '/albums/' + album.id + '/pages/1?v=' + album.version;
+      button.prepend(thumb);
+    }
     button.append(detail);
     button.onclick = () => select(album.id);
     list.append(button);
@@ -37,11 +47,13 @@ function drawList() {
 }
 
 function select(id) {
+  $('#library').close();
   selected = id;
   $('#skip').checked = false;
   showError();
   render();
-  (id === null ? $('#files') : $('#title')).focus();
+  (id === null ? $('#add') : $('#title')).focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function render() {
@@ -51,10 +63,12 @@ function render() {
     else button.removeAttribute('aria-current');
   }
   form.hidden = !!album;
+  $('#options').hidden = !!album;
+  $('#new').textContent = form.classList.contains('filled') ? 'Resume scan' : 'New scan';
   $('#album').hidden = !album;
   if (!album) {
     previewKey = null;
-    frame.removeAttribute('src');
+    pdfPages.replaceChildren();
     article.replaceChildren();
     return;
   }
@@ -89,10 +103,25 @@ async function preview(album) {
   $('#md').setAttribute('aria-pressed', !pdf);
   $('#download').href = path + '?download=true';
   $('#download').textContent = pdf ? 'Download PDF' : 'Download Markdown';
-  frame.hidden = !pdf;
+  pdfPages.hidden = !pdf;
   article.hidden = pdf;
   if (pdf) {
-    frame.src = key + '#toolbar=0&view=Fit';
+    pdfPages.replaceChildren();
+    if (album.hasPreview && album.pages) {
+      for (let page = 1; page <= album.pages; page++) {
+        const image = new Image(992, 1403);
+        image.alt = 'PDF page ' + page;
+        image.loading = page === 1 ? 'eager' : 'lazy';
+        image.src = '/albums/' + album.id + '/pages/' + page + '?v=' + album.version;
+        image.onerror = () => showError('Page preview unavailable. Download the PDF to view it.');
+        pdfPages.append(image);
+      }
+    } else {
+      const frame = document.createElement('iframe');
+      frame.title = 'PDF preview';
+      frame.src = key + '#toolbar=0&view=Fit';
+      pdfPages.append(frame);
+    }
     return;
   }
   article.textContent = 'Loading Markdown…';
@@ -120,11 +149,7 @@ async function refresh() {
     const next = await response.json();
     if (request !== revision) return;
     $('#connection').hidden = true;
-    const firstArrival = !albums.length && next.length && !$('#files').files.length && !$('#caption').value;
-    if (selected === undefined || firstArrival || (selected !== null && !next.some(a => a.id === selected))) {
-      selected = next[0]?.id ?? null;
-      $('#skip').checked = false;
-    }
+    if (selected !== null && !next.some(a => a.id === selected)) selected = null;
     if (JSON.stringify(next) !== JSON.stringify(albums) || !list.children.length) {
       albums = next;
       drawList();
@@ -135,21 +160,18 @@ async function refresh() {
   }
 }
 
-async function submit(path, body, button) {
+async function redo(button) {
   showError();
   const label = button.textContent;
-  button.textContent = body ? 'Uploading…' : 'Queuing…';
+  button.textContent = 'Queuing…';
   button.disabled = true;
   try {
-    const response = await fetch(path, { method: 'POST', headers: { 'X-Paperoni': '1' }, body });
+    const response = await fetch('/albums/' + selected + '/redo?skipCrop=' + $('#skip').checked,
+      { method: 'POST', headers: { 'X-Paperoni': '1' } });
     if (!response.ok) {
       showError(response.status === 409 ? 'Album busy or original photos missing.' :
         'Couldn’t submit the album. Check the file types and size, then try again.');
       return;
-    }
-    if (body) {
-      selected = (await response.json()).id;
-      form.reset();
     }
     $('#skip').checked = false;
   } catch {
@@ -161,20 +183,21 @@ async function submit(path, body, button) {
   }
 }
 
+$('#history').onclick = () => $('#library').showModal();
+$('#options').onclick = () => $('#settings').showModal();
+for (const button of document.querySelectorAll('.close')) {
+  button.onclick = () => button.closest('dialog').close();
+}
 $('#new').onclick = () => select(null);
 $('#pdf').onclick = () => { format = 'pdf'; render(); };
 $('#md').onclick = () => { format = 'md'; render(); };
-$('#redo').onclick = event => submit('/albums/' + selected + '/redo?skipCrop=' + $('#skip').checked,
-  null, event.currentTarget);
-form.onsubmit = event => {
-  event.preventDefault();
-  const files = Array.from($('#files').files);
-  if (files.length > 20 || files.reduce((total, file) => total + file.size, 0) >= 30000000) {
-    showError('Select up to 20 photos under 30 MB total.');
-    return;
-  }
-  submit('/albums', new FormData(form), form.querySelector('button'));
-};
+$('#redo').onclick = event => redo(event.currentTarget);
+setupUpload(async id => {
+  selected = id;
+  format = 'pdf';
+  await refresh();
+  select(id);
+});
 
 async function poll() {
   await refresh();

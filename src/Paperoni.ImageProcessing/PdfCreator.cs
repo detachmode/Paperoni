@@ -47,7 +47,8 @@ internal sealed class PdfCreator(
             var mode = skipCrop ? CroppingMode.Off : forceLlmCrop ? CroppingMode.ForceLlm : croppingOptions.Mode;
             var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, mode, cancellationToken);
 
-            var pdfBytes = PdfMerger.MergeToPdf(processedData.Select(i => i.ImprovedImage));
+            var pdfBytes = PdfMerger.MergeToPdf(processedData.Select(i => i.ImprovedImage),
+                Path.Combine(downloadPath, "preview"));
             var pdfPath = Path.Combine(downloadPath, $"{aiResult.Filename}.pdf");
 
             await File.WriteAllBytesAsync(pdfPath + ".tmp", pdfBytes, cancellationToken);
@@ -134,9 +135,19 @@ internal sealed class PdfCreator(
         LlmCropEvidence? llmEvidence = null;
         byte[] processed;
 
-        if (mode == CroppingMode.Off)
+        if (mode == CroppingMode.Off || File.Exists(Path.ChangeExtension(imageFile, ".full")))
         {
             processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, imageProcessingOptions.CorrectionMode);
+        }
+        else if (File.Exists(Path.ChangeExtension(imageFile, ".corners.json")))
+        {
+            var json = await File.ReadAllTextAsync(Path.ChangeExtension(imageFile, ".corners.json"), cancellationToken);
+            var corners = JsonSerializer.Deserialize<CropPoint[]>(json, JsonSerializerOptions.Web)!;
+            var pixels = ToPixelCorners(corners, openCv.OriginalWidth, openCv.OriginalHeight);
+            processed = ApplyCrop(imageData, pixels, imageProcessingOptions.JpegQuality,
+                histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode, preserveOrder: true);
+            finalStrategy = CropStrategy.Manual;
+            reason = "Corners selected in album editor";
         }
         else if (mode == CroppingMode.OpenCvOnly)
         {
@@ -200,7 +211,7 @@ internal sealed class PdfCreator(
         return new ProcessedImageResult
         {
             ProcessedImage = processed,
-            DocumentDetected = finalStrategy is CropStrategy.OpenCv or CropStrategy.Llm,
+            DocumentDetected = finalStrategy != CropStrategy.NoCrop,
             ProcessingTime = sw.Elapsed,
             OriginalWidth = openCv.OriginalWidth,
             OriginalHeight = openCv.OriginalHeight,
@@ -260,7 +271,7 @@ internal sealed class PdfCreator(
         bool histogramLevels = false,
         ImageCorrectionMode correctionMode = ImageCorrectionMode.AutoLevels,
         int? denoiseD = null, double denoiseSigmaColor = 75, double denoiseSigmaSpace = 75,
-        double brightness = 0, double contrast = 1.0, double gamma = 1.0)
+        double brightness = 0, double contrast = 1.0, double gamma = 1.0, bool preserveOrder = false)
     {
         if (corners.Length != 4)
         {
@@ -269,7 +280,7 @@ internal sealed class PdfCreator(
 
         using var src = Cv2.ImDecode(imageData, ImreadModes.Color);
 
-        var ordered = OrderCorners(corners);
+        var ordered = preserveOrder ? corners : OrderCorners(corners);
         var destSize = ComputeDestSize(ordered);
 
         if (destSize.Width < 200 || destSize.Height < 200)
@@ -284,7 +295,7 @@ internal sealed class PdfCreator(
             new Point2f(destSize.Width - 1, destSize.Height - 1), new Point2f(0, destSize.Height - 1)
         };
 
-        var transform = Cv2.GetPerspectiveTransform(ordered, dstPoints);
+        using var transform = Cv2.GetPerspectiveTransform(ordered, dstPoints);
         using var warped = new Mat();
         Cv2.WarpPerspective(src, warped, transform, destSize);
 
@@ -412,7 +423,7 @@ internal sealed class PdfCreator(
         };
     }
 
-    private static OpenCvDetectionResult DetectOpenCvCrop(byte[] imageData, CroppingOptions options)
+    internal static OpenCvDetectionResult DetectOpenCvCrop(byte[] imageData, CroppingOptions options)
     {
         using var src = Cv2.ImDecode(imageData, ImreadModes.Color);
         var originalWidth = src.Width;
@@ -669,6 +680,7 @@ internal sealed class PdfCreator(
     {
         return strategy switch
         {
+            CropStrategy.Manual => "Manual crop",
             CropStrategy.OpenCv => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> kept",
             CropStrategy.Llm => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> LLM crop",
             _ when llm?.Attempted == true => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> NoCrop ({reason})",

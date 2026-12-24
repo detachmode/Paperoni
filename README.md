@@ -4,13 +4,15 @@ Upload photos in your browser or send them to the Telegram bot. Paperoni generat
 
 ## Review albums in the browser
 
-Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. Choose photos, drop them onto the scanner, or tap the shutter on a phone. Add up to 20 JPEG or PNG images and keep the request under 30 MB. Tap a thumbnail to select a page. Use the arrows to move it in the filmstrip or the trash button to remove it. Drafts stay in the current tab until you submit or reload.
+Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. The chat opens at the newest album. Scroll up to read older posts or choose **Latest** to return to the bottom.
 
-Selecting a page sends that photo to Paperoni for OpenCV edge detection. Drag the handles or focus one and use the arrow keys. The scanner remembers your adjustments. The reset button restores the detected outline and the crop button toggles cropping on that page. Manual crops affect the PDF. The AI reads the original images.
+Use **Add photos**, drop files onto the chat or tap the camera button on a phone. Add up to 20 JPEG or PNG images and keep the request under 30 MB. The caption and draft thumbnails stay at the bottom while you scroll.
 
-Use **Add photos** to append more pages. Enter an optional caption below the filmstrip. In **Scan settings**, choose **Keep full pages** to bypass all crops for this run. Tap **Create album** to generate both files.
+Tap a thumbnail to open the editor. This sends that photo to Paperoni for OpenCV edge detection. Drag the corners or focus one and use the arrow keys. The reset button restores the detected outline and the crop button toggles cropping on that page. The arrows move the page in the filmstrip. Tap **Done** to return to your draft. Drafts stay in the current tab until you submit or reload.
 
-Open **Albums** to review previous scans and Telegram submissions. Switch between **PDF** and **Markdown** to preview or download finished files. PDF pages are rendered from the same A4 layout as the download. Older albums use the browser's PDF viewer. Markdown preview displays front matter separately and disables HTML, external images and links.
+In **Scan settings**, choose **Keep full pages** to bypass all crops for this run. Tap **Send** to generate the PDF and Markdown. Cropping affects the PDF. The AI reads the original images.
+
+Paperoni replies in the chat. Tap the document thumbnail, **PDF** or **Markdown** to preview or download the finished files. Close the preview to return to the same post. PDF pages use the same A4 layout as the download. Older albums use the browser's PDF viewer. Markdown preview displays front matter separately and disables HTML, external images and links.
 
 **Redo album** runs the full pipeline again and replaces the published files. Select **Redo without auto-trim** to keep the full page for that run. Other image corrections still apply. The next run uses your configured crop mode.
 

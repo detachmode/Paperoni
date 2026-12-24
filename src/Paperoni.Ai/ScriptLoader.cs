@@ -36,10 +36,13 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
             scriptLineToSourceLine = extraction.ScriptLineToSourceLine;
         }
 
-        ScriptState<object> scriptState;
+        var wrappedScript = $"{scriptContent}{Environment.NewLine}((System.Delegate)GetFilename, (System.Delegate)Format)";
+
+        ScriptState<(Delegate GetFilename, Delegate Format)> scriptState;
         try
         {
-            scriptState = await CSharpScript.RunAsync(scriptContent, ScriptOptions.WithFilePath(scriptPath), globals);
+            scriptState = await CSharpScript.RunAsync<(Delegate, Delegate)>(
+                wrappedScript, ScriptOptions.WithFilePath(scriptPath), globals);
         }
         catch (CompilationErrorException ex)
         {
@@ -54,28 +57,19 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
         var prompt = (string)GetScriptVariable(scriptState, "Prompt")!;
         FailIfNull(prompt, "Prompt variable must be set");
 
-        Delegate getFileNameFunc;
-        Delegate formatFunc;
-        try
-        {
-            getFileNameFunc = (await scriptState.ContinueWithAsync<Delegate>("GetFilename")).ReturnValue;
-            formatFunc = (await scriptState.ContinueWithAsync<Delegate>("Format")).ReturnValue;
-        }
-        catch (CompilationErrorException ex)
-        {
-            var errors = FormatDiagnostics(ex.Diagnostics, originalLines, scriptLineToSourceLine);
-            throw new InvalidPipelineScriptException($"Pipeline script compile error:{Environment.NewLine}{errors}",
-                ex);
-        }
+        var (getFileNameFunc, formatFunc) = scriptState.ReturnValue;
 
         Delegate? validateFunc = null;
-        try
+        if (scriptContent.Contains("Validate", StringComparison.Ordinal))
         {
-            validateFunc = (await scriptState.ContinueWithAsync<Delegate>("Validate")).ReturnValue;
-        }
-        catch (CompilationErrorException ex) when (ex.Diagnostics.Any(d => d.Id == "CS0103"))
-        {
-            // Validate is optional — only ignore when the symbol is not defined
+            try
+            {
+                validateFunc = (await scriptState.ContinueWithAsync<Delegate>("Validate")).ReturnValue;
+            }
+            catch (CompilationErrorException ex) when (ex.Diagnostics.Any(d => d.Id == "CS0103"))
+            {
+                // Validate is optional — only ignore when the symbol is not defined
+            }
         }
 
         return new PipelineScript
@@ -180,6 +174,19 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
 
     private sealed record MarkdownExtractionResult(string ScriptContent, int[] ScriptLineToSourceLine);
 
+    private static readonly string[] s_excludedAssemblyPrefixes =
+    [
+        "Microsoft.CodeAnalysis",
+        "OpenCvSharp",
+        "QuestPDF",
+        "Telegram.Bot",
+        "OpenTelemetry",
+        "Serilog",
+        "OpenAI",
+        "UglyToad.PdfPig",
+        "SkiaSharp"
+    ];
+
     private static ScriptOptions ScriptOptions
     {
         get
@@ -192,6 +199,12 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
             var assemblyPaths = AppDomain.CurrentDomain.GetAssemblies()
 #pragma warning disable IL3000
                 .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+                .Where(a =>
+                {
+                    var name = a.GetName().Name;
+                    return name is null || !s_excludedAssemblyPrefixes.Any(prefix =>
+                        name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                })
                 .Select(a => a.Location)
 #pragma warning restore IL3000
                 .Distinct()
@@ -215,7 +228,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
         }
     }
 
-    private static object? GetScriptVariable(ScriptState<object> state, string name)
+    private static object? GetScriptVariable(ScriptState state, string name)
     {
         return state.Variables.FirstOrDefault(v => v.Name == name)?.Value;
     }

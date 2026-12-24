@@ -8,7 +8,8 @@ services:
 
       # Local LLM endpoint (example: llama.cpp server)
       Ai__Endpoint: "http://host.docker.internal:2276"
-      Ai__Model: "qwen-3.6-35b-a3b-q4"
+      # Ai__Model: "qwen-3.6-35b-a3b-q4" # worked quite well
+      Ai__Model: "deepseek-v4.1-flash"
 
       # Cloud LLM (uncomment and configure):
       #      Ai__ApiKey: "<your api key>"

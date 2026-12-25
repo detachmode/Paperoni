@@ -3,137 +3,416 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Paperoni · Chat</title>
-  <link rel="icon" href="/icon.svg">
+  <title>Paperoni</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/app.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header>
-    <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 11V5q0-3 3-3h6m10 0h6q3 0 3 3v6m0 10v6q0 3-3 3h-6m-10 0H5q-3 0-3-3v-6"/><path d="M8 16h16"/></svg>Paperoni</h1>
-    <button id="options" aria-label="Scan settings" title="Scan settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg>
-    </button>
-  </header>
-  <main>
-    <p id="connection" role="alert" hidden>Can’t reach Paperoni. Reconnecting…</p>
-    <div id="chat">
-      <div id="thread" role="log" tabindex="0" aria-label="Album history">
-        <p id="loading">Loading albums…</p>
-      </div>
-      <button id="latest" hidden>Latest <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></button>
-    </div>
-    <template id="post">
-      <section>
-        <div class="sent">
-          <div class="group">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m3 18 5-5 3 3 5-6 5 5"/></svg>
-            <span class="count"></span><time></time>
-          </div>
-          <p class="caption"></p>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="/icon.svg" alt="" width="30" height="30" fetchpriority="high">
+        <div class="brand-copy">
+          <h1>Paperoni</h1>
+          <p id="headerMeta" class="header-meta" aria-live="polite"></p>
         </div>
-        <div class="reply">
-          <button class="attachment">
-            <span class="paper">PDF</span>
-            <span class="file"><strong></strong><span class="meta"></span></span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </div>
+      <nav class="toolbar-nav" aria-label="Workspace controls">
+        <button type="button" id="searchToggle" class="icon-btn" aria-label="Filter albums" aria-expanded="false" aria-controls="searchBar" title="Filter albums">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        </button>
+        <button type="button" id="themeToggle" class="icon-btn" aria-label="Switch theme" aria-pressed="false" title="Switch Paper / Darkroom theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.3M19.2 12h2.3M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 14.8A8.3 8.3 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"/></svg>
+        </button>
+        <button type="button" id="options" class="icon-btn" aria-label="Scan settings" title="Scan settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h10m6 0h2"/><circle cx="10" cy="7" r="2.6"/><circle cx="16" cy="17" r="2.6"/></svg>
+          <span class="dot" id="settingsDot" hidden aria-hidden="true"></span>
+        </button>
+      </nav>
+    </header>
+
+    <main>
+      <div id="searchBar" class="search-bar" role="search" aria-label="Filter albums" hidden>
+        <label class="search-field" for="searchInput">
+          <span class="sr-only">Search albums</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input type="search" id="searchInput" placeholder="Filter by title, caption, or date" autocomplete="off">
+          <button type="button" id="clearSearch" class="search-clear" aria-label="Clear search" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
-          <p class="progress"></p>
-          <div class="actions">
-            <button class="pdf">PDF</button>
-            <button class="md">Markdown</button>
-            <button class="retry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Redo</button>
+        </label>
+        <div class="filter-row">
+          <div class="source-filters" role="group" aria-label="Album source">
+            <button type="button" class="filter-chip" data-source="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-chip" data-source="web" aria-pressed="false">Web</button>
+            <button type="button" class="filter-chip" data-source="telegram" aria-pressed="false">Telegram</button>
+          </div>
+          <span id="filterSummary" class="filter-summary" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div id="connection" class="connection-banner" role="alert" hidden>
+        <span>Cannot reach Paperoni. Retrying automatically.</span>
+        <button type="button" id="retryConnection">Retry now</button>
+      </div>
+
+      <div id="chat">
+        <div id="dropHint" class="drop-overlay" hidden aria-hidden="true">
+          <div class="drop-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            <strong>Drop photos to stage an album</strong>
+            <span>JPEG or PNG, up to 20 pages (30 MB)</span>
           </div>
         </div>
-      </section>
-    </template>
-    <form id="upload" aria-label="New album">
-      <input id="files" type="file" multiple hidden accept="image/jpeg,image/png">
-      <input id="camera" type="file" hidden accept="image/jpeg,image/png" capture="environment">
-      <dialog id="settings" aria-labelledby="settings-title">
-        <div class="row"><h2 id="settings-title">Scan settings</h2><button type="button" class="close">Done</button></div>
-        <label class="row" id="trim">Keep full pages<input type="checkbox" name="skipCrop"></label>
-        <p>Skip cropping on every page of this album.</p>
-        <p>Each album creates a PDF and a Markdown note.</p>
-      </dialog>
-      <dialog id="editor" aria-label="Edit page">
-        <div class="row"><h2 id="summary"></h2><button type="button" class="close">Done</button></div>
-        <div id="stage">
-        <div id="image" hidden>
-          <img alt="Selected page" width="900" height="1200">
-          <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-            <path fill-rule="evenodd"/><polygon vector-effect="non-scaling-stroke"/>
-          </svg>
-          <button type="button" aria-label="Top left corner"></button>
-          <button type="button" aria-label="Top right corner"></button>
-          <button type="button" aria-label="Bottom right corner"></button>
-          <button type="button" aria-label="Bottom left corner"></button>
-        </div>
-        <canvas width="220" height="220" hidden aria-hidden="true"></canvas>
-        </div>
-        <p id="guide" role="status"></p>
-        <div class="row" id="toolbar">
-          <div class="group">
-            <button type="button" id="earlier" aria-label="Move page earlier" title="Move page earlier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-            <span>Move</span>
-            <button type="button" id="later" aria-label="Move page later" title="Move page later"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        <div id="thread" role="log" tabindex="0" aria-label="Album history">
+          <div id="loading" class="state-card">
+            <span class="sheet-loader" aria-hidden="true"></span>
+            <p>Loading album history...</p>
           </div>
-          <div class="group">
-            <button type="button" id="resetCrop" title="Reset corners" aria-label="Reset corners">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>
+        </div>
+        <button type="button" id="latest" hidden>
+          <span>Latest</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+        </button>
+      </div>
+
+      <template id="post">
+        <section class="album-entry">
+          <article class="album-card" data-mode="output">
+            <div class="card-hero" hidden>
+              <button type="button" class="hero-trigger">
+                <img class="hero-img" width="420" height="440" alt="">
+              </button>
+              <div class="hero-top">
+                <span class="stage-pill" hidden></span>
+                <time></time>
+              </div>
+              <button type="button" class="more-badge" hidden>
+                <span class="more-pill"></span>
+              </button>
+            </div>
+
+            <button type="button" class="title-btn">
+              <strong class="card-title"></strong>
+              <span class="caption" hidden></span>
+              <span class="micro-status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span class="micro-text"></span>
+                <span class="mini-steps" role="img" hidden></span>
+                <time class="fallback-time" hidden></time>
+              </span>
             </button>
-            <button type="button" id="crop" title="Crop page" aria-label="Crop page" aria-pressed="true">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg>
-            </button>
-            <button type="button" id="remove" aria-label="Remove page" title="Remove page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button>
+
+            <div class="actions">
+              <button type="button" class="pdf">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6Z"/><path d="M14 3.5v4h4"/></svg>
+                <span>PDF</span>
+              </button>
+              <button type="button" class="md">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9.5"/></svg>
+                <span>Markdown</span>
+              </button>
+              <button type="button" class="logs">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h10M5 17h12"/><circle cx="19" cy="12" r="1.2"/></svg>
+                <span>Logs</span>
+              </button>
+              <button type="button" class="retry">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 5.4M4 5v6h6"/></svg>
+                <span>Redo</span>
+              </button>
+            </div>
+          </article>
+        </section>
+      </template>
+
+      <dialog id="album" class="sheet-dialog" aria-labelledby="title">
+        <div class="dialog-surface viewer-surface">
+          <div class="viewer-bar">
+            <h2 id="title" class="viewer-title" tabindex="-1"></h2>
+            <div class="viewer-bar-actions">
+              <button type="button" id="refreshLogs" class="icon-btn" aria-label="Refresh logs" title="Refresh logs" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 5.4M4 5v6h6"/></svg>
+              </button>
+              <button type="button" id="copyBtn" class="icon-btn" aria-label="Copy" title="Copy" hidden>
+                <svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 3h9a1.5 1.5 0 0 1 1.5 1.5V5"/></svg>
+                <svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+              </button>
+              <a id="download" class="icon-btn download-icon" aria-label="Download PDF" title="Download PDF" download hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M4 18.5h16"/></svg>
+              </a>
+              <button type="button" class="icon-btn close-icon close" aria-label="Close" title="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+          </div>
+          <p id="error" class="inline-alert" role="alert" hidden></p>
+          <p id="status" class="inline-status" role="status"></p>
+
+          <div id="retryOptions" class="retry-panel" hidden>
+            <p id="details" class="viewer-details"></p>
+            <p class="retry-note">Re-runs image processing and AI extraction, replacing the published PDF and Markdown note.</p>
+            <label class="switch-row">
+              <span class="switch-copy">
+                <strong>Redo without auto-trim</strong>
+                <small>Keep the full uncropped frame for this run only.</small>
+              </span>
+              <input type="checkbox" id="skip" class="toggle">
+            </label>
+            <div class="retry-actions">
+              <button type="button" id="cancelRedo" class="secondary-btn">Cancel</button>
+              <button type="button" id="redo" class="primary">Redo album</button>
+            </div>
+          </div>
+
+          <div id="preview" class="preview-shell" hidden>
+            <div class="viewer-tabs" role="group" aria-label="Album view">
+              <button type="button" id="pdf" aria-pressed="true">PDF</button>
+              <button type="button" id="md" aria-pressed="false">Markdown</button>
+              <button type="button" id="photosTab" aria-pressed="false" hidden>Photos</button>
+              <button type="button" id="logsTab" aria-pressed="false">Logs</button>
+            </div>
+            <div id="document" class="document-desk" aria-label="Document pages" role="group"></div>
+            <article class="markdown-sheet" tabindex="0" aria-label="Markdown preview" hidden></article>
+            <div id="logsPane" class="logs-pane" tabindex="0" aria-label="Status report and logs" hidden></div>
           </div>
         </div>
       </dialog>
-      <p id="fileError" role="alert" hidden></p>
-      <p id="uploadStatus" role="status"></p>
-      <div id="draft" hidden>
-        <div id="pages" role="group" aria-label="Page order"></div>
-        <small>Tap a photo to edit</small>
-      </div>
-      <label id="captionRow" for="caption">
-        Caption
-        <input type="text" id="caption" name="caption" maxlength="2000" placeholder="Add a note (optional)" enterkeyhint="done">
-      </label>
-      <footer>
-        <button type="button" id="add">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
-          <span>Add photos</span>
-        </button>
-        <button type="button" id="take" aria-label="Take photo" title="Take photo">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
-        </button>
-        <button type="submit" id="generate" disabled title="Create PDF and Markdown">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l19 9-19 9 4-9zm4 9h15"/></svg>
-          <span>Send</span>
-        </button>
-      </footer>
-    </form>
-    <dialog id="album" aria-labelledby="title">
-      <div class="row"><p id="details"></p><button class="close">Close</button></div>
-      <h2 id="title" tabindex="-1"></h2>
-      <p id="error" role="alert" hidden></p>
-      <p id="status" role="status"></p>
-      <div id="retryOptions" class="row">
-        <label><input type="checkbox" id="skip"> Redo without auto-trim</label>
-        <button id="redo" class="primary">Redo album</button>
-      </div>
-      <div id="preview" hidden>
-        <div class="row tools">
-          <div role="group" aria-label="Preview format">
-            <button id="pdf" aria-pressed="true">PDF</button>
-            <button id="md" aria-pressed="false">Markdown</button>
+
+      <dialog id="cameraModal" class="sheet-dialog camera-dialog" aria-labelledby="camTitle">
+        <div class="dialog-surface camera-surface">
+          <progress id="uploadProgress" max="100" value="0" hidden aria-label="Upload progress"></progress>
+          <div class="camera-head">
+            <div class="camera-head-copy">
+              <h2 id="camTitle" tabindex="-1">New album</h2>
+              <span id="camCounter" class="camera-counter"></span>
+            </div>
+            <div class="camera-head-actions">
+              <button type="button" id="camFlip" class="icon-btn cam-icon-btn" aria-label="Switch camera" title="Switch camera" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 13.7-5.6L20 7.7M20 4v4h-4M20 13a8 8 0 0 1-13.7 5.6L4 16.3M4 20v-4h4"/></svg>
+              </button>
+              <button type="button" id="camSettings" class="icon-btn cam-icon-btn" aria-label="Scan settings" title="Scan settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h10m6 0h2"/><circle cx="10" cy="7" r="2.6"/><circle cx="16" cy="17" r="2.6"/></svg>
+                <span class="dot" id="camSettingsDot" hidden aria-hidden="true"></span>
+              </button>
+              <button type="button" id="camClose" class="icon-btn cam-icon-btn" aria-label="Discard draft and close" title="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
           </div>
-          <a id="download" download>Download PDF</a>
+
+          <p id="camError" class="inline-alert" role="alert" hidden></p>
+
+          <div class="camera-stage">
+            <video id="camVideo" autoplay playsinline muted hidden></video>
+            <img id="camPreviewImg" class="camera-preview-img" alt="Selected page preview" hidden>
+            <div id="camEmpty" class="camera-empty" hidden>
+              <p>No pages yet. Shoot a photo or add files below.</p>
+            </div>
+            <div id="camFlash" class="cam-flash" aria-hidden="true"></div>
+          </div>
+
+          <div id="studioPageBar" class="studio-page-bar" hidden>
+            <div class="studio-page-meta">
+              <span id="studioPageLabel" class="studio-page-label"></span>
+              <span id="studioDragHint" class="studio-drag-hint" hidden>Drag to reorder</span>
+              <button type="button" id="studioSkipBadge" class="studio-skip-chip" hidden>Full</button>
+            </div>
+            <div class="studio-page-actions">
+              <button type="button" id="camEdit" class="studio-chip">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 2.5v15h15M2.5 6.5h15v15"/></svg>
+                <span>Crop</span>
+              </button>
+              <button type="button" id="camRotate" class="studio-chip" aria-label="Rotate page 90 degrees clockwise" title="Rotate 90° clockwise">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 5.4M20 5v6h-6"/></svg>
+                <span>90°</span>
+              </button>
+              <button type="button" id="camRemove" class="studio-chip studio-icon-chip studio-danger" aria-label="Remove selected page" title="Remove page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6m4-6v6"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="camStrip" class="cam-strip" role="group" aria-label="Staged pages (drag to reorder)" hidden></div>
+
+          <label id="captionRow" class="caption-field studio-caption" for="caption" hidden>
+            <span class="caption-label">Note</span>
+            <input type="text" id="caption" name="caption" maxlength="2000" placeholder="Optional caption for the album" enterkeyhint="done">
+          </label>
+
+          <p id="camHint" class="camera-hint" role="status" hidden></p>
+
+          <div class="camera-controls">
+            <button type="button" id="camUndo" class="cam-secondary" disabled hidden>Undo</button>
+            <button type="button" id="camShutter" class="cam-shutter" aria-label="Take photo" title="Take photo" hidden></button>
+            <button type="button" id="camShootMore" class="cam-shoot-btn" aria-label="Shoot next photo" title="Shoot next photo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a2 2 0 0 1 2-2h2.6l1.7-2.5h5.4L16.4 7H19a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="13" r="3.6"/></svg>
+            </button>
+            <button type="button" id="generate" class="primary cam-post-btn" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/></svg>
+              <span id="generateLabel">Send</span>
+            </button>
+          </div>
         </div>
-        <div id="document" aria-label="PDF pages" role="group"></div>
-        <article tabindex="0" aria-label="Markdown preview" hidden></article>
+      </dialog>
+
+      <dialog id="discardConfirm" class="sheet-dialog confirm-dialog" aria-labelledby="discardTitle">
+        <div class="dialog-surface confirm-surface">
+          <h2 id="discardTitle" tabindex="-1">Discard draft?</h2>
+          <p id="discardMessage" class="confirm-message"></p>
+          <div class="confirm-actions">
+            <button type="button" id="keepEditing" class="secondary-btn">Keep editing</button>
+            <button type="button" id="confirmDiscard" class="primary">Discard</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="settings" class="sheet-dialog" aria-labelledby="settings-title">
+        <div class="dialog-surface settings-surface">
+          <div class="dialog-head">
+            <h2 id="settings-title">Scan settings</h2>
+            <button type="button" class="close">Done</button>
+          </div>
+          <label class="switch-row" id="trim">
+            <span class="switch-copy">
+              <strong>Keep full pages</strong>
+              <small>Skip automatic and manual cropping on every page of this album.</small>
+            </span>
+            <input type="checkbox" id="skipCrop" name="skipCrop" class="toggle">
+          </label>
+          <label class="switch-row" id="autoAiRow" hidden>
+            <span class="switch-copy">
+              <strong>Automatic AI edges</strong>
+              <small>Send reduced previews of current and new pages to NeuralWatt. Apply AI crops to untouched pages. Remembered in this browser. Charges may apply.</small>
+            </span>
+            <input type="checkbox" id="autoAi" autocomplete="off" class="toggle">
+          </label>
+          <p class="settings-note">Each album produces an A4 PDF and a Markdown note. Up to 20 JPEG or PNG photos (30 MB total).</p>
+        </div>
+      </dialog>
+
+      <dialog id="editor" class="sheet-dialog editor-dialog" aria-labelledby="summary">
+        <div class="dialog-surface editor-surface">
+          <div class="editor-head">
+            <div class="page-nav" role="group" aria-label="Switch page">
+              <button type="button" id="prevPage" class="icon-btn cam-icon-btn" aria-label="Previous page" title="Previous page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+              </button>
+              <h2 id="summary" tabindex="-1">Page 1 of 1</h2>
+              <button type="button" id="nextPage" class="icon-btn cam-icon-btn" aria-label="Next page" title="Next page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <button type="button" class="preset-chip" id="aiEdges" hidden title="Find document corners with NeuralWatt">AI edges</button>
+          </div>
+
+          <div id="stage">
+            <div id="image" hidden>
+              <img alt="Selected page for corner cropping" width="900" height="1200">
+              <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                <path fill-rule="evenodd"/>
+                <polygon class="crop-outline" vector-effect="non-scaling-stroke"/>
+                <line class="edge-hit" vector-effect="non-scaling-stroke"/>
+                <line class="edge-hit" vector-effect="non-scaling-stroke"/>
+                <line class="edge-hit" vector-effect="non-scaling-stroke"/>
+                <line class="edge-hit" vector-effect="non-scaling-stroke"/>
+              </svg>
+              <button type="button" class="edge-handle" aria-label="Top edge"></button>
+              <button type="button" class="edge-handle" aria-label="Right edge"></button>
+              <button type="button" class="edge-handle" aria-label="Bottom edge"></button>
+              <button type="button" class="edge-handle" aria-label="Left edge"></button>
+              <button type="button" class="handle" aria-label="Top left corner"></button>
+              <button type="button" class="handle" aria-label="Top right corner"></button>
+              <button type="button" class="handle" aria-label="Bottom right corner"></button>
+              <button type="button" class="handle" aria-label="Bottom left corner"></button>
+            </div>
+            <canvas width="220" height="220" hidden aria-hidden="true"></canvas>
+          </div>
+
+          <div id="presets" class="preset-bar" role="group" aria-label="Edge detection presets" hidden></div>
+
+          <p id="guide" class="editor-guide" role="status"></p>
+
+          <div id="toolbar" class="editor-toolbar" role="group" aria-label="Page adjustments">
+            <button type="button" id="rotate" class="tool-btn tool-rotate" aria-label="Rotate page 90 degrees clockwise" title="Rotate 90° clockwise">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 5.4M20 5v6h-6"/></svg>
+              <span>Rotate 90°</span>
+            </button>
+            <button type="button" id="resetCrop" class="tool-btn" title="Reset corners to recommended preset">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 5.4M4 5v6h6"/></svg>
+              <span>Reset</span>
+            </button>
+            <button type="button" class="primary close">Done</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="aiChatModal" class="sheet-dialog ai-chat-dialog" aria-labelledby="aiChatTitle">
+        <div class="dialog-surface ai-chat-surface">
+          <div class="ai-chat-head">
+            <div class="ai-chat-title-wrap">
+              <h2 id="aiChatTitle" tabindex="-1">AI Chat</h2>
+              <p class="ai-chat-sub">Ask questions about your scanned documents</p>
+            </div>
+            <div class="ai-chat-head-actions">
+              <button type="button" id="aiChatClear" class="icon-btn" aria-label="Clear chat" title="Clear chat" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6m4-6v6"/></svg>
+              </button>
+              <button type="button" class="icon-btn close-icon close" aria-label="Close AI chat" title="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <p id="aiChatError" class="inline-alert" role="alert" hidden></p>
+
+          <div id="aiChatLog" class="ai-chat-log" role="log" aria-live="polite">
+            <div id="aiChatEmpty" class="ai-chat-empty">
+              <p>Ask anything across your scanned letters, bills, and notes.</p>
+              <div class="ai-suggestions">
+                <button type="button" class="ai-chip">Summarize my latest documents</button>
+                <button type="button" class="ai-chip">Any upcoming payments or deadlines?</button>
+                <button type="button" class="ai-chip">List key insurance details</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="aiChatForm" class="ai-chat-form">
+            <label class="sr-only" for="aiChatInput">Ask about your documents</label>
+            <input type="text" id="aiChatInput" maxlength="2000" placeholder="Ask about your documents..." autocomplete="off" enterkeyhint="send">
+            <button type="submit" id="aiChatSend" class="primary ai-send-btn" aria-label="Send message" title="Send">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/></svg>
+            </button>
+          </form>
+        </div>
+      </dialog>
+    </main>
+
+    <footer id="composer" class="composer-dock">
+      <div class="composer-inner">
+        <input id="files" type="file" multiple hidden accept="image/jpeg,image/png">
+        <input id="camera" type="file" hidden accept="image/jpeg,image/png" capture="environment">
+        <p id="fileError" class="inline-alert" role="alert" hidden></p>
+        <div class="composer-actions" role="group" aria-label="Scan and AI actions">
+          <div class="scan-group" role="group" aria-label="Add or scan photos">
+            <button type="button" id="add" class="add-btn" aria-label="Add images from device" title="Add images">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m20.5 15.5-5-5-6 6-2.5-2.5-3.5 3.5"/></svg>
+            </button>
+            <button type="button" id="take" class="primary shoot-launch-btn" aria-label="Shoot photos" title="Shoot photos">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a2 2 0 0 1 2-2h2.6l1.7-2.5h5.4L16.4 7H19a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="13" r="3.6"/></svg>
+              <span>Scan</span>
+            </button>
+          </div>
+          <span class="dock-divider" aria-hidden="true"></span>
+          <button type="button" id="aiChatBtn" class="ai-launch-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16H9.5L5 20v-4A2.5 2.5 0 0 1 4.5 13.5Z"/><path d="M12 7.5 13 9.8l2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1Z"/></svg>
+            <span>AI Chat</span>
+          </button>
+        </div>
       </div>
-    </dialog>
-  </main>
+    </footer>
+  </div>
 </body>
 </html>

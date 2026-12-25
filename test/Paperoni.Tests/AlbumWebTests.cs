@@ -99,10 +99,27 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(Output, "Lorem Ipsum.pdf")), pdf);
         using var document = PdfDocument.Open(pdf);
         Assert.Equal(2, document.NumberOfPages);
+        var albums = await _client.GetFromJsonAsync<JsonElement[]>("/albums");
+        Assert.NotNull(albums);
+        Assert.Equal(pdf.Length, albums[0].GetProperty("pdfSize").GetInt64());
+        Assert.Equal(2, albums[0].GetProperty("photoCount").GetInt32());
+        Assert.Equal("Done", albums[0].GetProperty("report").GetProperty("stage").GetString());
+        Assert.Equal(4, albums[0].GetProperty("report").GetProperty("steps").GetArrayLength());
+        Assert.Equal(image, await _client.GetByteArrayAsync(url + "/photos/1"));
+        var thumb = await _client.GetByteArrayAsync(url + "/photos/1?thumb=true");
+        Assert.True(thumb.Length > 0);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/photos/3")).StatusCode);
+        var logs = await _client.GetFromJsonAsync<JsonElement>(url + "/logs");
+        Assert.Equal(id, logs.GetProperty("albumId").GetInt32());
+        Assert.Equal("Ready", logs.GetProperty("status").GetString());
+        Assert.True(logs.GetProperty("cropDecisions").GetArrayLength() >= 2);
         var markdown = await File.ReadAllTextAsync(Path.Combine(Output, "Lorem Ipsum.md"));
         Assert.Equal(markdown, await _client.GetStringAsync(url + "/md?download=true"));
         var preview = await _client.GetFromJsonAsync<JsonElement>(url + "/md");
         Assert.Contains("<h1>Fake summary for testing</h1>", preview.GetProperty("html").GetString());
+        Assert.Equal(markdown, preview.GetProperty("markdown").GetString());
+        Assert.Contains("paperoni-theme", await _client.GetStringAsync("/theme.js"));
+        Assert.Contains("setupCamera", await _client.GetStringAsync("/camera.js"));
 
         foreach (var skip in new[] { true, false })
         {
@@ -123,6 +140,15 @@ public sealed class AlbumWebTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AutomaticAiRequiresNeuralWattConfiguration()
+    {
+        var capability = await _client.GetFromJsonAsync<JsonElement>("/corners/decision");
+        Assert.False(capability.GetProperty("enabled").GetBoolean());
+        using var response = await _client.PostAsJsonAsync("/corners/decision", new { image = "unused" });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task AdjustedCornersFollowTheirPageAndFullPageRedoBypassesThem()
     {
         var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
@@ -132,6 +158,10 @@ public sealed class AlbumWebTests : IAsyncLifetime
         var corners = result.GetProperty("corners").Deserialize<CropPoint[]>(JsonSerializerOptions.Web);
         Assert.NotNull(corners);
         Assert.Equal(4, corners.Length);
+        Assert.False(result.GetProperty("decisionEnabled").GetBoolean());
+        var presets = result.GetProperty("presets");
+        Assert.Equal(4, presets.GetArrayLength());
+        Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("bestPreset").GetString()));
         Assert.All(corners, point =>
         {
             Assert.InRange(point.X, 0, 1);
@@ -165,6 +195,26 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, redo.StatusCode);
         await WaitForStatus("Ready");
         Assert.Equal(await _client.GetByteArrayAsync(url + "/pages/1"), await _client.GetByteArrayAsync(url + "/pages/2"));
+    }
+
+    [Fact]
+    public async Task RotateUploadRotatesSavedPhotoAndRejectsInvalidAngle()
+    {
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
+
+        using var badForm = new MultipartFormDataContent();
+        badForm.Add(new ByteArrayContent(image), "files", "bad.png");
+        badForm.Add(new StringContent("45"), "rotate0");
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsync("/albums", badForm)).StatusCode);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(image), "files", "rotated.png");
+        form.Add(new StringContent("90"), "rotate0");
+        using var response = await _client.PostAsync("/albums", form);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var saved = await _client.GetByteArrayAsync($"/albums/{id}/photos/1");
+        Assert.NotEqual(image, saved);
     }
 
     [Theory]
@@ -206,6 +256,84 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsync("/albums/42/redo?skipCrop=true", null)).StatusCode);
         var item = await _services.GetRequiredService<AlbumQueue>().Dequeue();
         Assert.Equal(new WorkItem(42, true, SkipCrop: true), item);
+    }
+
+    [Fact]
+    public async Task MultipartRedoReplacesAlbumPhotosAndAppliesRotationAndCaption()
+    {
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
+        using var initial = new MultipartFormDataContent();
+        initial.Add(new ByteArrayContent(image), "files", "one.png");
+        initial.Add(new StringContent("Original caption"), "caption");
+        using var created = await _client.PostAsync("/albums", initial);
+        Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        foreach (var service in _services.GetServices<IHostedService>())
+        {
+            await service.StartAsync(default);
+        }
+
+        await WaitForStatus("Ready");
+
+        using var redoForm = new MultipartFormDataContent();
+        redoForm.Add(new ByteArrayContent(image), "files", "page1.png");
+        redoForm.Add(new ByteArrayContent(image), "files", "page2.png");
+        redoForm.Add(new StringContent("90"), "rotate0");
+        redoForm.Add(new StringContent("Updated redo caption"), "caption");
+        using var redoResponse = await _client.PostAsync($"/albums/{id}/redo", redoForm);
+        Assert.Equal(HttpStatusCode.Accepted, redoResponse.StatusCode);
+        await WaitForStatus("Ready");
+
+        var albums = await _client.GetFromJsonAsync<JsonElement[]>("/albums");
+        Assert.NotNull(albums);
+        var updated = albums.Single(a => a.GetProperty("id").GetInt32() == id);
+        Assert.Equal("Updated redo caption", updated.GetProperty("caption").GetString());
+        Assert.Equal(2, updated.GetProperty("photoCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task ChatEndpointAnswersUsingScannedDocumentsAndRejectsEmptyRequests()
+    {
+        Directory.CreateDirectory(Output);
+        await File.WriteAllTextAsync(Path.Combine(Output, "2026-12-25 Invoice.md"), "# Invoice\nTotal due: 72.31 EUR");
+
+        _ai.Responses = ["72.31 EUR [[D1]][[D1]][[D999]]"];
+        var empty = await _client.PostAsJsonAsync("/chat", new { messages = Array.Empty<object>() });
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+
+        var ok = await _client.PostAsJsonAsync("/chat", new
+        {
+            messages = new[] { new { role = "user", content = "What is the total?" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        var json = await ok.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("reply").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("html").GetString()));
+        Assert.Equal(1, json.GetProperty("documentCount").GetInt32());
+        Assert.Equal("72.31 EUR", json.GetProperty("reply").GetString());
+        var source = Assert.Single(json.GetProperty("sources").EnumerateArray());
+        Assert.Equal("2026-12-25 Invoice", source.GetProperty("name").GetString());
+        var note = await _client.GetStringAsync("/chat/document?name=2026-12-25%20Invoice");
+        Assert.Contains("72.31 EUR", note);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/chat/document?name=..%2Finvoice")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChatLinksOnlyCitedAlbumsAndOmitsLinksForGeneralReplies()
+    {
+        var directory = _services.GetRequiredService<WorkingDirectory>();
+        await directory.WriteData(42, new PublishedAlbum("Letter", "The appointment is on Monday."));
+        Directory.CreateDirectory(Output);
+        await File.WriteAllTextAsync(Path.Combine(Output, "Letter.md"), "The appointment is on Monday.");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Other.md"), "Unrelated");
+        _ai.Responses = ["Monday, according to Letter.", "Hello!"];
+        var request = new { messages = new[] { new { role = "user", content = "When?" } } };
+        using var first = await _client.PostAsJsonAsync("/chat", request);
+        var answer = await first.Content.ReadFromJsonAsync<JsonElement>();
+        var source = Assert.Single(answer.GetProperty("sources").EnumerateArray());
+        Assert.Equal(42, source.GetProperty("albumId").GetInt32());
+        using var second = await _client.PostAsJsonAsync("/chat", request);
+        Assert.Empty((await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sources").EnumerateArray());
     }
 
     [Fact]

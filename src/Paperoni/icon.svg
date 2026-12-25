@@ -1,6 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <title>Paperoni · Falthund</title>
-  <g transform="translate(5 2) rotate(-12 50 50)">
+  <title>Paperoni · Cast</title>
+  <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="1.2"/>
+    <feOffset dy="1.8" result="offset"/>
+    <feFlood flood-color="#5a2712" flood-opacity=".6"/>
+    <feComposite in2="offset" operator="in"/>
+    <feMerge>
+      <feMergeNode/>
+      <feMergeNode in="SourceGraphic"/>
+    </feMerge>
+  </filter>
+  <g filter="url(#shadow)" transform="translate(5 2) rotate(-12 50 50)">
     <path fill="#ffeac4" d="M19 23H81L75 73 50 94 25 73Z"/>
     <path fill="#ff593a" d="M19 23 2 54 18 69 36 23ZM81 23 73 5 54 23Z"/>
     <path fill="#ff9d4c" d="M54 23 77.88 49 81 23Z"/>

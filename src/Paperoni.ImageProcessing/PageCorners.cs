@@ -7,16 +7,18 @@ public static class PageCorners
 {
     public static CropPoint[]? Detect(byte[] image)
     {
+        return DetectPresets(image).Corners;
+    }
+
+    public static CropDetectionSet DetectPresets(byte[] image)
+    {
         try
         {
-            var result = PdfCreator.DetectOpenCvCrop(image, new CroppingOptions());
-            return result.Corners?.Select(point =>
-                new CropPoint((double)point.X / result.OriginalWidth, (double)point.Y / result.OriginalHeight))
-                .ToArray();
+            return DocumentEdgeDetector.DetectPresets(image);
         }
         catch (OpenCVException)
         {
-            return null;
+            return new CropDetectionSet(null, null, []);
         }
     }
 
@@ -32,6 +34,11 @@ public static class PageCorners
             return false;
         }
 
+        return IsValidCrop(points);
+    }
+
+    public static bool IsValidCrop(CropPoint[]? points)
+    {
         if (points is not { Length: 4 } || points.Any(p => p is null || p.X is < 0 or > 1 || p.Y is < 0 or > 1))
         {
             return false;

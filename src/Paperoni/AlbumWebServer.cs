@@ -25,9 +25,25 @@ internal sealed partial class AlbumWebServer(
 {
     private readonly PdfThumbnails _thumbnails = new(Path.GetFullPath(directory.BasePath), logger);
     private readonly PublishedLibrary _library = new(settings);
-    private readonly DraftStore _drafts = new(directory,
-        serviceProvider.GetService<ImageProcessingOptions>() ?? new ImageProcessingOptions());
+    private readonly DraftStore _drafts = new(directory, ResolveImageProcessingOptions(serviceProvider, configuration));
     private IChatClient? _lazyChatClient;
+
+    private static ImageProcessingOptions ResolveImageProcessingOptions(
+        IServiceProvider serviceProvider, IConfiguration configuration)
+    {
+        if (serviceProvider.GetService<ImageProcessingOptions>() is { } registered)
+        {
+            return registered;
+        }
+
+        return new ImageProcessingOptions
+        {
+            CorrectionMode = Enum.TryParse<ImageCorrectionMode>(
+                configuration["ImageProcessing:CorrectionMode"], ignoreCase: true, out var mode)
+                ? mode
+                : ImageCorrectionMode.AutoLevels
+        };
+    }
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var address = configuration["Web:Address"] is { } configured

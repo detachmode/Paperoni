@@ -166,3 +166,81 @@ test('camera capture stages a page and stops the video on discard', async ({ pag
   await page.locator('#confirmDiscard').click()
   await expect(page.locator('#camVideo')).toHaveJSProperty('srcObject', null)
 })
+
+test('details tab delete button confirms, handles permission errors, and deletes album', async ({ page }) => {
+  await page.locator('.pdf:visible').click()
+  await page.locator('#logsTab').click()
+  await expect(page.locator('#deleteAlbumBtn')).toBeVisible()
+  await page.locator('#deleteAlbumBtn').click()
+  await expect(page.locator('#confirmDeleteAlbumBtn')).toBeVisible()
+
+  await page.route('**/albums/-1', (r) =>
+    r.request().method() === 'DELETE'
+      ? r.fulfill({ status: 403, json: { code: 'permission_denied', error: 'Access denied' } })
+      : r.fallback(),
+  )
+  await page.locator('#confirmDeleteAlbumBtn').click()
+  await expect(page.locator('#deleteError')).toContainText('missing write permissions')
+  await expect(page.locator('#album')).toBeVisible()
+
+  await page.unroute('**/albums/-1')
+  let deleteHeader = ''
+  await page.route('**/albums/-1', (r) => {
+    if (r.request().method() === 'DELETE') {
+      deleteHeader = r.request().headers()['x-paperoni'] || ''
+      return r.fulfill({ status: 204 })
+    }
+    return r.fallback()
+  })
+  await page.locator('#confirmDeleteAlbumBtn').click()
+  await expect(page.locator('#album')).toHaveCount(0)
+  expect(deleteHeader).toBe('1')
+})
+
+test('crop editor uses Auto crop label, submits first-image crop, and toggles keep original', async ({ page }) => {
+  const detectedCorners = [
+    { x: 0.1, y: 0.1 },
+    { x: 0.9, y: 0.1 },
+    { x: 0.9, y: 0.9 },
+    { x: 0.1, y: 0.9 },
+  ]
+  await page.unroute('**/corners')
+  await page.route('**/corners', (r) =>
+    r.fulfill({
+      json: {
+        corners: detectedCorners,
+        bestPreset: 'lines',
+        presets: [
+          {
+            id: 'lines',
+            label: 'Lines',
+            cropPercent: 36,
+            recommended: true,
+            corners: detectedCorners,
+          },
+        ],
+      },
+    }),
+  )
+
+  await page.locator('#files').setInputFiles(image)
+  await expect(page.locator('#colorAutoLevel')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#colorKeepOriginal')).toHaveAttribute('aria-pressed', 'false')
+
+  await page.locator('#camEdit').click()
+  await expect(page.locator('#presets .preset-chip').first()).toContainText('Auto crop')
+  await expect(page.locator('#presets .preset-chip').first()).not.toContainText('Lines')
+  await page.locator('#editor .close').click()
+
+  await page.locator('#colorKeepOriginal').click()
+  await expect(page.locator('#colorKeepOriginal')).toHaveAttribute('aria-pressed', 'true')
+
+  await page.route('**/albums', (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 202, json: { id: -2 } }) : r.fallback(),
+  )
+  const requestPromise = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/albums'))
+  await page.locator('#generate').click()
+  const bodyText = (await requestPromise).postData() || ''
+  expect(bodyText).toContain('name="corners0"')
+  expect(bodyText).toContain('name="keepOriginal"')
+})

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { busy, get, type Album, type Format } from './api'
+import { busy, client, get, type Album, type Format } from './api'
 import { t } from './i18n'
 import { backdrop, closeDialog, desktop } from './dialogs'
 import { statusMessage, title } from './format'
@@ -182,7 +182,15 @@ export default function Viewer({ album, selection, close }: Props) {
           )}
           {format === 'logs' &&
             (logs.data ? (
-              <Logs data={logs.data} album={album} />
+              <Logs
+                data={logs.data}
+                album={album}
+                onDeleted={() => {
+                  void client.invalidateQueries({ queryKey: ['albums'] })
+                  dialog.current?.close()
+                  close()
+                }}
+              />
             ) : (
               <p role="status">{t(logs.isError ? 'viewer.logsLoadError' : 'viewer.loadingLogs')}</p>
             ))}

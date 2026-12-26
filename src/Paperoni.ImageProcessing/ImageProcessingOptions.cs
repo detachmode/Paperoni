@@ -3,7 +3,8 @@ namespace Paperoni.ImageProcessing;
 public enum ImageCorrectionMode
 {
     AutoLevels,
-    ShadowNormalized
+    ShadowNormalized,
+    None
 }
 
 public record ImageProcessingOptions

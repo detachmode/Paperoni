@@ -45,7 +45,11 @@ internal sealed class PdfCreator(
             scope.SetTag("title", aiResult.Filename);
 
             var mode = skipCrop ? CroppingMode.Off : forceLlmCrop ? CroppingMode.ForceLlm : croppingOptions.Mode;
-            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, mode, cancellationToken);
+            var correctionMode = metadata?.KeepOriginal == true
+                ? ImageCorrectionMode.None
+                : imageProcessingOptions.CorrectionMode;
+            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, mode, correctionMode,
+                cancellationToken);
 
             var pdfBytes = PdfMerger.MergeToPdf(processedData.Select(i => i.ImprovedImage),
                 Path.Combine(downloadPath, "preview"));
@@ -87,6 +91,12 @@ internal sealed class PdfCreator(
 
     public async Task<List<AutoCorrectImageResult>> AutoCorrect(List<string> originalImages, string workingDirectoryPath,
         Func<string, Task>? statusCallback, CroppingMode mode, CancellationToken cancellationToken)
+        => await AutoCorrect(originalImages, workingDirectoryPath, statusCallback, mode,
+            imageProcessingOptions.CorrectionMode, cancellationToken);
+
+    public async Task<List<AutoCorrectImageResult>> AutoCorrect(List<string> originalImages, string workingDirectoryPath,
+        Func<string, Task>? statusCallback, CroppingMode mode, ImageCorrectionMode correctionMode,
+        CancellationToken cancellationToken)
     {
         using var llmSemaphore = new SemaphoreSlim(Math.Max(1, croppingOptions.LlmMaxConcurrency));
 
@@ -95,10 +105,11 @@ internal sealed class PdfCreator(
             var fileName = Path.GetFileName(imageFile);
             scope.SetTag("file", fileName);
             scope.SetTag("croppingMode", mode);
+            scope.SetTag("correctionMode", correctionMode);
 
             var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
-            var processed = await AutoCorrectWithRouting(imageData, imageFile, workingDirectoryPath, mode, llmSemaphore,
-                cancellationToken);
+            var processed = await AutoCorrectWithRouting(imageData, imageFile, workingDirectoryPath, mode,
+                correctionMode, llmSemaphore, cancellationToken);
 
             scope.SetTag("documentDetected", processed.DocumentDetected);
             scope.SetTag("cropStrategy", processed.CropStrategy);
@@ -126,7 +137,8 @@ internal sealed class PdfCreator(
         => await Task.Run(() => ProcessOpenCvOnly(imageData, options), ct);
 
     private async Task<ProcessedImageResult> AutoCorrectWithRouting(byte[] imageData, string imageFile,
-        string workingDirectoryPath, CroppingMode mode, SemaphoreSlim llmSemaphore, CancellationToken cancellationToken)
+        string workingDirectoryPath, CroppingMode mode, ImageCorrectionMode correctionMode,
+        SemaphoreSlim llmSemaphore, CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
         var openCv = DetectOpenCvCrop(imageData, croppingOptions);
@@ -137,7 +149,7 @@ internal sealed class PdfCreator(
 
         if (mode == CroppingMode.Off || File.Exists(Path.ChangeExtension(imageFile, ".full")))
         {
-            processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, imageProcessingOptions.CorrectionMode);
+            processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
         }
         else if (File.Exists(Path.ChangeExtension(imageFile, ".corners.json")))
         {
@@ -145,7 +157,7 @@ internal sealed class PdfCreator(
             var corners = JsonSerializer.Deserialize<CropPoint[]>(json, JsonSerializerOptions.Web)!;
             var pixels = ToPixelCorners(corners, openCv.OriginalWidth, openCv.OriginalHeight);
             processed = ApplyCrop(imageData, pixels, imageProcessingOptions.JpegQuality,
-                histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode, preserveOrder: true);
+                histogramLevels: true, correctionMode: correctionMode, preserveOrder: true);
             finalStrategy = CropStrategy.Manual;
             reason = "Corners selected in album editor";
         }
@@ -154,13 +166,13 @@ internal sealed class PdfCreator(
             if (openCv.Corners is not null)
             {
                 processed = ApplyCrop(imageData, openCv.Corners, imageProcessingOptions.JpegQuality,
-                    histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode, preserveOrder: true);
+                    histogramLevels: true, correctionMode: correctionMode, preserveOrder: true);
                 finalStrategy = CropStrategy.OpenCv;
                 reason = "OpenCV-only mode";
             }
             else
             {
-                processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, imageProcessingOptions.CorrectionMode);
+                processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
                 reason = openCv.Reason;
             }
         }
@@ -175,7 +187,7 @@ internal sealed class PdfCreator(
                 {
                     processed = ApplyCrop(imageData, pixelCorners, imageProcessingOptions.JpegQuality,
                         histogramLevels: true,
-                        correctionMode: imageProcessingOptions.CorrectionMode,
+                        correctionMode: correctionMode,
                         brightness: llm.Result.Adjustments?.Brightness ?? 0,
                         contrast: llm.Result.Adjustments?.Contrast ?? 1.0,
                         gamma: llm.Result.Adjustments?.Gamma ?? 1.0);
@@ -184,7 +196,7 @@ internal sealed class PdfCreator(
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
                 {
-                    processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, imageProcessingOptions.CorrectionMode);
+                    processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
                     finalStrategy = CropStrategy.NoCrop;
                     reason = $"LLM crop invalid: {ex.Message}";
                     llmEvidence = llm.Evidence with { Succeeded = false, Reason = reason };
@@ -192,14 +204,14 @@ internal sealed class PdfCreator(
             }
             else
             {
-                processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, imageProcessingOptions.CorrectionMode);
+                processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
                 reason = llm.Result.Error ?? "LLM crop failed";
             }
         }
         else
         {
             processed = ApplyCrop(imageData, openCv.Corners!, imageProcessingOptions.JpegQuality,
-                histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode, preserveOrder: true);
+                histogramLevels: true, correctionMode: correctionMode, preserveOrder: true);
             finalStrategy = CropStrategy.OpenCv;
             reason = "OpenCV high confidence";
         }
@@ -304,6 +316,13 @@ internal sealed class PdfCreator(
             ApplyBilateralFilter(warped, denoiseD.Value, denoiseSigmaColor, denoiseSigmaSpace);
         }
 
+        if (correctionMode == ImageCorrectionMode.None)
+        {
+            Cv2.ImEncode(".jpg", warped, out var originalEncoded,
+                new ImageEncodingParam(ImwriteFlags.JpegQuality, jpegQuality));
+            return originalEncoded;
+        }
+
         ApplyAdjustments(warped, brightness, contrast, gamma);
 
         using var gray = new Mat();
@@ -361,6 +380,13 @@ internal sealed class PdfCreator(
     private static byte[] ApplyNoCrop(byte[] imageData, int jpegQuality, ImageCorrectionMode correctionMode)
     {
         using var src = Cv2.ImDecode(imageData, ImreadModes.Color);
+        if (correctionMode == ImageCorrectionMode.None)
+        {
+            Cv2.ImEncode(".jpg", src, out var originalEncoded,
+                new ImageEncodingParam(ImwriteFlags.JpegQuality, jpegQuality));
+            return originalEncoded;
+        }
+
         using var gray = new Mat();
         if (src.Channels() == 3)
         {

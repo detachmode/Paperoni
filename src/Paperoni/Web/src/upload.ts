@@ -4,6 +4,7 @@ import {
   rotatePageCorners,
   getActiveCorners,
   renderCroppedPreview,
+  presetLabel,
 } from './corners'
 import { setupCamera } from './camera'
 import { t, onLanguageChange } from './i18n'
@@ -23,6 +24,7 @@ const previewImg = $<HTMLImageElement>('#camPreviewImg')
 const emptyPrompt = $('#camEmpty')
 const flashEl = $('#camFlash')
 const stripEl = $('#camStrip')
+const colorRow = $('#studioColorRow')
 const captionRow = $('#captionRow')
 const captionInput = $<HTMLInputElement>('#caption')
 
@@ -32,6 +34,7 @@ type StudioMode = 'live' | 'review'
 let studioMode: StudioMode = 'review'
 let busy = false
 let capturing = false
+let keepOriginal = false
 
 let lastTrigger: HTMLElement | null = null
 let hasHistoryGuard = false
@@ -67,7 +70,6 @@ function revokePageUrls(page: ScanPage) {
 
 function getDisplayUrl(page: ScanPage) {
   if (!page) return ''
-  if (page.full) return page.url
   return page.croppedUrl || page.url
 }
 
@@ -75,7 +77,8 @@ async function refreshCropPreview(page: ScanPage) {
   if (!page) return
   const rev = (page.cropRev = (page.cropRev || 0) + 1)
   const corners = getActiveCorners(page)
-  if (!corners) {
+  const autoLevel = !keepOriginal
+  if (!corners && !autoLevel) {
     if (page.croppedUrl) {
       URL.revokeObjectURL(page.croppedUrl)
       page.croppedUrl = null
@@ -83,7 +86,7 @@ async function refreshCropPreview(page: ScanPage) {
     }
     return
   }
-  const warpedUrl = await renderCroppedPreview(page.url, corners)
+  const warpedUrl = await renderCroppedPreview(page.url, corners, autoLevel)
   if (rev !== page.cropRev || !pages.includes(page)) {
     if (warpedUrl) URL.revokeObjectURL(warpedUrl)
     return
@@ -91,6 +94,10 @@ async function refreshCropPreview(page: ScanPage) {
   if (page.croppedUrl) URL.revokeObjectURL(page.croppedUrl)
   page.croppedUrl = warpedUrl
   if (!dragState && !busy) renderStudio()
+}
+
+function refreshAllPreviews() {
+  pages.forEach((page) => void refreshCropPreview(page))
 }
 
 function scheduleCropPreview(page: ScanPage) {
@@ -109,8 +116,8 @@ function pageBadgeText(page: ScanPage) {
   if (page.full) parts.push(t('studio.badgeFull'))
   else if (page.activePreset === 'manual') parts.push(t('studio.badgeEdited'))
   else if (page.corners && page.activePreset) {
-    const label = page.presets?.find((p) => p.id === page.activePreset)?.label
-    if (label) parts.push(label)
+    const preset = page.presets?.find((p) => p.id === page.activePreset)
+    if (preset) parts.push(presetLabel(preset))
   }
   if (page.rotation) parts.push(page.rotation + '°')
   return parts.join(' ')
@@ -131,6 +138,8 @@ function lock(value: boolean) {
     '#camUndo',
     '#camShutter',
     '#camShootMore',
+    '#colorAutoLevel',
+    '#colorKeepOriginal',
   ]) {
     const el = $<HTMLButtonElement>(selector)
     if (el) el.disabled = busy
@@ -493,7 +502,16 @@ function renderStudio() {
   syncStripScrollMode()
   requestAnimationFrame(syncStripScrollMode)
 
-  /* Caption field (review mode with >= 1 photo) */
+  /* Color mode toggle & caption field (review mode with >= 1 photo) */
+  colorRow.hidden = isLive || count === 0
+  if (!colorRow.hidden) {
+    const autoBtn = $<HTMLButtonElement>('#colorAutoLevel')
+    const origBtn = $<HTMLButtonElement>('#colorKeepOriginal')
+    autoBtn.setAttribute('aria-pressed', String(!keepOriginal))
+    origBtn.setAttribute('aria-pressed', String(keepOriginal))
+    autoBtn.disabled = busy
+    origBtn.disabled = busy
+  }
   captionRow.hidden = isLive || count === 0
 
   /* Hint / Status line (only shown when informative, keeping review mode spacious) */
@@ -580,6 +598,7 @@ function closeStudioAndClear(popHistory = true) {
   pages.splice(0).forEach(revokePageUrls)
   index = 0
   redoAlbumId = null
+  keepOriginal = false
   captionInput.value = ''
   studioMode = 'review'
   if (discardDialog.open) discardDialog.close()
@@ -686,6 +705,7 @@ async function add(files: File[], openReview = true) {
     } else {
       renderStudio()
     }
+    added.forEach((page) => void refreshCropPreview(page))
     stripEl.scrollLeft = stripEl.scrollWidth
     return added
   } catch {
@@ -741,9 +761,11 @@ async function snapLivePhoto() {
       return
     }
     const url = URL.createObjectURL(file)
-    pages.push({ file, url, originalUrl: url, previewUrl: null, rotation: 0 })
+    const capturedPage: ScanPage = { file, url, originalUrl: url, previewUrl: null, rotation: 0 }
+    pages.push(capturedPage)
     index = pages.length - 1
     triggerFlash()
+    void refreshCropPreview(capturedPage)
   } catch {
     showError(t('studio.errorCapture'))
   } finally {
@@ -791,6 +813,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     if (studio.open) closeStudioAndClear(true)
     lastTrigger = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     redoAlbumId = album.id
+    keepOriginal = Boolean(album.keepOriginal)
     captionInput.value = album.caption || ''
     showError()
     openStudio('review', trigger)
@@ -815,6 +838,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
       pages.push(...loaded)
       index = 0
       renderStudio()
+      refreshAllPreviews()
     } catch {
       loaded.forEach(revokePageUrls)
       showError(t('studio.errorLoadPhotos'))
@@ -829,11 +853,15 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     const body = new FormData()
     const caption = captionInput.value.trim()
     if (caption) body.append('caption', caption)
+    if (keepOriginal) body.append('keepOriginal', 'true')
     pages.forEach((page, i) => {
       body.append('files', page.file, page.file.type === 'image/png' ? 'page.png' : 'page.jpg')
       if (page.rotation) body.append('rotate' + i, String(page.rotation))
       if (page.full) body.append('full' + i, 'true')
-      else if (page.corners) body.append('corners' + i, JSON.stringify(page.corners))
+      else {
+        const corners = getActiveCorners(page)
+        if (corners) body.append('corners' + i, JSON.stringify(corners))
+      }
     })
 
     const targetUrl = redoAlbumId !== null ? '/albums/' + redoAlbumId + '/redo' : '/albums'
@@ -856,6 +884,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     pages.splice(0).forEach(revokePageUrls)
     index = 0
     redoAlbumId = null
+    keepOriginal = false
     captionInput.value = ''
     studioMode = 'review'
     if (discardDialog.open) discardDialog.close()
@@ -893,6 +922,18 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   $<HTMLButtonElement>('#camUndo').onclick = () => removePageAt(pages.length - 1)
   $<HTMLButtonElement>('#camShutter').onclick = snapLivePhoto
   $<HTMLButtonElement>('#camShootMore').onclick = () => launchCamera()
+  $<HTMLButtonElement>('#colorAutoLevel').onclick = () => {
+    if (busy || !keepOriginal) return
+    keepOriginal = false
+    renderStudio()
+    refreshAllPreviews()
+  }
+  $<HTMLButtonElement>('#colorKeepOriginal').onclick = () => {
+    if (busy || keepOriginal) return
+    keepOriginal = true
+    renderStudio()
+    refreshAllPreviews()
+  }
   $<HTMLButtonElement>('#generate').onclick = submitAlbum
 
   studio.addEventListener('cancel', (event) => {

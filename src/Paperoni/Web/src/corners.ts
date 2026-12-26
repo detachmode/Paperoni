@@ -68,8 +68,55 @@ function solveLinear8(A: number[][], b: number[]) {
   return M.map((row) => row[n])
 }
 
-export async function renderCroppedPreview(sourceUrl: string, corners: Point[]) {
-  if (!sourceUrl || !corners || corners.length !== 4) return null
+function applyAutoLevels(data: Uint8ClampedArray) {
+  const count = data.length / 4
+  const gray = new Uint8Array(count)
+  const hist = new Uint32Array(256)
+  for (let i = 0; i < count; i++) {
+    const off = i * 4
+    // BT.601 luma matching OpenCV BGR2GRAY.
+    const g = Math.round(0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2])
+    gray[i] = g
+    hist[g]++
+  }
+  const skip = Math.floor(count * 0.005)
+  let minVal = 0
+  let maxVal = 255
+  let sum = 0
+  for (let i = 0; i < 256; i++) {
+    sum += hist[i]
+    if (sum > skip) {
+      minVal = i
+      break
+    }
+  }
+  sum = 0
+  for (let i = 255; i >= 0; i--) {
+    sum += hist[i]
+    if (sum > skip) {
+      maxVal = i
+      break
+    }
+  }
+  const scale = maxVal > minVal ? 255 / (maxVal - minVal) : 1
+  for (let i = 0; i < count; i++) {
+    const v =
+      maxVal > minVal ? Math.max(0, Math.min(255, Math.round((gray[i] - minVal) * scale))) : gray[i]
+    const off = i * 4
+    data[off] = v
+    data[off + 1] = v
+    data[off + 2] = v
+  }
+}
+
+export async function renderCroppedPreview(
+  sourceUrl: string,
+  corners: Point[] | null,
+  autoLevel = true,
+) {
+  if (!sourceUrl) return null
+  const hasCorners = Boolean(corners && corners.length === 4)
+  if (!hasCorners && !autoLevel) return null
   const img = new Image()
   img.src = sourceUrl
   try {
@@ -85,8 +132,16 @@ export async function renderCroppedPreview(sourceUrl: string, corners: Point[]) 
   srcCanvas.height = sh
   const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
   srcCtx.drawImage(img, 0, 0, sw, sh)
-  const srcPixels = srcCtx.getImageData(0, 0, sw, sh).data
+  const srcImageData = srcCtx.getImageData(0, 0, sw, sh)
 
+  if (!hasCorners || !corners) {
+    applyAutoLevels(srcImageData.data)
+    srcCtx.putImageData(srcImageData, 0, 0)
+    const blob = await new Promise<Blob | null>((resolve) => srcCanvas.toBlob(resolve, 'image/jpeg', 0.88))
+    return blob ? URL.createObjectURL(blob) : null
+  }
+
+  const srcPixels = srcImageData.data
   const s = corners.map((p) => ({ x: p.x * sw, y: p.y * sh }))
   const estW =
     (Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) + Math.hypot(s[2].x - s[3].x, s[2].y - s[3].y)) * 0.5
@@ -143,6 +198,7 @@ export async function renderCroppedPreview(sourceUrl: string, corners: Point[]) 
       out[di + 3] = 255
     }
   }
+  if (autoLevel) applyAutoLevels(out)
   dstCtx.putImageData(dstImg, 0, 0)
   const blob = await new Promise<Blob | null>((resolve) => dstCanvas.toBlob(resolve, 'image/jpeg', 0.88))
   return blob ? URL.createObjectURL(blob) : null
@@ -240,13 +296,18 @@ function fitBox() {
 let revision = 0
 const observer = new ResizeObserver(fitBox)
 
+export function presetLabel(preset: Pick<Preset, 'id' | 'label'>) {
+  return preset.id === 'lines' || preset.id === 'auto' ? t('editor.autoCrop') : preset.label
+}
+
 function describePreset(page: ScanPage, presets: Preset[]) {
   if (page.activePreset === 'manual') return t('editor.guideManual')
   const found = presets?.find((p) => p.id === page.activePreset)
   if (found) {
+    const label = presetLabel(found)
     return found.cropPercent > 0
-      ? t('editor.guidePresetTrim', { label: found.label, pct: found.cropPercent })
-      : t('editor.guidePreset', { label: found.label })
+      ? t('editor.guidePresetTrim', { label, pct: found.cropPercent })
+      : t('editor.guidePreset', { label })
   }
   return t('editor.guideFull')
 }
@@ -351,13 +412,14 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
       btn.className = 'preset-chip'
       btn.disabled = !hasValid
       const isActive = !page.full && page.activePreset === preset.id
+      const label = presetLabel(preset)
       btn.setAttribute('aria-pressed', String(isActive))
       btn.title = hasValid
-        ? t('editor.presetValidTitle', { label: preset.label, pct: preset.cropPercent })
-        : t('editor.presetInvalidTitle', { label: preset.label })
+        ? t('editor.presetValidTitle', { label, pct: preset.cropPercent })
+        : t('editor.presetInvalidTitle', { label })
 
       const name = document.createElement('span')
-      name.textContent = preset.label
+      name.textContent = label
       btn.append(name)
 
       if (hasValid && preset.cropPercent > 0) {

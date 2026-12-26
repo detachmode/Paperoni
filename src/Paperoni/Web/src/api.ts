@@ -25,9 +25,11 @@ export interface Album {
   hasMarkdown: boolean
   keepOriginal?: boolean
 }
+export type CorrectionMode = 'AutoLevels' | 'ShadowNormalized' | 'None'
 export interface Config {
   summaryModel: string | null
   chatModel: string | null
+  correctionMode?: CorrectionMode
 }
 export type Format = 'pdf' | 'md' | 'photos' | 'logs'
 export type OpenAlbum = (album: Album, format: Format, trigger: HTMLElement) => void

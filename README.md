@@ -1,4 +1,16 @@
-# Paperoni
+<h1 align="center">
+  <img src="src/Paperoni/icon.svg" width="96" height="96" alt="">
+  <br>
+  Paperoni
+</h1>
+
+<p align="center">
+  <a href="https://github.com/detachmode/Paperoni/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/detachmode/Paperoni/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/detachmode/Paperoni/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/detachmode/Paperoni"></a>
+  <a href="https://github.com/detachmode/Paperoni/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/detachmode/Paperoni/total"></a>
+  <a href="https://github.com/detachmode/Paperoni/pkgs/container/paperoni"><img alt="Docker image on GHCR" src="https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker&amp;logoColor=white"></a>
+  <a href="#building-from-source"><img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white"></a>
+</p>
 
 Upload photos in your browser or send them to the Telegram bot. Paperoni generates a Markdown note and an A4 PDF for each album.
 
@@ -224,11 +236,23 @@ dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
 dotnet run --project src/Paperoni
 ```
 
-Requires .NET 10 SDK.
+Install the .NET 10 SDK and Node.js 24 with npm. The .NET build runs `npm ci` when needed, checks the TypeScript sources and embeds Vite’s production output in Paperoni. Published binaries and the Docker runtime only need .NET.
+
+### Working on the UI
+
+Run Paperoni on the default port (5080). In another terminal, start Vite with hot reload.
+
+```bash
+cd src/Paperoni/Web
+npm run dev
+```
+
+Open the local URL printed by Vite. Its development server proxies API calls to Paperoni. To run the browser tests from the same directory, use `npx playwright install chromium` once, then `npm test`. The tests use a production build and mock API responses, including uploads and AI requests. Set `PAPERONI_URL` to test the assets served by a running Paperoni instance instead of Vite preview.
 
 ## Tech
 
 - **.NET 10** (Worker Service)
+- **React 19, TypeScript, TanStack Query and Vite** — Embedded web UI
 - **Telegram.Bot** — Telegram Bot API
 - **OpenCvSharp** — Image processing (document detection, warp, auto-levels, shadow normalization)
 - **Microsoft.Extensions.AI** + **OpenAI client** — LLM integration

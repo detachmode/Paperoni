@@ -89,3 +89,5 @@ Desktop.ini
 node_modules/
 /FakeDocuments
 /.codegraph/
+/src/Paperoni/Web/dist/
+/src/Paperoni/Web/test-results/

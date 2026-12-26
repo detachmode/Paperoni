@@ -77,13 +77,8 @@ internal sealed partial class AlbumWebServer(
         });
 
         app.MapGet("/", () => Asset("Web.index.html", "text/html"));
-        app.MapGet("/app.css", () => Asset("Web.app.css", "text/css"));
         app.MapGet("/theme.js", () => Asset("Web.theme.js", "text/javascript"));
-        app.MapGet("/i18n.js", () => Asset("Web.i18n.js", "text/javascript"));
-        app.MapGet("/app.js", () => Asset("Web.app.js", "text/javascript"));
-        app.MapGet("/upload.js", () => Asset("Web.upload.js", "text/javascript"));
-        app.MapGet("/corners.js", () => Asset("Web.corners.js", "text/javascript"));
-        app.MapGet("/camera.js", () => Asset("Web.camera.js", "text/javascript"));
+        app.MapGet("/assets/{file}", Bundle);
         app.MapGet("/pdf.min.mjs", () => Asset("Web.pdf.min.mjs", "text/javascript"));
         app.MapGet("/pdf.worker.min.mjs", () => Asset("Web.pdf.worker.min.mjs", "text/javascript"));
         app.MapGet("/manifest.webmanifest", () => Asset("Web.manifest.webmanifest", "application/manifest+json"));
@@ -116,6 +111,42 @@ internal sealed partial class AlbumWebServer(
         app.MapPost("/chat", ChatAsync);
         app.MapGet("/chat/document", ChatDocumentAsync);
         return app;
+    }
+
+    private static IResult Bundle(string file, HttpContext context)
+    {
+        var type = Path.GetExtension(file) switch
+        {
+            ".js" => "text/javascript",
+            ".css" => "text/css",
+            _ => null
+        };
+        if (type is null)
+        {
+            return Results.NotFound();
+        }
+
+        var encoding = context.Request.GetTypedHeaders().AcceptEncoding?
+            .Where(e => e.Quality != 0)
+            .OrderByDescending(e => e.Quality ?? 1)
+            .Select(e => e.Value.ToString().ToLowerInvariant())
+            .FirstOrDefault(e => e is "br" or "gzip");
+        var extension = encoding switch { "br" => ".br", "gzip" => ".gz", _ => "" };
+        var name = "Paperoni.Assets." + file + extension;
+        var stream = typeof(AlbumWebServer).Assembly.GetManifestResourceStream(name);
+        if (stream is null)
+        {
+            return Results.NotFound();
+        }
+
+        var headers = context.Response.Headers;
+        headers.CacheControl = "public, max-age=31536000, immutable";
+        headers.Vary = "Accept-Encoding";
+        if (encoding is not null)
+        {
+            headers.ContentEncoding = encoding;
+        }
+        return Results.Stream(stream, type);
     }
 
     private static IResult Asset(string name, string contentType) =>
@@ -795,9 +826,12 @@ internal sealed partial class AlbumWebServer(
         }
 
         var title = WebUtility.HtmlEncode(name);
+        var stylesheet = typeof(AlbumWebServer).Assembly.GetManifestResourceNames()
+            .Single(n => n.StartsWith("Paperoni.Assets.index-", StringComparison.Ordinal) && n.EndsWith(".css", StringComparison.Ordinal))
+            ["Paperoni.Assets.".Length..];
         return Results.Content($"""
             <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>{title}</title><link rel="stylesheet" href="/app.css">
+            <title>{title}</title><link rel="stylesheet" href="/assets/{stylesheet}">
             <article class="markdown-sheet chat-document"><h1>{title}</h1>{MarkdownPreview.Render(markdown)}</article>
             """, "text/html");
     }

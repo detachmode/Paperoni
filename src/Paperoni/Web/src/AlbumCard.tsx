@@ -67,7 +67,7 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
               )}
               {!album.archived && <time dateTime={album.date}>{timeLabel(album.date)}</time>}
             </div>
-            {album.photoCount > 1 && (
+            {album.photoCount > 1 ? (
               <button
                 className="more-badge"
                 title={t('card.photosUploaded', { count: album.photoCount })}
@@ -76,6 +76,18 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
               >
                 <span className="more-pill">+{album.photoCount - 1}</span>
               </button>
+            ) : (
+              pdf &&
+              album.pages > 1 && (
+                <button
+                  className="more-badge"
+                  title={t('card.pageMany', { count: album.pages })}
+                  aria-label={t('card.pageMany', { count: album.pages })}
+                  onClick={(e) => onOpen(album, 'pdf', e.currentTarget)}
+                >
+                  <span className="more-pill">+{album.pages - 1}</span>
+                </button>
+              )
             )}
           </div>
         )}

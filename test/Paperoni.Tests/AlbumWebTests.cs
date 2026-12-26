@@ -94,12 +94,30 @@ public sealed class AlbumWebTests : IAsyncLifetime
         var archived = Assert.Single((await _client.GetFromJsonAsync<JsonElement[]>("/albums"))!);
         Assert.True(archived.GetProperty("archived").GetBoolean());
         Assert.False(archived.GetProperty("hasImages").GetBoolean());
+        Assert.Equal(0, archived.GetProperty("pages").GetInt32());
         var url = "/albums/" + archived.GetProperty("id").GetString();
         Assert.Equal("PDF", await _client.GetStringAsync(url + "/pdf"));
         Assert.Equal("# Contents", await _client.GetStringAsync(url + "/md?download=true"));
         Assert.Contains("<h1>Contents</h1>", await _client.GetStringAsync(url + "/md"));
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/logs")).StatusCode);
         Assert.False(Directory.Exists(working));
+    }
+
+    [Fact]
+    public async Task LibraryDocumentsReportPdfPageCount()
+    {
+        Directory.CreateDirectory(Output);
+        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        await File.WriteAllBytesAsync(Path.Combine(Output, "2026-04-01 MultiPage.pdf"), builder.Build());
+        await File.WriteAllTextAsync(Path.Combine(Output, "2026-04-01 MultiPage.md"), "# MultiPage");
+
+        var doc = Assert.Single((await _client.GetFromJsonAsync<JsonElement[]>("/albums"))!);
+        Assert.True(doc.GetProperty("archived").GetBoolean());
+        Assert.Equal(3, doc.GetProperty("pages").GetInt32());
+        Assert.Equal(0, doc.GetProperty("photoCount").GetInt32());
     }
 
     [Fact]

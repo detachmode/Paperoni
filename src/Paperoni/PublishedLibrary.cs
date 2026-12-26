@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
+using UglyToad.PdfPig;
 
 namespace Paperoni;
 
@@ -20,6 +21,47 @@ internal sealed class PublishedLibrary(AlbumProcessingSettings settings)
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (DateTime Updated, long Size, string? Pdf)> _references = [];
     private readonly Dictionary<string, (DateTime Updated, long Size, string Content)> _markdownCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTime Updated, long Size, int Pages)> _pageCountCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public int ReadPageCount(FileInfo? file)
+    {
+        if (file is null || !file.Exists)
+        {
+            return 0;
+        }
+
+        lock (_gate)
+        {
+            if (_pageCountCache.TryGetValue(file.FullName, out var cached) &&
+                cached.Updated == file.LastWriteTimeUtc && cached.Size == file.Length)
+            {
+                return cached.Pages;
+            }
+        }
+
+        try
+        {
+            using var document = PdfDocument.Open(file.FullName);
+            var pages = document.NumberOfPages;
+            lock (_gate)
+            {
+                _pageCountCache[file.FullName] = (file.LastWriteTimeUtc, file.Length, pages);
+            }
+            return pages;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+        catch (Exception)
+        {
+            lock (_gate)
+            {
+                _pageCountCache[file.FullName] = (file.LastWriteTimeUtc, file.Length, 0);
+            }
+            return 0;
+        }
+    }
 
     public string ReadMarkdown(FileInfo? file)
     {

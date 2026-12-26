@@ -15,6 +15,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Markdig" />
+    <PackageReference Include="PdfPig" />
     <EmbeddedResource Include="icon.svg" />
     <WebSource Include="Web/src/**/*;Web/public/**/*;Web/index.html;Web/package*.json;Web/tsconfig.json;Web/vite.config.ts" />
     <Content Remove="Web/**/*" />

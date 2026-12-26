@@ -57,4 +57,24 @@ public static class PageCorners
 
         return true;
     }
+
+    public static CropPoint[]? Rotate90CW(CropPoint[]? points)
+    {
+        if (points is not { Length: 4 })
+        {
+            return points;
+        }
+
+        var rotated = points
+            .Select(p => new CropPoint(Math.Clamp(1.0 - p.Y, 0, 1), Math.Clamp(p.X, 0, 1)))
+            .ToArray();
+        return [rotated[3], rotated[0], rotated[1], rotated[2]];
+    }
+
+    public static byte[]? RenderPreview(byte[] imageData, CropPoint[]? corners, bool full, int rotation,
+        ImageCorrectionMode correctionMode, int maxDimension = 1200, int jpegQuality = 85)
+        => PdfCreator.RenderPreview(imageData, corners, full, rotation, correctionMode, maxDimension, jpegQuality);
+
+    public static byte[]? RenderSource(byte[] imageData, int rotation = 0, int maxDimension = 1400, int jpegQuality = 88)
+        => PdfCreator.RenderSource(imageData, rotation, maxDimension, jpegQuality);
 }

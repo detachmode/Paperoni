@@ -1,15 +1,9 @@
 import type { Album } from './api'
-import {
-  showPage,
-  rotatePageCorners,
-  getActiveCorners,
-  renderCroppedPreview,
-  presetLabel,
-} from './corners'
+import { showPage, presetLabel } from './corners'
 import { setupCamera } from './camera'
 import { t, onLanguageChange } from './i18n'
+import { element as $, type DraftResponse, type ScanPage } from './scanPage'
 
-import { element as $, type ScanPage } from './scanPage'
 const MAX_PAGES = 20
 const MAX_BYTES = 29_980_000
 
@@ -28,7 +22,8 @@ const colorRow = $('#studioColorRow')
 const captionRow = $('#captionRow')
 const captionInput = $<HTMLInputElement>('#caption')
 
-const pages: ScanPage[] = []
+let draftId: string | null = null
+let pages: ScanPage[] = []
 let index = 0
 type StudioMode = 'live' | 'review'
 let studioMode: StudioMode = 'review'
@@ -40,7 +35,7 @@ let lastTrigger: HTMLElement | null = null
 let hasHistoryGuard = false
 let ignoreNextPop = false
 let redoAlbumId: Album['id'] | null = null
-let cropPreviewTimer: number | undefined
+let dirtyPageId: string | null = null
 
 const camera = setupCamera()
 
@@ -50,7 +45,7 @@ function formatBytes(bytes: number) {
 }
 
 function totalBytes() {
-  return pages.reduce((sum, page) => sum + page.file.size, 0)
+  return pages.reduce((sum, page) => sum + page.bytes, 0)
 }
 
 function showError(text = '') {
@@ -60,49 +55,6 @@ function showError(text = '') {
   other.hidden = true
   target.textContent = text
   target.hidden = !text
-}
-
-function revokePageUrls(page: ScanPage) {
-  if (page.previewUrl) URL.revokeObjectURL(page.previewUrl)
-  if (page.croppedUrl) URL.revokeObjectURL(page.croppedUrl)
-  if (page.originalUrl) URL.revokeObjectURL(page.originalUrl)
-}
-
-function getDisplayUrl(page: ScanPage) {
-  if (!page) return ''
-  return page.croppedUrl || page.url
-}
-
-async function refreshCropPreview(page: ScanPage) {
-  if (!page) return
-  const rev = (page.cropRev = (page.cropRev || 0) + 1)
-  const corners = getActiveCorners(page)
-  const autoLevel = !keepOriginal
-  if (!corners && !autoLevel) {
-    if (page.croppedUrl) {
-      URL.revokeObjectURL(page.croppedUrl)
-      page.croppedUrl = null
-      renderStudio()
-    }
-    return
-  }
-  const warpedUrl = await renderCroppedPreview(page.url, corners, autoLevel)
-  if (rev !== page.cropRev || !pages.includes(page)) {
-    if (warpedUrl) URL.revokeObjectURL(warpedUrl)
-    return
-  }
-  if (page.croppedUrl) URL.revokeObjectURL(page.croppedUrl)
-  page.croppedUrl = warpedUrl
-  if (!dragState && !busy) renderStudio()
-}
-
-function refreshAllPreviews() {
-  pages.forEach((page) => void refreshCropPreview(page))
-}
-
-function scheduleCropPreview(page: ScanPage) {
-  clearTimeout(cropPreviewTimer)
-  cropPreviewTimer = setTimeout(() => refreshCropPreview(page), 110)
 }
 
 function triggerFlash() {
@@ -150,6 +102,70 @@ function lock(value: boolean) {
   if (!busy) renderStudio()
 }
 
+async function apiJson<T>(url: string, method: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      'X-Paperoni': '1',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!response.ok) throw new Error(String(response.status))
+  return (await response.json()) as T
+}
+
+function uploadPagesWithProgress(id: string, files: File[]) {
+  return new Promise<DraftResponse>((resolve, reject) => {
+    const body = new FormData()
+    files.forEach((file) => {
+      body.append('files', file, file.type === 'image/png' ? 'page.png' : 'page.jpg')
+    })
+    const request = new XMLHttpRequest()
+    request.open('POST', '/drafts/' + id + '/pages')
+    request.setRequestHeader('X-Paperoni', '1')
+    request.responseType = 'json'
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        const pct = Math.round((100 * event.loaded) / event.total)
+        progressBar.value = pct
+        setHint(t('studio.hintUploadingPct', { pct }))
+      }
+    }
+    request.onerror = reject
+    request.onload = () =>
+      request.status >= 200 && request.status < 300 ? resolve(request.response as DraftResponse) : reject()
+    request.send(body)
+  })
+}
+
+async function ensureDraft() {
+  if (draftId) return draftId
+  const created = await apiJson<DraftResponse>('/drafts', 'POST')
+  draftId = created.draftId
+  keepOriginal = created.keepOriginal
+  return draftId
+}
+
+async function flushDirtyPage() {
+  if (!draftId || !dirtyPageId) return
+  const page = pages.find((p) => p.id === dirtyPageId)
+  dirtyPageId = null
+  if (!page) return
+  try {
+    const updated = await apiJson<ScanPage>('/drafts/' + draftId + '/pages/' + page.id, 'PATCH', {
+      full: page.full,
+      corners: page.corners,
+      activePreset: page.activePreset,
+    })
+    const pos = pages.findIndex((p) => p.id === updated.id)
+    if (pos >= 0) pages[pos] = updated
+    renderStudio()
+  } catch {
+    showError(t('studio.errorUpload'))
+  }
+}
+
 function syncEditorPage() {
   if (!pages.length || !editor.open) return
   index = Math.max(0, Math.min(index, pages.length - 1))
@@ -162,9 +178,10 @@ function syncEditorPage() {
   $<HTMLButtonElement>('#nextPage').hidden = !multi
   $<HTMLButtonElement>('#prevPage').disabled = index === 0
   $<HTMLButtonElement>('#nextPage').disabled = index >= pages.length - 1
-  showPage(page, false, () => {
+  void showPage(page, (immediate) => {
+    dirtyPageId = page.id
     renderStudio()
-    scheduleCropPreview(page)
+    if (immediate) void flushDirtyPage()
   })
 }
 
@@ -327,6 +344,11 @@ stripEl.addEventListener(
   { passive: false },
 )
 
+function persistOrder() {
+  if (!draftId || pages.length < 2) return
+  void apiJson<DraftResponse>('/drafts/' + draftId, 'PATCH', { order: pages.map((p) => p.id) }).catch(() => {})
+}
+
 function endThumbDrag(event: PointerEvent) {
   if (!dragState || event.pointerId !== dragState.pointerId) return
   const wasActive = dragState.active
@@ -336,6 +358,7 @@ function endThumbDrag(event: PointerEvent) {
     setTimeout(() => {
       suppressNextClick = false
     }, 120)
+    persistOrder()
     renderStudio()
   }
 }
@@ -383,9 +406,8 @@ function renderStudio() {
   video.hidden = !isLive
   previewImg.hidden = isLive || !current
   emptyPrompt.hidden = isLive || Boolean(current)
-  const currentSrc = getDisplayUrl(current)
-  if (!isLive && current && previewImg.src !== currentSrc) {
-    previewImg.src = currentSrc
+  if (!isLive && current && previewImg.getAttribute('src') !== current.previewUrl) {
+    previewImg.src = current.previewUrl
   }
 
   /* Selected-page toolbar (review mode only) */
@@ -414,7 +436,7 @@ function renderStudio() {
         : t('studio.thumbAria', { current: i + 1, total: count }),
     )
     const img = new Image(50, 64)
-    img.src = getDisplayUrl(page)
+    img.src = page.previewUrl
     img.alt = ''
     img.draggable = false
     const num = document.createElement('span')
@@ -514,7 +536,7 @@ function renderStudio() {
   }
   captionRow.hidden = isLive || count === 0
 
-  /* Hint / Status line (only shown when informative, keeping review mode spacious) */
+  /* Hint / Status line */
   if (!busy) {
     if (full) setHint(t('studio.hintMaxPages'))
     else if (isLive) setHint(count > 0 ? t('studio.hintLiveMore') : t('studio.hintLiveFirst'))
@@ -595,7 +617,10 @@ function closeStudioAndClear(popHistory = true) {
   if (busy) return
   camera.stop(video)
   showError()
-  pages.splice(0).forEach(revokePageUrls)
+  const toDelete = draftId
+  draftId = null
+  dirtyPageId = null
+  pages = []
   index = 0
   redoAlbumId = null
   keepOriginal = false
@@ -605,6 +630,9 @@ function closeStudioAndClear(popHistory = true) {
   if (editor.open) editor.close()
   if (studio.open) studio.close()
   if (popHistory) popHistoryGuard()
+  if (toDelete) {
+    void fetch('/drafts/' + toDelete, { method: 'DELETE', headers: { 'X-Paperoni': '1' } }).catch(() => {})
+  }
   if (lastTrigger && document.contains(lastTrigger)) {
     lastTrigger.focus()
   }
@@ -624,54 +652,26 @@ function move(to: number) {
   if (!pages[to]) return
   pages.splice(to, 0, pages.splice(index, 1)[0])
   index = to
+  persistOrder()
   renderStudio()
   syncEditorPage()
 }
 
-async function renderRotatedPreview(originalUrl: string, degrees: number) {
-  if (!degrees) return null
-  const img = new Image()
-  img.src = originalUrl
-  await img.decode()
-  const maxSide = 1600
-  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
-  const w = Math.max(1, Math.round(img.naturalWidth * scale))
-  const h = Math.max(1, Math.round(img.naturalHeight * scale))
-  const swap = degrees === 90 || degrees === 270
-  const canvas = document.createElement('canvas')
-  canvas.width = swap ? h : w
-  canvas.height = swap ? w : h
-  const ctx = canvas.getContext('2d')!
-  ctx.translate(canvas.width / 2, canvas.height / 2)
-  ctx.rotate((degrees * Math.PI) / 180)
-  ctx.drawImage(img, -w / 2, -h / 2, w, h)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
-  return blob ? URL.createObjectURL(blob) : null
-}
-
 async function rotateCurrentPage() {
   const page = pages[index]
-  if (!page || busy) return
+  if (!page || !draftId || busy) return
   $<HTMLButtonElement>('#rotate').disabled = $<HTMLButtonElement>('#camRotate').disabled = true
   try {
-    page.rotation = ((page.rotation || 0) + 90) % 360
-    rotatePageCorners(page)
-    if (page.previewUrl) {
-      URL.revokeObjectURL(page.previewUrl)
-      page.previewUrl = null
-    }
-    if (page.rotation === 0) {
-      page.url = page.originalUrl
-    } else {
-      const rotatedUrl = await renderRotatedPreview(page.originalUrl, page.rotation)
-      if (rotatedUrl) {
-        page.previewUrl = rotatedUrl
-        page.url = rotatedUrl
-      }
-    }
+    await flushDirtyPage()
+    const updated = await apiJson<ScanPage>('/drafts/' + draftId + '/pages/' + page.id, 'PATCH', {
+      rotateBy: 90,
+    })
+    const pos = pages.findIndex((p) => p.id === updated.id)
+    if (pos >= 0) pages[pos] = updated
     renderStudio()
-    refreshCropPreview(page)
     syncEditorPage()
+  } catch {
+    showError(t('studio.errorUpload'))
   } finally {
     $<HTMLButtonElement>('#rotate').disabled = $<HTMLButtonElement>('#camRotate').disabled = false
   }
@@ -685,34 +685,34 @@ async function add(files: File[], openReview = true) {
     showError(t('studio.errorLimit'))
     return []
   }
+  for (const file of files) {
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      showError(t('studio.errorOpen'))
+      return []
+    }
+  }
+  if (openReview) {
+    camera.stop(video)
+    openStudio('review')
+  }
   lock(true)
+  progressBar.value = 0
+  progressBar.hidden = false
   setHint(t('studio.hintReading'))
-  const added = []
   try {
-    for (const file of files) {
-      if (!['image/jpeg', 'image/png'].includes(file.type)) throw new Error()
-      const url = URL.createObjectURL(file)
-      added.push({ file, url, originalUrl: url, previewUrl: null, rotation: 0 })
-      const image = new Image()
-      image.src = url
-      await image.decode()
-    }
-    pages.push(...added)
+    const id = await ensureDraft()
+    const updated = await uploadPagesWithProgress(id, files)
+    pages = updated.pages
+    keepOriginal = updated.keepOriginal
     index = pages.length - 1
-    if (openReview) {
-      camera.stop(video)
-      openStudio('review')
-    } else {
-      renderStudio()
-    }
-    added.forEach((page) => void refreshCropPreview(page))
+    renderStudio()
     stripEl.scrollLeft = stripEl.scrollWidth
-    return added
+    return pages
   } catch {
-    added.forEach(revokePageUrls)
     showError(t('studio.errorOpen'))
     return []
   } finally {
+    progressBar.hidden = true
     lock(false)
   }
 }
@@ -760,12 +760,12 @@ async function snapLivePhoto() {
       showError(t('studio.errorSize'))
       return
     }
-    const url = URL.createObjectURL(file)
-    const capturedPage: ScanPage = { file, url, originalUrl: url, previewUrl: null, rotation: 0 }
-    pages.push(capturedPage)
-    index = pages.length - 1
     triggerFlash()
-    void refreshCropPreview(capturedPage)
+    const id = await ensureDraft()
+    const updated = await uploadPagesWithProgress(id, [file])
+    pages = updated.pages
+    keepOriginal = updated.keepOriginal
+    index = pages.length - 1
   } catch {
     showError(t('studio.errorCapture'))
   } finally {
@@ -775,36 +775,45 @@ async function snapLivePhoto() {
   }
 }
 
-function removePageAt(pos: number) {
-  if (busy || !pages[pos]) return
+async function removePageAt(pos: number) {
+  const page = pages[pos]
+  if (busy || !page || !draftId) return
   showError()
-  const [removed] = pages.splice(pos, 1)
-  revokePageUrls(removed)
-  index = Math.max(0, Math.min(pos, pages.length - 1))
-  if (!pages.length && editor.open) {
-    editor.close()
+  lock(true)
+  try {
+    if (dirtyPageId === page.id) dirtyPageId = null
+    const updated = await apiJson<DraftResponse>('/drafts/' + draftId + '/pages/' + page.id, 'DELETE')
+    pages = updated.pages
+    index = Math.max(0, Math.min(pos, pages.length - 1))
+    if (!pages.length && editor.open) {
+      editor.close()
+    }
+  } catch {
+    showError(t('studio.errorUpload'))
+  } finally {
+    lock(false)
+    renderStudio()
+    syncEditorPage()
   }
-  renderStudio()
-  syncEditorPage()
 }
 
-function upload(url: string, body: FormData) {
-  return new Promise<void>((resolve, reject) => {
-    const request = new XMLHttpRequest()
-    request.open('POST', url)
-    request.setRequestHeader('X-Paperoni', '1')
-    request.responseType = 'json'
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) {
-        const pct = Math.round((100 * event.loaded) / event.total)
-        progressBar.value = pct
-        setHint(t('studio.hintUploadingPct', { pct }))
-      }
-    }
-    request.onerror = reject
-    request.onload = () => (request.status === 202 ? resolve() : reject())
-    request.send(body)
-  })
+async function setKeepOriginal(next: boolean) {
+  if (busy || keepOriginal === next || !draftId) return
+  keepOriginal = next
+  renderStudio()
+  lock(true)
+  try {
+    await flushDirtyPage()
+    const updated = await apiJson<DraftResponse>('/drafts/' + draftId, 'PATCH', { keepOriginal: next })
+    pages = updated.pages
+    keepOriginal = updated.keepOriginal
+  } catch {
+    keepOriginal = !next
+    showError(t('studio.errorUpload'))
+  } finally {
+    lock(false)
+    renderStudio()
+  }
 }
 
 export function setupUpload(onUploaded: () => Promise<void>) {
@@ -813,34 +822,20 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     if (studio.open) closeStudioAndClear(true)
     lastTrigger = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     redoAlbumId = album.id
-    keepOriginal = Boolean(album.keepOriginal)
     captionInput.value = album.caption || ''
     showError()
     openStudio('review', trigger)
     lock(true)
     setHint(t('studio.hintLoadingPhotos'))
-    const loaded = []
     try {
-      const total = Math.max(1, album.photoCount || album.pages || 1)
-      for (let n = 1; n <= total; n++) {
-        const res = await fetch('/albums/' + album.id + '/photos/' + n)
-        if (!res.ok) throw new Error()
-        const blob = await res.blob()
-        const type = blob.type === 'image/png' ? 'image/png' : 'image/jpeg'
-        const ext = type === 'image/png' ? 'png' : 'jpg'
-        const file = new File([blob], 'photo-' + n + '.' + ext, { type })
-        const url = URL.createObjectURL(file)
-        const img = new Image()
-        img.src = url
-        await img.decode()
-        loaded.push({ file, url, originalUrl: url, previewUrl: null, croppedUrl: null, rotation: 0 })
-      }
-      pages.push(...loaded)
+      const created = await apiJson<DraftResponse>('/drafts?redo=' + album.id, 'POST')
+      draftId = created.draftId
+      pages = created.pages
+      keepOriginal = created.keepOriginal
+      if (created.caption !== null) captionInput.value = created.caption
       index = 0
       renderStudio()
-      refreshAllPreviews()
     } catch {
-      loaded.forEach(revokePageUrls)
       showError(t('studio.errorLoadPhotos'))
     } finally {
       lock(false)
@@ -848,40 +843,32 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   }
 
   async function submitAlbum() {
-    if (!pages.length || busy || capturing) return
+    if (!pages.length || !draftId || busy || capturing) return
     camera.stop(video)
-    const body = new FormData()
-    const caption = captionInput.value.trim()
-    if (caption) body.append('caption', caption)
-    if (keepOriginal) body.append('keepOriginal', 'true')
-    pages.forEach((page, i) => {
-      body.append('files', page.file, page.file.type === 'image/png' ? 'page.png' : 'page.jpg')
-      if (page.rotation) body.append('rotate' + i, String(page.rotation))
-      if (page.full) body.append('full' + i, 'true')
-      else {
-        const corners = getActiveCorners(page)
-        if (corners) body.append('corners' + i, JSON.stringify(corners))
-      }
-    })
-
-    const targetUrl = redoAlbumId !== null ? '/albums/' + redoAlbumId + '/redo' : '/albums'
     showError()
     lock(true)
-    progressBar.value = 0
-    progressBar.hidden = false
     setHint(t('studio.hintUploading'))
-
     try {
-      await upload(targetUrl, body)
+      await flushDirtyPage()
+      const response = await fetch('/drafts/' + draftId + '/submit', {
+        method: 'POST',
+        headers: {
+          'X-Paperoni': '1',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ caption: captionInput.value.trim() }),
+      })
+      if (!response.ok) throw new Error(String(response.status))
     } catch {
       showError(t('studio.errorUpload'))
       return
     } finally {
-      progressBar.hidden = true
       lock(false)
     }
 
-    pages.splice(0).forEach(revokePageUrls)
+    draftId = null
+    dirtyPageId = null
+    pages = []
     index = 0
     redoAlbumId = null
     keepOriginal = false
@@ -897,9 +884,8 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   }
 
   editor.onclose = () => {
-    const activePage = pages[index]
-    showPage(null)
-    if (activePage) refreshCropPreview(activePage)
+    void showPage(null)
+    void flushDirtyPage()
     if (studio.open) renderStudio()
   }
 
@@ -917,24 +903,14 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     if (event.target === discardDialog) discardDialog.close()
   })
   $<HTMLButtonElement>('#camEdit').onclick = () => openEditorAt(index)
-  $<HTMLButtonElement>('#camRotate').onclick = rotateCurrentPage
-  $<HTMLButtonElement>('#camRemove').onclick = () => removePageAt(index)
-  $<HTMLButtonElement>('#camUndo').onclick = () => removePageAt(pages.length - 1)
-  $<HTMLButtonElement>('#camShutter').onclick = snapLivePhoto
-  $<HTMLButtonElement>('#camShootMore').onclick = () => launchCamera()
-  $<HTMLButtonElement>('#colorAutoLevel').onclick = () => {
-    if (busy || !keepOriginal) return
-    keepOriginal = false
-    renderStudio()
-    refreshAllPreviews()
-  }
-  $<HTMLButtonElement>('#colorKeepOriginal').onclick = () => {
-    if (busy || keepOriginal) return
-    keepOriginal = true
-    renderStudio()
-    refreshAllPreviews()
-  }
-  $<HTMLButtonElement>('#generate').onclick = submitAlbum
+  $<HTMLButtonElement>('#camRotate').onclick = () => void rotateCurrentPage()
+  $<HTMLButtonElement>('#camRemove').onclick = () => void removePageAt(index)
+  $<HTMLButtonElement>('#camUndo').onclick = () => void removePageAt(pages.length - 1)
+  $<HTMLButtonElement>('#camShutter').onclick = () => void snapLivePhoto()
+  $<HTMLButtonElement>('#camShootMore').onclick = () => void launchCamera()
+  $<HTMLButtonElement>('#colorAutoLevel').onclick = () => void setKeepOriginal(false)
+  $<HTMLButtonElement>('#colorKeepOriginal').onclick = () => void setKeepOriginal(true)
+  $<HTMLButtonElement>('#generate').onclick = () => void submitAlbum()
 
   studio.addEventListener('cancel', (event) => {
     event.preventDefault()
@@ -989,7 +965,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     if (studioMode !== 'live' || !studio.open || editor.open || settingsDialog.open) return
     if (event.code === 'Space' && !['BUTTON', 'INPUT'].includes(document.activeElement?.tagName ?? '')) {
       event.preventDefault()
-      snapLivePhoto()
+      void snapLivePhoto()
     }
   })
 
@@ -1003,6 +979,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   /* Crop & Rotate Editor controls */
   $<HTMLButtonElement>('#prevPage').onclick = () => {
     if (index > 0) {
+      void flushDirtyPage()
       index--
       renderStudio()
       syncEditorPage()
@@ -1010,12 +987,13 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   }
   $<HTMLButtonElement>('#nextPage').onclick = () => {
     if (index < pages.length - 1) {
+      void flushDirtyPage()
       index++
       renderStudio()
       syncEditorPage()
     }
   }
-  $<HTMLButtonElement>('#rotate').onclick = rotateCurrentPage
+  $<HTMLButtonElement>('#rotate').onclick = () => void rotateCurrentPage()
 
   onLanguageChange(() => {
     if (studio.open) renderStudio()

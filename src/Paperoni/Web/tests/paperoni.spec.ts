@@ -46,7 +46,96 @@ test.beforeEach(async ({ page }) => {
   )
   await page.route('**/albums/*/logs', (r) => r.fulfill({ json: { logText: 'Completed', status: 'Ready' } }))
   await page.route(/\/albums\/.*\/(thumbnail|pages|photos)/, (r) => r.fulfill({ path: image }))
-  await page.route('**/corners', (r) => r.fulfill({ json: { presets: [] } }))
+  await page.route(/\/drafts\/[^/]+\/pages\/[^/]+\/(preview|source)/, (r) => r.fulfill({ path: image }))
+  await page.route('**/drafts', (r) => {
+    if (r.request().method() === 'POST') {
+      return r.fulfill({
+        json: { draftId: '0123456789abcdef0123456789abcdef', redoAlbumId: null, caption: '', keepOriginal: false, pages: [] },
+      })
+    }
+    return r.fallback()
+  })
+  await page.route('**/drafts?redo=*', (r) =>
+    r.fulfill({
+      json: {
+        draftId: '0123456789abcdef0123456789abcdef',
+        redoAlbumId: -1,
+        caption: 'Groceries',
+        keepOriginal: false,
+        pages: [
+          {
+            id: 'p1',
+            bytes: 1234,
+            rotation: 0,
+            full: false,
+            corners: null,
+            detected: null,
+            bestPreset: null,
+            activePreset: null,
+            presets: [],
+            previewUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/preview?v=1',
+            sourceUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/source?v=1',
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/drafts/*/pages', (r) =>
+    r.fulfill({
+      json: {
+        draftId: '0123456789abcdef0123456789abcdef',
+        redoAlbumId: null,
+        caption: '',
+        keepOriginal: false,
+        pages: [
+          {
+            id: 'p1',
+            bytes: 1234,
+            rotation: 0,
+            full: false,
+            corners: null,
+            detected: null,
+            bestPreset: null,
+            activePreset: null,
+            presets: [],
+            previewUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/preview?v=1',
+            sourceUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/source?v=1',
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/drafts/*/submit', (r) => r.fulfill({ status: 202, json: { id: -2 } }))
+  await page.route(/\/drafts\/[^/]+$/, (r) => {
+    if (r.request().method() === 'DELETE') return r.fulfill({ status: 204 })
+    if (r.request().method() === 'PATCH') {
+      const body = r.request().postDataJSON() as { keepOriginal?: boolean }
+      return r.fulfill({
+        json: {
+          draftId: '0123456789abcdef0123456789abcdef',
+          redoAlbumId: null,
+          caption: '',
+          keepOriginal: Boolean(body?.keepOriginal),
+          pages: [
+            {
+              id: 'p1',
+              bytes: 1234,
+              rotation: 0,
+              full: false,
+              corners: null,
+              detected: null,
+              bestPreset: null,
+              activePreset: null,
+              presets: [],
+              previewUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/preview?v=2',
+              sourceUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/source?v=2',
+            },
+          ],
+        },
+      })
+    }
+    return r.fallback()
+  })
   await page.route('**/chat', (r) =>
     r.fulfill({
       json: { reply: 'See receipt', html: '<p>See receipt</p>', sources: [{ name: 'Receipt', albumId: -1 }] },
@@ -114,13 +203,11 @@ test('chat reopens a cited document and preserves history', async ({ page }) => 
 
 test('stage a photo, edit, upload, then reopen for redo', async ({ page }) => {
   await page.locator('#files').setInputFiles(image)
+  await expect(page.locator('#camPreviewImg')).toBeVisible()
   await page.locator('#camEdit').click()
   await expect(page.locator('#editor')).toBeVisible()
   await page.locator('#editor .close').click()
-  await page.route('**/albums', (r) =>
-    r.request().method() === 'POST' ? r.fulfill({ status: 202, json: { id: -2 } }) : r.fallback(),
-  )
-  const request = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/albums'))
+  const request = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/drafts/') && r.url().endsWith('/submit'))
   await page.locator('#generate').click()
   expect((await request).headers()['x-paperoni']).toBe('1')
   await expect(page.locator('#cameraModal')).not.toBeVisible()
@@ -197,26 +284,42 @@ test('details tab delete button confirms, handles permission errors, and deletes
   expect(deleteHeader).toBe('1')
 })
 
-test('crop editor uses Auto crop label, submits first-image crop, and toggles keep original', async ({ page }) => {
+test('crop editor uses Auto crop label and toggles keep original via server draft', async ({ page }) => {
   const detectedCorners = [
     { x: 0.1, y: 0.1 },
     { x: 0.9, y: 0.1 },
     { x: 0.9, y: 0.9 },
     { x: 0.1, y: 0.9 },
   ]
-  await page.unroute('**/corners')
-  await page.route('**/corners', (r) =>
+  await page.unroute('**/drafts/*/pages')
+  await page.route('**/drafts/*/pages', (r) =>
     r.fulfill({
       json: {
-        corners: detectedCorners,
-        bestPreset: 'lines',
-        presets: [
+        draftId: '0123456789abcdef0123456789abcdef',
+        redoAlbumId: null,
+        caption: '',
+        keepOriginal: false,
+        pages: [
           {
-            id: 'lines',
-            label: 'Lines',
-            cropPercent: 36,
-            recommended: true,
-            corners: detectedCorners,
+            id: 'p1',
+            bytes: 1234,
+            rotation: 0,
+            full: false,
+            corners: null,
+            detected: detectedCorners,
+            bestPreset: 'lines',
+            activePreset: 'lines',
+            presets: [
+              {
+                id: 'lines',
+                label: 'Auto crop',
+                cropPercent: 36,
+                recommended: true,
+                corners: detectedCorners,
+              },
+            ],
+            previewUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/preview?v=1',
+            sourceUrl: '/drafts/0123456789abcdef0123456789abcdef/pages/p1/source?v=1',
           },
         ],
       },
@@ -232,15 +335,12 @@ test('crop editor uses Auto crop label, submits first-image crop, and toggles ke
   await expect(page.locator('#presets .preset-chip').first()).not.toContainText('Lines')
   await page.locator('#editor .close').click()
 
+  const patchPromise = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/drafts/'))
   await page.locator('#colorKeepOriginal').click()
+  expect((await patchPromise).postDataJSON()).toEqual({ keepOriginal: true })
   await expect(page.locator('#colorKeepOriginal')).toHaveAttribute('aria-pressed', 'true')
 
-  await page.route('**/albums', (r) =>
-    r.request().method() === 'POST' ? r.fulfill({ status: 202, json: { id: -2 } }) : r.fallback(),
-  )
-  const requestPromise = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/albums'))
+  const submitPromise = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/submit'))
   await page.locator('#generate').click()
-  const bodyText = (await requestPromise).postData() || ''
-  expect(bodyText).toContain('name="corners0"')
-  expect(bodyText).toContain('name="keepOriginal"')
+  expect((await submitPromise).headers()['x-paperoni']).toBe('1')
 })

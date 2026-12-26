@@ -155,36 +155,31 @@ string Format(AiResponse response)
     var normalizedArea = ValidAreas.FirstOrDefault(a => a.Equals(response.Area.Trim(), StringComparison.OrdinalIgnoreCase))
         ?? response.Area.Trim();
     var normalizedImportance = response.Importance.Trim().ToLowerInvariant();
-    var tags = (response.Tags ?? [])
-        .Select(t => t.Trim().ToLowerInvariant().Replace(" ", "-"))
-        .Where(t => !string.IsNullOrEmpty(t))
-        .Distinct()
-        .Select(t => $"  - {YamlQuote(t)}");
+    var tagList = string.Join("\n",
+        (response.Tags ?? [])
+            .Select(t => t.Trim().ToLowerInvariant().Replace(" ", "-"))
+            .Where(t => !string.IsNullOrEmpty(t))
+            .Distinct()
+            .Select(t => $"  - {YamlQuote(t)}"));
+    var documentDateLine = string.IsNullOrWhiteSpace(response.DocumentDate)
+        ? ""
+        : $"\ndocument_date: {response.DocumentDate.Trim()}";
+    var amountLine = response.Amount.HasValue
+        ? $"\namount: {response.Amount.Value.ToString("F2", CultureInfo.InvariantCulture)}"
+        : "";
 
-    var lines = new List<string>
-    {
-        "---",
-        $"pdf: \"[[{filename}.pdf]]\"",
-        $"counterparty: {YamlQuote(response.Counterparty)}",
-        $"document_type: {YamlQuote(response.DocumentType)}",
-        $"importance: {normalizedImportance}",
-    };
+    return $"""
+---
+pdf: "[[{filename}.pdf]]"
+counterparty: {YamlQuote(response.Counterparty)}
+document_type: {YamlQuote(response.DocumentType)}
+importance: {normalizedImportance}{documentDateLine}{amountLine}
+parent:
+  - "[[{normalizedArea}]]"
+tags:
+{tagList}
+---
 
-    if (!string.IsNullOrWhiteSpace(response.DocumentDate))
-    {
-        lines.Add($"document_date: {response.DocumentDate.Trim()}");
-    }
-
-    if (response.Amount.HasValue)
-    {
-        lines.Add($"amount: {response.Amount.Value.ToString("F2", CultureInfo.InvariantCulture)}");
-    }
-
-    lines.Add("parent:");
-    lines.Add($"  - \"[[{normalizedArea}]]\"");
-    lines.Add("tags:");
-    lines.AddRange(tags);
-    lines.Add("---");
-
-    return string.Join("\n", lines) + "\n\n" + response.MarkdownBody.Trim();
+{response.MarkdownBody.Trim()}
+""";
 }

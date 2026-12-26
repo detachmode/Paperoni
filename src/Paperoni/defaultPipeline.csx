@@ -21,7 +21,7 @@ public record AiResponse(
     [property: Description("Importance: high, medium, or low")]
     string Importance,
 
-    [property: Description("Area - one of: Car, Motorcycle, Health, Cooking, Housing, Work, Finance, Other")]
+    [property: Description("Area - one of: Finance, Housing, Health, Insurance, Work, Vehicles, Education, Travel, Shopping, Other")]
     string Area,
 
     [property: Description("Total amount (gross/final) if mentioned, otherwise null")]
@@ -31,7 +31,7 @@ public record AiResponse(
     string MarkdownBody
 );
 
-string[] ValidAreas = ["Car", "Motorcycle", "Health", "Cooking", "Housing", "Work", "Finance", "Other"];
+string[] ValidAreas = ["Finance", "Housing", "Health", "Insurance", "Work", "Vehicles", "Education", "Travel", "Shopping", "Other"];
 string[] ValidImportances = ["high", "medium", "low"];
 
 var Schema = typeof(AiResponse);
@@ -45,7 +45,7 @@ for personal record-keeping.
 ### Rules
 - `Title`: Create a title following this pattern:
   **Format:** `YYYY-MM-DD Area Counterparty Tag1 Tag2`
-  **Example:** `2025-06-05 Car Smith Auto Repair Invoice`
+  **Example:** `2025-06-05 Vehicles Smith Auto Repair Invoice`
   **Components:**
     - Document date in YYYY-MM-DD format (fall back to current date if none is visible)
     - Chosen `Area` (from the list below)

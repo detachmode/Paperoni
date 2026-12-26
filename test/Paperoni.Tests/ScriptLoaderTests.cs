@@ -692,4 +692,54 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public async Task DefaultPipeline_LoadsValidatesAndFormatsAiResponse()
+    {
+        var defaultPipelinePath = Path.Combine(AppContext.BaseDirectory, "defaultPipeline.csx");
+        var script = await _loader.LoadAsync(defaultPipelinePath, new ScriptGlobals([], new DateTime(2026, 6, 5)));
+
+        Assert.Equal("AiResponse", script.Schema.Name);
+        Assert.NotNull(script.ValidateDelegate);
+
+        var valid = DeserializeToType(new Dictionary<string, object?>
+        {
+            ["Title"] = "2026-06-05 Car Smith Auto Repair Invoice",
+            ["Tags"] = new[] { "invoice", "car repair", "paid" },
+            ["DocumentType"] = "Invoice",
+            ["Counterparty"] = "Smith: Auto & Co",
+            ["DocumentDate"] = "2026-06-05",
+            ["Importance"] = "Medium",
+            ["Area"] = "car",
+            ["Amount"] = 249.5m,
+            ["MarkdownBody"] = "# Summary\nBrake pad replacement."
+        }!, script.Schema);
+
+        script.InvokeValidate(valid);
+        Assert.Equal("2026-06-05 Car Smith Auto Repair Invoice", script.InvokeGetFilename(valid));
+
+        var formatted = script.InvokeFormat(valid);
+        Assert.Contains("counterparty: \"Smith: Auto & Co\"", formatted);
+        Assert.Contains("importance: medium", formatted);
+        Assert.Contains("document_date: 2026-06-05", formatted);
+        Assert.Contains("amount: 249.50", formatted);
+        Assert.Contains("  - \"[[Car]]\"", formatted);
+        Assert.Contains("  - \"car-repair\"", formatted);
+
+        var invalid = DeserializeToType(new Dictionary<string, object?>
+        {
+            ["Title"] = "2026-06-05 Car Smith",
+            ["Tags"] = new[] { "invoice", "repair", "paid" },
+            ["DocumentType"] = "Invoice",
+            ["Counterparty"] = "Smith",
+            ["DocumentDate"] = "05/06/2026",
+            ["Importance"] = "urgent",
+            ["Area"] = "UnknownArea",
+            ["Amount"] = -1m,
+            ["MarkdownBody"] = "# Summary\nTest."
+        }!, script.Schema);
+
+        var ex = Assert.Throws<ValidationException>(() => script.InvokeValidate(invalid));
+        Assert.Equal(4, ex.Failures.Count);
+    }
 }

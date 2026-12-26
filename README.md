@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/hero-mobile.png" width="420" alt="Paperoni mobile web app showing scanned documents with PDF and Markdown previews">
+  <img src="docs/hero-mobile.png" width="100%" alt="Paperoni mobile web app turning a scanned document into a straightened A4 PDF and a structured Markdown note in Obsidian">
 </p>
 
 ---
@@ -76,6 +76,10 @@ You can change the schema, prompt, validation rules, filename pattern, and Markd
 - **Customizable C# pipeline**: Edit [`defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx) to tailor fields, areas, validation retries, and note formatting. Changes reload automatically on the next scan.
 - **Optional Telegram bot**: Send photo albums from Telegram into the same processing pipeline and output folders.
 - **Multilingual UI**: Ships with English, Deutsch, Español, Français, Italiano, Português, 日本語, and 中文.
+
+<p align="center">
+  <img src="docs/hero-desktop.png" width="100%" alt="Paperoni desktop two-panel web app showing the document library grid alongside a Markdown preview">
+</p>
 
 ## Run with Docker Compose
 

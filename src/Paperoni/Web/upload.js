@@ -9,7 +9,6 @@ const studio = $('#cameraModal');
 const discardDialog = $('#discardConfirm');
 const editor = $('#editor');
 const settingsDialog = $('#settings');
-const skipCropInput = $('#skipCrop');
 const dropHint = $('#dropHint');
 const progressBar = $('#uploadProgress');
 const video = $('#camVideo');
@@ -87,7 +86,7 @@ function runAiQueue() {
 }
 
 function queueAi(added) {
-  if (!autoAi.checked || skipCropInput.checked || $('#autoAiRow').hidden) return;
+  if (!autoAi.checked || $('#autoAiRow').hidden) return;
   for (const page of added) {
     if (page.aiJob || page.cropChosen || page.full) continue;
     if (page.aiCorners) {
@@ -109,8 +108,7 @@ function queueAi(added) {
 }
 
 function syncAutomaticCrops() {
-  autoAi.disabled = skipCropInput.checked;
-  if (autoAi.checked && !skipCropInput.checked) {
+  if (autoAi.checked) {
     queueAi(pages);
     for (const page of pages) {
       if (page.cropChosen) refreshCropPreview(page);
@@ -143,7 +141,6 @@ async function setupAutomaticCrops() {
     try { localStorage.setItem(autoAiKey, autoAi.checked ? 'on' : 'off'); } catch {}
     syncAutomaticCrops();
   };
-  autoAi.disabled = skipCropInput.checked;
   if (autoAi.checked && pages.length) syncAutomaticCrops();
 }
 
@@ -174,14 +171,14 @@ function revokePageUrls(page) {
 
 function getDisplayUrl(page) {
   if (!page) return '';
-  if (skipCropInput.checked || page.full) return page.url;
+  if (page.full) return page.url;
   return page.croppedUrl || page.url;
 }
 
 async function refreshCropPreview(page) {
   if (!page) return;
   const rev = (page.cropRev = (page.cropRev || 0) + 1);
-  const corners = skipCropInput.checked ? null : getActiveCorners(page);
+  const corners = getActiveCorners(page);
   if (!corners) {
     if (page.croppedUrl) {
       URL.revokeObjectURL(page.croppedUrl);
@@ -211,16 +208,9 @@ function triggerFlash() {
   flashEl.classList.add('active');
 }
 
-function syncSkipIndicators() {
-  const skip = skipCropInput.checked;
-  $('#settingsDot').hidden = !skip;
-  $('#camSettingsDot').hidden = !skip;
-  $('#studioSkipBadge').hidden = !skip;
-}
-
 function pageBadgeText(page) {
   const parts = [];
-  if (skipCropInput.checked || page.full) parts.push('Full');
+  if (page.full) parts.push('Full');
   else if (page.aiJob && !page.cropChosen) parts.push('AI…');
   else if (page.aiFailed && !page.cropChosen) parts.push('Local');
   else if (page.activePreset === 'ai') parts.push('AI edges');
@@ -255,7 +245,7 @@ function syncEditorPage() {
   $('#nextPage').hidden = !multi;
   $('#prevPage').disabled = index === 0;
   $('#nextPage').disabled = index >= pages.length - 1;
-  showPage(page, skipCropInput.checked, () => {
+  showPage(page, false, () => {
     renderStudio();
     scheduleCropPreview(page);
   });
@@ -427,8 +417,6 @@ function renderStudio() {
   $('#camCounter').textContent = count > 0
     ? count + ' of ' + MAX_PAGES + ' · ' + formatBytes(bytes)
     : '0 of ' + MAX_PAGES;
-
-  syncSkipIndicators();
 
   /* Top bar buttons */
   $('#camFlip').hidden = !isLive;
@@ -892,7 +880,6 @@ export function setupUpload(onUploaded) {
     const body = new FormData();
     const caption = captionInput.value.trim();
     if (caption) body.append('caption', caption);
-    if (skipCropInput.checked) body.append('skipCrop', 'on');
     pages.forEach((page, i) => {
       body.append('files', page.file, page.file.type === 'image/png' ? 'page.png' : 'page.jpg');
       if (page.rotation) body.append('rotate' + i, String(page.rotation));
@@ -921,9 +908,7 @@ export function setupUpload(onUploaded) {
     index = 0;
     redoAlbumId = null;
     captionInput.value = '';
-    skipCropInput.checked = false;
     autoAi.disabled = false;
-    syncSkipIndicators();
     studioMode = 'review';
     if (discardDialog.open) discardDialog.close();
     if (editor.open) editor.close();
@@ -955,7 +940,6 @@ export function setupUpload(onUploaded) {
     renderStudio();
   };
   $('#camSettings').onclick = () => settingsDialog.showModal();
-  $('#studioSkipBadge').onclick = () => settingsDialog.showModal();
   $('#camClose').onclick = requestCloseStudio;
   $('#keepEditing').onclick = () => discardDialog.close();
   $('#confirmDiscard').onclick = () => closeStudioAndClear(true);
@@ -1086,12 +1070,6 @@ export function setupUpload(onUploaded) {
   };
   $('#rotate').onclick = rotateCurrentPage;
 
-  skipCropInput.onchange = () => {
-    syncSkipIndicators();
-    syncAutomaticCrops();
-  };
-
   setupAutomaticCrops();
-  syncSkipIndicators();
   return { openRedo };
 }

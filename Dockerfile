@@ -24,6 +24,8 @@ RUN case "$TARGETARCH" in \
         -p:GitSha="${GIT_SHA}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV DOTNET_gcServer=0 \
     DOTNET_GCConserveMemory=9

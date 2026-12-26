@@ -6,6 +6,7 @@ internal sealed class FakeChatClient : IChatClient
 {
     public bool ShouldThrow { get; set; }
     public List<string> Responses { get; set; } = [];
+    public Func<IEnumerable<ChatMessage>, ChatOptions?, ChatResponse>? Handler { get; set; }
     public int InvocationCount { get; private set; }
     public ChatClientMetadata Metadata { get; } = new("FakeChatClient", new Uri("http://localhost"), "fake-model");
 
@@ -26,6 +27,12 @@ internal sealed class FakeChatClient : IChatClient
         if (ShouldThrow)
         {
             throw new TimeoutException("AI summary timed out.");
+        }
+
+        if (Handler is not null)
+        {
+            InvocationCount++;
+            return Task.FromResult(Handler(chatMessages, options));
         }
 
         var responseJson = GetResponseJson();

@@ -38,6 +38,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
             ["Ai:ScriptFilePath"] = Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"),
             ["Ai:Endpoint"] = "http://localhost",
             ["Ai:Model"] = "fake",
+            ["Web:AllowedHosts"] = "192.168.0.50; paperoni.example.test",
             ["Cropping:Mode"] = "OpenCvOnly"
         }).Build();
 
@@ -71,6 +72,121 @@ public sealed class AlbumWebTests : IAsyncLifetime
 
         await _services.DisposeAsync();
         _root.Delete(true);
+    }
+
+    [Fact]
+    public async Task PublishedFilesSurviveWorkingDirectoryCleanupWithoutDuplicateCards()
+    {
+        Directory.CreateDirectory(Output);
+        var directory = _services.GetRequiredService<WorkingDirectory>();
+        await directory.WriteData(42, new MetaData { MessageId = 42, ChatId = 123, AlbumMessageIds = [42] });
+        await directory.WriteData(42, new PublishedAlbum("Letter", "# Contents"));
+        var working = directory.RequireWorkingDirectory(42);
+        await File.WriteAllTextAsync(Path.Combine(working, "Letter.pdf"), "PDF");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Letter.pdf"), "PDF");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Letter.md"), "# Contents");
+        var retained = Assert.Single((await _client.GetFromJsonAsync<JsonElement[]>("/albums"))!);
+        Assert.Equal(42, retained.GetProperty("id").GetInt32());
+        Assert.False(retained.GetProperty("archived").GetBoolean());
+
+        Directory.Delete(working, true);
+        var archived = Assert.Single((await _client.GetFromJsonAsync<JsonElement[]>("/albums"))!);
+        Assert.True(archived.GetProperty("archived").GetBoolean());
+        Assert.False(archived.GetProperty("hasImages").GetBoolean());
+        var url = "/albums/" + archived.GetProperty("id").GetString();
+        Assert.Equal("PDF", await _client.GetStringAsync(url + "/pdf"));
+        Assert.Equal("# Contents", await _client.GetStringAsync(url + "/md?download=true"));
+        Assert.Contains("<h1>Contents</h1>", await _client.GetStringAsync(url + "/md"));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/logs")).StatusCode);
+        Assert.False(Directory.Exists(working));
+    }
+
+    [Fact]
+    public async Task ServesSelfHostedPdfJsAssets()
+    {
+        foreach (var path in new[] { "/pdf.min.mjs", "/pdf.worker.min.mjs" })
+        {
+            using var response = await _client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+            Assert.True((await response.Content.ReadAsByteArrayAsync()).Length > 10_000);
+        }
+    }
+
+    [Fact]
+    public async Task ServesPwaManifestAndHighResIcons()
+    {
+        using var manifest = await _client.GetAsync("/manifest.webmanifest");
+        Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
+        Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType?.MediaType);
+        var manifestText = await manifest.Content.ReadAsStringAsync();
+        Assert.Contains("/icon-512.png", manifestText);
+
+        foreach (var path in new[] { "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png" })
+        {
+            using var response = await _client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+            Assert.True((await response.Content.ReadAsByteArrayAsync()).Length > 5_000);
+        }
+    }
+
+    [Fact]
+    public async Task SearchMatchesMarkdownBodyText()
+    {
+        Directory.CreateDirectory(Output);
+        await File.WriteAllTextAsync(Path.Combine(Output, "2026-05-12 Invoice.md"),
+            "---\ncounterparty: Acme GmbH\n---\nSEPA-Lastschrift reference PN7-0003-0845");
+        await File.WriteAllTextAsync(Path.Combine(Output, "2026-05-13 Other.md"),
+            "# Unrelated note");
+
+        var matches = await _client.GetFromJsonAsync<JsonElement[]>("/albums/search?q=SEPA-Lastschrift+PN7-0003");
+        Assert.NotNull(matches);
+        var id = Assert.Single(matches).GetString();
+        Assert.StartsWith("doc-", id);
+
+        var none = await _client.GetFromJsonAsync<JsonElement[]>("/albums/search?q=nonexistent-token-xyz");
+        Assert.NotNull(none);
+        Assert.Empty(none);
+    }
+
+    [Fact]
+    public async Task ConfigEndpointReportsConfiguredModels()
+    {
+        var config = await _client.GetFromJsonAsync<JsonElement>("/config");
+        Assert.True(config.TryGetProperty("summaryModel", out _));
+        Assert.True(config.TryGetProperty("chatModel", out _));
+        Assert.True(config.TryGetProperty("decisionModel", out _));
+        Assert.False(config.GetProperty("decisionEnabled").GetBoolean());
+    }
+
+    [Fact]
+    public async Task LibraryMatchesRenamedNotesAndOnlyServesAvailableFormats()
+    {
+        Directory.CreateDirectory(Output);
+        const string Name = "2024-06-07 Café & Tea";
+        var note = Path.Combine(Output, Name + ".md");
+        await File.WriteAllTextAsync(note, "---\npdf: \"[[Old.pdf]]\"\n---\n# Letter");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Old.pdf"), "Old");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Solo.pdf"), "Solo");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Notes.md"), "Notes");
+        await File.WriteAllTextAsync(Path.Combine(Output, "Private.txt"), "Private");
+        var rows = await _client.GetFromJsonAsync<JsonElement[]>("/albums");
+        Assert.NotNull(rows);
+        Assert.Equal(3, rows.Length);
+        var pair = rows.Single(row => row.GetProperty("name").GetString()?.Normalize() == Name);
+        Assert.Equal(new DateTime(2024, 6, 7), pair.GetProperty("date").GetDateTime());
+        var url = "/albums/" + pair.GetProperty("id").GetString();
+        Assert.Equal("Old", await _client.GetStringAsync(url + "/pdf"));
+        var pdf = rows.Single(row => row.GetProperty("name").GetString() == "Solo");
+        Assert.False(pdf.GetProperty("hasMarkdown").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/albums/" + pdf.GetProperty("id").GetString() + "/md")).StatusCode);
+        var md = rows.Single(row => row.GetProperty("name").GetString() == "Notes");
+        Assert.False(md.GetProperty("hasPdf").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/albums/doc-unknown/pdf")).StatusCode);
+        await File.WriteAllTextAsync(note, "# New contents");
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/pdf")).StatusCode);
+        Assert.Equal("# New contents", await _client.GetStringAsync(url + "/md?download=true"));
     }
 
     [Fact]
@@ -184,6 +300,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
         await WaitForStatus("Ready");
         var url = $"/albums/{id}";
         var original = await _client.GetByteArrayAsync(url + "/pages/1");
+        Assert.Equal(original, await _client.GetByteArrayAsync(url + "/thumbnail"));
         var adjusted = await _client.GetByteArrayAsync(url + "/pages/2");
         Assert.NotEqual(original, adjusted);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/pages/3")).StatusCode);
@@ -319,6 +436,44 @@ public sealed class AlbumWebTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChatRendersBoldListLabelsAfterExtractingInlineCitations()
+    {
+        Directory.CreateDirectory(Output);
+        await File.WriteAllTextAsync(Path.Combine(Output, "Statement.md"), "Example");
+        _ai.Responses = ["""
+            ## Documents
+
+            1. **[[D1]] – 22.06.2026:** First statement
+            2. ** – 22.07.2026:** Second statement
+            3. **Summary: [[D1]]** See `**example**`.
+
+            | Month | Count |
+            | --- | --- |
+            | June | 1 |
+
+            ```
+            ** literal **
+            ```
+            """];
+
+        using var response = await _client.PostAsJsonAsync("/chat", new
+        {
+            messages = new[] { new { role = "user", content = "List statements" } }
+        });
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var html = result.GetProperty("html").GetString();
+        Assert.Contains("<ol>", html);
+        Assert.Contains("<strong>22.06.2026:</strong>", html);
+        Assert.Contains("<strong>22.07.2026:</strong>", html);
+        Assert.Contains("<strong>Summary:</strong>", html);
+        Assert.Contains("<code>**example**</code>", html);
+        Assert.Contains("** literal **", html);
+        Assert.Contains("<table>", html);
+        Assert.DoesNotContain("[[D1]]", html);
+        Assert.Single(result.GetProperty("sources").EnumerateArray());
+    }
+
+    [Fact]
     public async Task ChatLinksOnlyCitedAlbumsAndOmitsLinksForGeneralReplies()
     {
         var directory = _services.GetRequiredService<WorkingDirectory>();
@@ -334,6 +489,67 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal(42, source.GetProperty("albumId").GetInt32());
         using var second = await _client.PostAsJsonAsync("/chat", request);
         Assert.Empty((await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sources").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ChatUsesToolCallingToSearchAndReadAnyDocument()
+    {
+        Directory.CreateDirectory(Output);
+        var oldRecipe = Path.Combine(Output, "2026-08-08 Mohn-Kaesekuchen.md");
+        await File.WriteAllTextAsync(oldRecipe, "# Mohn-Kaesekuchen\nZutaten: 250g Mohn, 500g Quark, Kirschen.");
+        File.SetLastWriteTimeUtc(oldRecipe, new DateTime(2026, 8, 8, 0, 0, 0, DateTimeKind.Utc));
+
+        for (var i = 1; i <= 25; i++)
+        {
+            var newer = Path.Combine(Output, $"2026-11-{i:00} Invoice {i}.md");
+            await File.WriteAllTextAsync(newer, new string('x', 1000));
+            File.SetLastWriteTimeUtc(newer, new DateTime(2026, 11, i, 0, 0, 0, DateTimeKind.Utc));
+        }
+
+        string? toolResultSeen = null;
+        _ai.Handler = (messages, options) =>
+        {
+            Assert.NotNull(options?.Tools);
+            Assert.Contains(options!.Tools!, t => t.Name == "search_documents");
+            Assert.Contains(options.Tools!, t => t.Name == "read_document");
+
+            var list = messages.ToList();
+            var toolMsg = list.LastOrDefault(m => m.Role == ChatRole.Tool);
+            if (toolMsg is null)
+            {
+                return new ChatResponse(new ChatMessage(ChatRole.Assistant, [
+                    new FunctionCallContent("call-1", "read_document", new Dictionary<string, object?> { ["documentNumber"] = 26 })
+                ]));
+            }
+
+            toolResultSeen = toolMsg.Contents.OfType<FunctionResultContent>().FirstOrDefault()?.Result?.ToString();
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "Du brauchst 250g Mohn und 500g Quark. [[D26]]"));
+        };
+
+        using var response = await _client.PostAsJsonAsync("/chat", new
+        {
+            messages = new[] { new { role = "user", content = "Was brauche ich fuer den Mohnkuchen?" } }
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(26, json.GetProperty("documentCount").GetInt32());
+        Assert.Contains("250g Mohn", toolResultSeen);
+        Assert.Contains("250g Mohn", json.GetProperty("reply").GetString());
+        var source = Assert.Single(json.GetProperty("sources").EnumerateArray());
+        Assert.Equal("2026-08-08 Mohn-Kaesekuchen", source.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task DashboardHostsMatchExactlyAndStillRequirePostHeader()
+    {
+        _client.DefaultRequestHeaders.Clear();
+        _client.DefaultRequestHeaders.Host = "192.168.0.50:5081";
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/")).StatusCode);
+        _client.DefaultRequestHeaders.Host = "Paperoni.example.test:5081";
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.PostAsync("/albums", null)).StatusCode);
+        _client.DefaultRequestHeaders.Host = "paperoni.example.test.invalid:5081";
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/")).StatusCode);
     }
 
     [Fact]

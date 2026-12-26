@@ -1,4 +1,6 @@
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS node
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+COPY --from=node /usr/local/ /usr/local/
 ARG TARGETARCH
 ARG VERSION
 ARG GIT_SHA

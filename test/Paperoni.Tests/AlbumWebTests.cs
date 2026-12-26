@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -235,7 +236,6 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Contains("<h1>Fake summary for testing</h1>", preview.GetProperty("html").GetString());
         Assert.Equal(markdown, preview.GetProperty("markdown").GetString());
         Assert.Contains("paperoni-theme", await _client.GetStringAsync("/theme.js"));
-        Assert.Contains("setupCamera", await _client.GetStringAsync("/camera.js"));
 
         foreach (var skip in new[] { true, false })
         {
@@ -431,6 +431,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal("2026-12-25 Invoice", source.GetProperty("name").GetString());
         var note = await _client.GetStringAsync("/chat/document?name=2026-12-25%20Invoice");
         Assert.Contains("72.31 EUR", note);
+        Assert.Contains("/assets/index-", note);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/chat/document?name=..%2Finvoice")).StatusCode);
     }
 
@@ -566,18 +567,42 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Empty(_root.GetFileSystemInfos());
     }
 
-    [Fact]
-    public async Task ServesI18nModuleAndLanguageSelector()
+    [Theory]
+    [InlineData("br", "br")]
+    [InlineData("gzip, br;q=0", "gzip")]
+    public async Task ServesVersionedReactAssets(string accepted, string encoding)
     {
-        using var i18nResponse = await _client.GetAsync("/i18n.js");
-        Assert.Equal(HttpStatusCode.OK, i18nResponse.StatusCode);
-        Assert.Equal("text/javascript", i18nResponse.Content.Headers.ContentType?.MediaType);
-        var script = await i18nResponse.Content.ReadAsStringAsync();
-        Assert.Contains("SUPPORTED_LANGUAGES", script);
-        Assert.Contains("detectBrowserLanguage", script);
-
-        var html = await _client.GetStringAsync("/");
-        Assert.Contains("id=\"languageSelect\"", html);
+        using var root = await _client.GetAsync("/");
+        Assert.True(root.Headers.CacheControl?.NoStore);
+        var html = await root.Content.ReadAsStringAsync();
+        Assert.Contains("id=\"root\"", html);
+        var assets = System.Text.RegularExpressions.Regex.Matches(html, @"/assets/[^""]+");
+        Assert.Contains("/assets/index-", html);
+        Assert.Contains(".css", html);
+        Assert.Contains(".js", html);
+        foreach (System.Text.RegularExpressions.Match asset in assets)
+        {
+            using var response = await _client.GetAsync(asset.Value);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("immutable", response.Headers.CacheControl?.ToString());
+            Assert.Contains("Accept-Encoding", response.Headers.Vary);
+            Assert.Equal(asset.Value.EndsWith(".js", StringComparison.Ordinal) ? "text/javascript" : "text/css",
+                response.Content.Headers.ContentType?.MediaType);
+            var plain = await response.Content.ReadAsByteArrayAsync();
+            using var request = new HttpRequestMessage(HttpMethod.Get, asset.Value);
+            request.Headers.AcceptEncoding.ParseAdd(accepted);
+            using var compressed = await _client.SendAsync(request);
+            Assert.Contains(encoding, compressed.Content.Headers.ContentEncoding);
+            var body = await compressed.Content.ReadAsStreamAsync();
+            await using Stream stream = encoding == "br"
+                ? new BrotliStream(body, CompressionMode.Decompress)
+                : new GZipStream(body, CompressionMode.Decompress);
+            using var decoded = new MemoryStream();
+            await stream.CopyToAsync(decoded);
+            Assert.Equal(plain, decoded.ToArray());
+        }
+        using var missing = await _client.GetAsync("/assets/missing-12345678.js");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     private async Task WaitForStatus(string expected)

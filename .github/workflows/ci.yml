@@ -51,11 +51,20 @@ jobs:
       HAS_AI_KEY: ${{ secrets.AI_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
       - name: Run unit tests
         run: dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
+      - name: Test web UI
+        if: runner.os == 'Linux'
+        working-directory: src/Paperoni/Web
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
       - name: Run RealAI tests
         if: env.HAS_AI_KEY == 'true'
         run: dotnet test test/Paperoni.RealAi.Tests/Paperoni.RealAi.Tests.csproj
@@ -72,6 +81,9 @@ jobs:
         rid: [ win-x64, linux-x64, linux-arm64, osx-x64, osx-arm64 ]
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'

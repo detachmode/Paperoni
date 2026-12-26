@@ -1,0 +1,163 @@
+import { expect, test } from '@playwright/test'
+import type { Album } from '../src/api'
+
+const album: Album = {
+  id: -1,
+  name: 'Receipt',
+  caption: 'Groceries',
+  date: '2026-04-15T12:10:00Z',
+  pages: 1,
+  photoCount: 1,
+  status: 'Ready',
+  hasPreview: true,
+  version: 'a',
+  hasImages: true,
+  hasPdf: true,
+  hasMarkdown: true,
+  pdfSize: 1234,
+  archived: false,
+  report: null,
+}
+const image = 'public/icon-512.png'
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/config', (r) =>
+    r.fulfill({ json: { summaryModel: 'summary', chatModel: 'chat', decisionEnabled: false } }),
+  )
+  await page.route('**/albums', (r) =>
+    r.fulfill({
+      json: [
+        album,
+        {
+          ...album,
+          id: 'doc-x',
+          name: 'Letter',
+          archived: true,
+          hasImages: false,
+          hasPdf: false,
+          photoCount: 0,
+        },
+      ],
+    }),
+  )
+  await page.route('**/albums/search?*', (r) => r.fulfill({ json: ['doc-x'] }))
+  await page.route('**/albums/*/md?*', (r) =>
+    r.fulfill({ json: { html: '<pre>metadata</pre><h1>Example</h1>', markdown: 'Example' } }),
+  )
+  await page.route('**/albums/*/logs', (r) => r.fulfill({ json: { logText: 'Completed', status: 'Ready' } }))
+  await page.route(/\/albums\/.*\/(thumbnail|pages|photos)/, (r) => r.fulfill({ path: image }))
+  await page.route('**/corners', (r) => r.fulfill({ json: { presets: [] } }))
+  await page.route('**/chat', (r) =>
+    r.fulfill({
+      json: { reply: 'See receipt', html: '<p>See receipt</p>', sources: [{ name: 'Receipt', albumId: -1 }] },
+    }),
+  )
+  await page.goto('/')
+  await expect(page.locator('.album-card')).toHaveCount(2)
+})
+test.afterEach(async ({ page }) => {
+  expect(await page.pageErrors()).toEqual([])
+})
+
+test('search, language, and browser preferences', async ({ page }) => {
+  const requests = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name))
+  expect(requests.some((url) => /\/(upload-|Chat-|Viewer-|pdf.min|de-)/.test(url))).toBe(false)
+  await page.locator('#themeToggle').click()
+  await page.locator('#options').click()
+  await expect(page.locator('#modelChat')).toHaveText('chat')
+  await page.locator('#languageSelect').selectOption('de')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await page.locator('#settings .close').click()
+  await page.reload()
+  await expect(page.locator('#settings-title')).toHaveText('Einstellungen')
+  const input = page.locator('#searchInput')
+  if (!(await input.isVisible())) await page.locator('#searchToggle').click()
+  await input.fill('abstract')
+  await expect(page.locator('.card-title')).toHaveText('Letter')
+  await page.locator('.title-btn').click()
+  await expect(page.locator('.frontmatter-box')).toContainText('metadata')
+  await page.locator('#clearSearch').click()
+  await expect(page.locator('.album-card')).toHaveCount(2)
+})
+
+test('viewer tabs, zoom and mobile dialog', async ({ page }) => {
+  await page.locator('.pdf:visible').click()
+  await expect(page.locator('#document img')).toBeVisible()
+  await page.locator('#zoomIn').click()
+  await expect(page.locator('#zoomReset')).toHaveText('125%')
+  await page.locator('#md').click()
+  await expect(page.locator('.markdown-sheet h1')).toHaveText('Example')
+  await page.locator('#photosTab').click()
+  await expect(page.locator('#document img')).toHaveAttribute('src', '/albums/-1/photos/1')
+  await page.locator('#logsTab').click()
+  await expect(page.locator('.log-console')).toHaveText('Completed')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('#album:modal')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#album')).toHaveCount(0)
+  await page.locator('.pdf:visible').click()
+  await expect(page.locator('#album:modal')).toBeVisible()
+  await page.locator('#album .close').click()
+  await expect(page.locator('#album')).toHaveCount(0)
+})
+
+test('chat reopens a cited document and preserves history', async ({ page }) => {
+  await page.locator('#aiChatBtn').click()
+  await page.locator('.ai-chip').first().click()
+  await page.locator('.ai-sources a').click()
+  await expect(page.locator('#title')).toHaveText('Receipt')
+  await page.locator('#aiChatBtn').click()
+  await expect(page.locator('.ai-msg-bot')).toContainText('See receipt')
+  await page.locator('#aiChatClear').click()
+  await expect(page.locator('#aiChatEmpty')).toBeVisible()
+})
+
+test('stage a photo, edit, upload, then reopen for redo', async ({ page }) => {
+  await page.locator('#files').setInputFiles(image)
+  await page.locator('#camEdit').click()
+  await expect(page.locator('#editor')).toBeVisible()
+  await page.locator('#editor .close').click()
+  await page.route('**/albums', (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 202, json: { id: -2 } }) : r.fallback(),
+  )
+  const request = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/albums'))
+  await page.locator('#generate').click()
+  expect((await request).headers()['x-paperoni']).toBe('1')
+  await expect(page.locator('#cameraModal')).not.toBeVisible()
+  await page.locator('.retry:visible').click()
+  await expect(page.locator('#generate')).toBeEnabled()
+  await page.locator('#camClose').click()
+  await page.locator('#confirmDiscard').click()
+  await expect(page.locator('#cameraModal')).not.toBeVisible()
+})
+
+test('PDF.js renders a library PDF without server previews', async ({ page }) => {
+  const pdf = await page.pdf({ pageRanges: '1' })
+  await page.route('**/albums/-1/pdf?*', (r) => r.fulfill({ body: pdf, contentType: 'application/pdf' }))
+  await page.route('**/albums', (r) => r.fulfill({ json: [{ ...album, hasPreview: false }] }))
+  await page.reload()
+  await page.locator('.pdf:visible').click()
+  await expect(page.locator('#document canvas')).toBeVisible()
+  await page.locator('#album .close').click()
+  await expect(page.locator('#document')).toHaveCount(0)
+})
+
+test('camera capture stages a page and stops the video on discard', async ({ page }) => {
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 480
+    const draw = canvas.getContext('2d')!
+    draw.fillStyle = 'white'
+    draw.fillRect(0, 0, 640, 480)
+    const stream = canvas.captureStream(10)
+    navigator.mediaDevices.getUserMedia = async () => stream
+    Object.defineProperty(window, 'ImageCapture', { value: undefined })
+  })
+  await page.locator('#take').click()
+  await page.locator('#camShutter').click()
+  await expect(page.locator('#camStrip .cam-thumb')).toHaveCount(1)
+  await page.locator('#camClose').click()
+  await page.locator('#confirmDiscard').click()
+  await expect(page.locator('#camVideo')).toHaveJSProperty('srcObject', null)
+})

@@ -621,6 +621,11 @@ main {
 
 .album-entry {
   animation: entry-in 200ms ease-out both;
+  filter: drop-shadow(0 3px 0 var(--card-ledge)) drop-shadow(0 8px 14px #1f171c22);
+}
+
+.album-entry:has(.album-card[data-mode="input"]) {
+  filter: drop-shadow(0 3px 0 #1c0c16) drop-shadow(0 8px 14px #1f171c33);
 }
 
 @keyframes entry-in {
@@ -630,21 +635,47 @@ main {
 
 /* Unified Letter & Envelope Card (compact 70% scale, photo-dominant + prominent title) */
 .album-card {
+  position: relative;
+  --card-cut: 14px;
+  --card-edge: var(--rule-strong);
   width: min(70%, 280px);
   min-width: 244px;
   max-width: 100%;
-  border-radius: 9px;
+  border-radius: 9px 9px 0 9px;
   overflow: hidden;
   overflow-wrap: anywhere;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--card-cut)),
+    calc(100% - var(--card-cut)) 100%,
+    0 100%
+  );
   transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 
+.album-card::after {
+  content: "";
+  position: absolute;
+  right: -1.5px;
+  bottom: -1.5px;
+  width: var(--card-cut);
+  height: var(--card-cut);
+  pointer-events: none;
+  background: linear-gradient(
+    to top left,
+    var(--card-edge) 0,
+    var(--card-edge) calc(50% + 1.6px),
+    transparent calc(50% + 1.6px)
+  );
+}
+
 .album-card[data-mode="input"] {
+  --card-edge: #ffffff30;
   margin-left: auto;
   background: var(--sent-bg);
   color: var(--sent-text);
   border: 1.5px solid #ffffff30;
-  border-bottom-right-radius: 3px;
   box-shadow: var(--sent-shadow);
 }
 
@@ -657,9 +688,27 @@ main {
   box-shadow: var(--card-shadow);
 }
 
-.album-card.is-selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft), var(--card-shadow);
+.album-card.is-selected::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    linear-gradient(225deg, #ff593a 0 50%, transparent 50.5%),
+    linear-gradient(212deg, #ff9d4c 0 56%, transparent 56.5%),
+    linear-gradient(204deg, #1f171c22 0 59%, transparent 59.5%);
+}
+
+.album-card.is-selected .hero-top {
+  right: 34px;
+}
+
+.album-card.is-selected .title-btn {
+  background: var(--surface-2);
 }
 
 /* Hero Photo Frame (first uploaded photo + postage-stamp time + '+N' count) */
@@ -672,8 +721,19 @@ main {
   overflow: hidden;
 }
 
-.album-card[data-mode="output"] .card-hero {
-  border-bottom: 3px double var(--rule-strong);
+.album-card[data-mode="output"] .card-hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--rule) 0 10px,
+    transparent 10px 16px
+  );
 }
 
 .album-card[data-mode="input"] .card-hero {
@@ -991,14 +1051,24 @@ main {
   border-left-color: var(--sent-rule);
 }
 
-.album-card[data-mode="output"] .actions .pdf,
-.album-card[data-mode="output"] .actions .md {
-  color: var(--accent);
+.album-card[data-mode="output"] .actions .pdf {
+  background: var(--panel);
+  color: var(--amber);
 }
 
-.album-card[data-mode="output"] .actions .logs,
-.album-card[data-mode="output"] .actions .retry {
+.album-card[data-mode="output"] .actions .md {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.album-card[data-mode="output"] .actions .logs {
+  background: var(--panel);
   color: var(--muted);
+}
+
+.album-card[data-mode="output"] .actions .retry {
+  background: #d94326;
+  color: #ffffff;
 }
 
 .actions svg {
@@ -1008,8 +1078,9 @@ main {
 /* Floating jump-to-latest pill */
 #latest {
   position: absolute;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  top: 12px;
   right: var(--side);
+  z-index: 4;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--rule-strong);
@@ -2400,16 +2471,6 @@ main {
   color: #ff9a82;
 }
 
-.preset-best {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #1a3327;
-  color: #78dfa5;
-}
-
 .editor-guide {
   flex: none;
   text-align: center;
@@ -3234,8 +3295,14 @@ main {
   }
 
   .album-card[data-mode="output"] .title-btn:enabled:hover,
-  .album-card[data-mode="output"] .actions button:enabled:hover {
+  .album-card[data-mode="output"] .actions .pdf:enabled:hover,
+  .album-card[data-mode="output"] .actions .md:enabled:hover,
+  .album-card[data-mode="output"] .actions .logs:enabled:hover {
     background: var(--surface-2);
+  }
+
+  .album-card[data-mode="output"] .actions .retry:enabled:hover {
+    background: #c2361b;
   }
 
   .album-card[data-mode="input"] .title-btn:enabled:hover,

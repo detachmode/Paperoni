@@ -230,7 +230,7 @@ function updateHeaderMeta(list) {
   }
   const active = list.filter(a => ['Queued', 'Processing'].includes(a.status)).length;
   const total = list.length;
-  const countText = total === 1 ? '1 album' : total + ' albums';
+  const countText = total === 1 ? '1 document' : total + ' documents';
   headerMeta.textContent = active > 0
     ? countText + ' · ' + active + ' processing'
     : total > 0 ? countText : 'Document scanner';
@@ -361,11 +361,10 @@ function post(album) {
   const miniSteps = find('.mini-steps');
   if (isDone) {
     const dur = album.report?.durationSeconds != null ? formatDuration(album.report.durationSeconds) : '';
-    const pagesLabel = album.pages ? album.pages + 'p' : 'Library';
     const size = formatBytes(album.pdfSize);
     microText.textContent = [
       dur,
-      pagesLabel,
+      album.archived ? 'Library' : '',
       size,
       album.id > 0 ? 'Telegram' : ''
     ].filter(Boolean).join(' · ');
@@ -388,7 +387,7 @@ function post(album) {
 
   pdfBtn.hidden = !hasResult || !album.hasPdf;
   mdBtn.hidden = !hasResult || !album.hasMarkdown;
-  logsBtn.hidden = album.archived;
+  logsBtn.hidden = album.archived || hasResult;
   pdfBtn.onclick = event => openAlbum(album.id, 'pdf', event.currentTarget);
   mdBtn.onclick = event => openAlbum(album.id, 'md', event.currentTarget);
   logsBtn.onclick = event => openAlbum(album.id, 'logs', event.currentTarget);
@@ -630,7 +629,16 @@ function syncSelectedCard() {
 }
 
 /* Album Viewer, Photos, Logs & Retry (side panel on desktop, modal sheet on mobile) */
+function scrollCardIntoView(id, block = 'nearest') {
+  if (!desktopSplit.matches || id === null) return;
+  requestAnimationFrame(() => {
+    const entry = thread.querySelector('section[data-id="' + CSS.escape(String(id)) + '"]');
+    if (entry) entry.scrollIntoView({ block, behavior: 'instant' });
+  });
+}
+
 function openAlbum(id, mode, trigger = null, photoIndex = 1) {
+  const wasClosed = !viewer.open;
   lastTrigger = trigger || document.activeElement;
   selected = id;
   format = mode;
@@ -646,11 +654,13 @@ function openAlbum(id, mode, trigger = null, photoIndex = 1) {
   }
   detailEmpty.hidden = viewer.open;
   syncSelectedCard();
+  if (desktopSplit.matches) scrollCardIntoView(id, wasClosed ? 'center' : 'nearest');
   $('#title').focus();
 }
 
 viewer.onclose = () => {
   if (switchingLayout) return;
+  const closedId = selected;
   cancelActivePdf();
   setPdfZoom(1);
   selected = null;
@@ -661,6 +671,7 @@ viewer.onclose = () => {
   logsPane.replaceChildren();
   detailEmpty.hidden = false;
   syncSelectedCard();
+  if (desktopSplit.matches && closedId !== null) scrollCardIntoView(closedId, 'center');
   if (lastTrigger && document.contains(lastTrigger)) {
     lastTrigger.focus();
   }

@@ -154,7 +154,7 @@ internal sealed class PdfCreator(
             if (openCv.Corners is not null)
             {
                 processed = ApplyCrop(imageData, openCv.Corners, imageProcessingOptions.JpegQuality,
-                    histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode);
+                    histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode, preserveOrder: true);
                 finalStrategy = CropStrategy.OpenCv;
                 reason = "OpenCV-only mode";
             }
@@ -199,7 +199,7 @@ internal sealed class PdfCreator(
         else
         {
             processed = ApplyCrop(imageData, openCv.Corners!, imageProcessingOptions.JpegQuality,
-                histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode);
+                histogramLevels: true, correctionMode: imageProcessingOptions.CorrectionMode, preserveOrder: true);
             finalStrategy = CropStrategy.OpenCv;
             reason = "OpenCV high confidence";
         }
@@ -331,82 +331,12 @@ internal sealed class PdfCreator(
     {
         var sw = Stopwatch.StartNew();
 
-        using var src = Cv2.ImDecode(imageData, ImreadModes.Color);
-        var originalWidth = src.Width;
-        var originalHeight = src.Height;
-
-        // Speed up edge detection by working at ~1200px
-        using var small = ResizeForProcessing(src);
-        var scaleX = (double)src.Width / small.Width;
-        var scaleY = (double)src.Height / small.Height;
-
-        using var gray = new Mat();
-        Cv2.CvtColor(small, gray, ColorConversionCodes.BGR2GRAY);
-
-        // Heavy blur to suppress text, then Otsu to find the document region
-        using var blurred = new Mat();
-        Cv2.GaussianBlur(gray, blurred, new Size(31, 31), 0);
-
-        using var binary = new Mat();
-        Cv2.Threshold(blurred, binary, 0, 255, ThresholdTypes.Otsu);
-
-        Cv2.FindContours(binary, out var contours, out _, RetrievalModes.List, ContourApproximationModes.ApproxSimple);
-
-        var imageArea = small.Width * small.Height;
-        var minArea = imageArea * 0.05;
-
-        var bestContour = contours
-            .Select(c => new { Contour = c, Area = Cv2.ContourArea(c) })
-            .Where(x => x.Area > minArea)
-            .OrderByDescending(x => x.Area)
-            .FirstOrDefault();
-
-        Mat? warped = null;
-        var documentDetected = false;
-
-        if (bestContour != null)
-        {
-            var perimeter = Cv2.ArcLength(bestContour.Contour, true);
-            var approx = Cv2.ApproxPolyDP(bestContour.Contour, 0.02 * perimeter, true);
-
-            if (approx.Length == 4)
-            {
-                var corners = approx.Select(p => new Point2f(p.X * (float)scaleX, p.Y * (float)scaleY)).ToArray();
-                corners = OrderCorners(corners);
-
-                var destSize = ComputeDestSize(corners);
-                if (destSize.Width >= 200 && destSize.Height >= 200)
-                {
-                    var dstPoints = new[]
-                    {
-                        new Point2f(0, 0), new Point2f(destSize.Width - 1, 0),
-                        new Point2f(destSize.Width - 1, destSize.Height - 1), new Point2f(0, destSize.Height - 1)
-                    };
-
-                    var transform = Cv2.GetPerspectiveTransform(corners, dstPoints);
-                    warped = new Mat();
-                    Cv2.WarpPerspective(src, warped, transform, destSize);
-                    documentDetected = true;
-                }
-            }
-        }
-
-        using var toProcess = warped ?? src;
-
-        using var output = new Mat();
-        if (toProcess.Channels() == 3)
-        {
-            Cv2.CvtColor(toProcess, output, ColorConversionCodes.BGR2GRAY);
-        }
-        else
-        {
-            toProcess.CopyTo(output);
-        }
-
-        ApplyCorrection(output, options.CorrectionMode);
-
-        Cv2.ImEncode(".jpg", output, out var encoded,
-            new ImageEncodingParam(ImwriteFlags.JpegQuality, options.JpegQuality));
+        var detection = DetectOpenCvCrop(imageData, new CroppingOptions());
+        var documentDetected = detection.Corners is not null;
+        var encoded = detection.Corners is { } corners
+            ? ApplyCrop(imageData, corners, options.JpegQuality, histogramLevels: true,
+                correctionMode: options.CorrectionMode, preserveOrder: true)
+            : ApplyNoCrop(imageData, options.JpegQuality, options.CorrectionMode);
 
         sw.Stop();
         return new ProcessedImageResult
@@ -414,11 +344,11 @@ internal sealed class PdfCreator(
             ProcessedImage = encoded,
             DocumentDetected = documentDetected,
             ProcessingTime = sw.Elapsed,
-            OriginalWidth = originalWidth,
-            OriginalHeight = originalHeight,
+            OriginalWidth = detection.OriginalWidth,
+            OriginalHeight = detection.OriginalHeight,
             CropStrategy = documentDetected ? CropStrategy.OpenCv : CropStrategy.NoCrop,
-            CropConfidence = documentDetected ? CropDetectionConfidence.High : CropDetectionConfidence.Low,
-            CropScore = documentDetected ? 1 : 0,
+            CropConfidence = detection.Confidence,
+            CropScore = detection.Score,
             CropStatus = documentDetected ? "OpenCV crop" : "NoCrop"
         };
     }
@@ -557,21 +487,6 @@ internal sealed class PdfCreator(
             _ when llm?.Attempted == true => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> NoCrop ({reason})",
             _ => $"NoCrop ({reason})"
         };
-    }
-
-    private static Mat ResizeForProcessing(Mat src)
-    {
-        const int targetLongSide = 1200;
-        var maxSide = Math.Max(src.Width, src.Height);
-        if (maxSide <= targetLongSide)
-        {
-            return src.Clone();
-        }
-
-        var scale = (double)targetLongSide / maxSide;
-        var resized = new Mat();
-        Cv2.Resize(src, resized, new Size((int)(src.Width * scale), (int)(src.Height * scale)));
-        return resized;
     }
 
     private static Point2f[] OrderCorners(Point2f[] corners)

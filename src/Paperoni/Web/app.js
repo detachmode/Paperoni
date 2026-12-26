@@ -1,4 +1,5 @@
 import { setupUpload } from './upload.js';
+import { t, getLanguage, applyTranslations, initLanguageSelector, onLanguageChange, translateStatus, translateStepState } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const thread = $('#thread');
@@ -21,9 +22,18 @@ const headerMeta = $('#headerMeta');
 const detailEmpty = $('#detailEmpty');
 const desktopSplit = window.matchMedia('(min-width: 960px)');
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
-const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+let dateFmt;
+let monthFmt;
+let timeFmt;
+
+function refreshDateFormatters() {
+  const locale = getLanguage();
+  dateFmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' });
+  monthFmt = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
+  timeFmt = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
+}
+refreshDateFormatters();
+initLanguageSelector();
 
 let albums;
 let selected = null;
@@ -167,21 +177,20 @@ function dayLabel(isoDate) {
   const now = new Date();
   const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diffDays = Math.round((startOfDay(now) - startOfDay(target)) / 86400000);
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
+  if (diffDays === 0) return t('date.today');
+  if (diffDays === 1) return t('date.yesterday');
   return dateFmt.format(target);
 }
 
 function title(album) {
-  return album.name || (album.id > 0 ? 'Telegram album ' + album.id : 'Photo album');
+  return album.name || (album.id > 0 ? t('card.telegramAlbum', { id: album.id }) : t('card.photoAlbum'));
 }
 
-const messages = {
-  Queued: 'Queued for scanning...',
-  Processing: 'Processing pages and writing note...',
-  Failed: 'Processing failed. Inspect logs or try Redo.',
-  Incomplete: 'Output files are not ready yet.'
-};
+function statusMessage(status) {
+  const key = 'msg.' + status;
+  const translated = t(key);
+  return translated === key ? '' : translated;
+}
 
 /* Theme handling (Paper light / Darkroom dark) */
 function activeTheme() {
@@ -193,8 +202,8 @@ function activeTheme() {
 function syncThemeButton() {
   const dark = activeTheme() === 'dark';
   themeToggle.setAttribute('aria-pressed', String(dark));
-  themeToggle.setAttribute('aria-label', dark ? 'Switch to Paper light theme' : 'Switch to Darkroom dark theme');
-  themeToggle.title = dark ? 'Switch to Paper (light)' : 'Switch to Darkroom (dark)';
+  themeToggle.setAttribute('aria-label', dark ? t('topbar.switchToPaperAria') : t('topbar.switchToDarkroomAria'));
+  themeToggle.title = dark ? t('topbar.switchToPaperTitle') : t('topbar.switchToDarkroomTitle');
 }
 
 themeToggle.onclick = () => {
@@ -230,10 +239,10 @@ function updateHeaderMeta(list) {
   }
   const active = list.filter(a => ['Queued', 'Processing'].includes(a.status)).length;
   const total = list.length;
-  const countText = total === 1 ? '1 document' : total + ' documents';
+  const countText = total === 1 ? t('header.docOne') : t('header.docMany', { count: total });
   headerMeta.textContent = active > 0
-    ? countText + ' · ' + active + ' processing'
-    : total > 0 ? countText : 'Document scanner';
+    ? countText + ' · ' + t('header.processing', { count: active })
+    : total > 0 ? countText : t('header.scanner');
 }
 
 function matchesFilter(album) {
@@ -258,18 +267,19 @@ function renderMiniSteps(listEl, steps) {
   listEl.replaceChildren();
   if (!steps || !steps.length) return;
   const doneCount = steps.filter(s => s.state === 'done').length;
-  listEl.setAttribute('aria-label', doneCount + ' of ' + steps.length + ' processing steps done');
+  listEl.setAttribute('aria-label', t('card.stepsDone', { done: doneCount, total: steps.length }));
   for (const step of steps) {
     const dot = document.createElement('span');
     dot.className = 'mini-step';
     dot.dataset.state = step.state;
-    dot.title = step.label + ': ' + step.state;
+    dot.title = step.label + ': ' + translateStepState(step.state);
     listEl.append(dot);
   }
 }
 
 function post(album) {
   const section = $('#post').content.firstElementChild.cloneNode(true);
+  applyTranslations(section);
   const find = selector => section.querySelector(selector);
   section.dataset.id = album.id;
 
@@ -295,15 +305,15 @@ function post(album) {
     heroImg.loading = 'lazy';
     if (usePdf) {
       heroImg.classList.add('pdf-thumbnail');
-      heroImg.alt = 'First PDF page';
+      heroImg.alt = t('card.firstPdfPage');
     }
     heroImg.src = heroSrc;
     heroImg.onerror = () => { heroBox.hidden = true; find('.fallback-time').hidden = false; };
 
     const heroTrigger = find('.hero-trigger');
     heroTrigger.setAttribute('aria-label', isDone
-      ? 'Open ' + title(album)
-      : 'View uploaded photos');
+      ? t('card.openAlbum', { title: title(album) })
+      : t('card.viewPhotos'));
     heroTrigger.onclick = event => openAlbum(
       album.id,
       isDone ? 'pdf' : (album.photoCount > 0 ? 'photos' : 'logs'),
@@ -319,7 +329,7 @@ function post(album) {
     const stagePill = find('.stage-pill');
     if (!isDone) {
       stagePill.hidden = false;
-      stagePill.textContent = album.report?.stage || album.status;
+      stagePill.textContent = translateStatus(album.report?.stage || album.status);
     } else {
       stagePill.hidden = true;
     }
@@ -330,8 +340,8 @@ function post(album) {
       const extra = album.photoCount - 1;
       moreBadge.hidden = false;
       morePill.textContent = '+' + extra;
-      moreBadge.setAttribute('aria-label', 'View all ' + album.photoCount + ' uploaded photos');
-      moreBadge.title = album.photoCount + ' photos uploaded';
+      moreBadge.setAttribute('aria-label', t('card.viewAllPhotos', { count: album.photoCount }));
+      moreBadge.title = t('card.photosUploaded', { count: album.photoCount });
       moreBadge.onclick = event => openAlbum(album.id, 'photos', event.currentTarget, 1);
     } else {
       moreBadge.hidden = true;
@@ -346,9 +356,10 @@ function post(album) {
 
   /* Prominent Title + compact micro-status */
   const titleEl = find('.card-title');
+  const photoCountText = photoTotal === 1 ? t('card.photoOne') : t('card.photoMany', { count: photoTotal });
   titleEl.textContent = isDone
     ? title(album)
-    : (album.name || (photoTotal + (photoTotal === 1 ? ' photo' : ' photos') + (album.id > 0 ? ' · Telegram' : '')));
+    : (album.name || (photoCountText + (album.id > 0 ? ' · Telegram' : '')));
 
   const titleBtn = find('.title-btn');
   titleBtn.onclick = event => openAlbum(album.id, isDone ? 'pdf' : 'logs', event.currentTarget);
@@ -364,13 +375,13 @@ function post(album) {
     const size = formatBytes(album.pdfSize);
     microText.textContent = [
       dur,
-      album.archived ? 'Library' : '',
+      album.archived ? t('card.library') : '',
       size,
       album.id > 0 ? 'Telegram' : ''
     ].filter(Boolean).join(' · ');
     miniSteps.hidden = true;
   } else {
-    microText.textContent = album.report?.message || messages[album.status] || album.status;
+    microText.textContent = album.report?.message || statusMessage(album.status) || translateStatus(album.status);
     if (album.report?.steps?.length) {
       miniSteps.hidden = false;
       renderMiniSteps(miniSteps, album.report.steps);
@@ -394,6 +405,9 @@ function post(album) {
 
   retryBtn.hidden = isBusy || album.archived;
   retryBtn.disabled = !album.hasImages || isBusy;
+  const redoTip = t('card.redoTooltip');
+  retryBtn.title = redoTip;
+  retryBtn.setAttribute('aria-label', redoTip);
   retryBtn.onclick = event => uploader.openRedo(album, event.currentTarget);
 
   return section;
@@ -405,13 +419,13 @@ function createEmptyState(filtered) {
   box.className = 'state-card';
   if (filtered) {
     const heading = document.createElement('h2');
-    heading.textContent = 'No matching albums';
+    heading.textContent = t('empty.filteredTitle');
     const note = document.createElement('p');
-    note.textContent = 'Try another search term or clear the search.';
+    note.textContent = t('empty.filteredNote');
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'secondary-btn';
-    resetBtn.textContent = 'Clear filter';
+    resetBtn.textContent = t('empty.clearFilter');
     resetBtn.onclick = resetFilters;
     box.append(heading, note, resetBtn);
   } else {
@@ -419,9 +433,9 @@ function createEmptyState(filtered) {
     img.src = '/icon.svg';
     img.alt = '';
     const heading = document.createElement('h2');
-    heading.textContent = 'Ready for your next document';
+    heading.textContent = t('empty.title');
     const note = document.createElement('p');
-    note.textContent = 'Add photos below or drop them anywhere here to create an A4 PDF and a Markdown note.';
+    note.textContent = t('empty.note');
     box.append(img, heading, note);
   }
   return box;
@@ -460,7 +474,7 @@ function drawThread(next, forceRebuild = false) {
   const visible = isFiltered ? next.filter(matchesFilter) : next;
   filterSummary.hidden = !isFiltered;
   filterSummary.textContent = isFiltered
-    ? visible.length + ' of ' + next.length
+    ? t('filter.summary', { visible: visible.length, total: next.length })
     : '';
 
   const nodes = [];
@@ -604,17 +618,17 @@ $('#copyBtn').onclick = async () => {
   try {
     await copyText(copyPayload);
     btn.classList.add('copied');
-    btn.setAttribute('aria-label', 'Copied');
-    btn.title = 'Copied';
+    btn.setAttribute('aria-label', t('viewer.copied'));
+    btn.title = t('viewer.copied');
   } catch {
     btn.classList.remove('copied');
-    btn.setAttribute('aria-label', 'Copy failed');
-    btn.title = 'Copy failed';
+    btn.setAttribute('aria-label', t('viewer.copyFailed'));
+    btn.title = t('viewer.copyFailed');
   }
   clearTimeout(copyTimer);
   copyTimer = setTimeout(() => {
     btn.classList.remove('copied');
-    const label = format === 'logs' ? 'Copy logs' : 'Copy Markdown';
+    const label = format === 'logs' ? t('viewer.copyLogs') : t('viewer.copyMarkdown');
     btn.setAttribute('aria-label', label);
     btn.title = label;
   }, 1800);
@@ -728,9 +742,9 @@ function render() {
   $('#title').textContent = title(album);
   const size = formatBytes(album.pdfSize);
   $('#details').textContent = [
-    album.id > 0 ? 'Telegram' : 'Web upload',
+    album.id > 0 ? 'Telegram' : t('card.webUpload'),
     dateFmt.format(new Date(album.date)),
-    album.pages + (album.pages === 1 ? ' page' : ' pages'),
+    album.pages === 1 ? t('card.pageOne') : t('card.pageMany', { count: album.pages }),
     size
   ].filter(Boolean).join(' · ');
 
@@ -741,20 +755,19 @@ function render() {
   if (retrying) {
     $('#download').hidden = true;
     $('#copyBtn').hidden = true;
-    $('#refreshLogs').hidden = true;
   }
 
   const statusParts = [];
   if (album.report?.message && format !== 'logs') {
     if (album.status !== 'Ready') statusParts.push(album.report.message);
-  } else if (messages[album.status] && format !== 'logs') {
-    statusParts.push(messages[album.status]);
+  } else if (statusMessage(album.status) && format !== 'logs') {
+    statusParts.push(statusMessage(album.status));
   }
   if (!retrying && hasResult && album.status !== 'Ready' && (format === 'pdf' || format === 'md')) {
-    statusParts.push('Showing the previous result.');
+    statusParts.push(t('viewer.previousResult'));
   }
   if (!album.hasImages && retrying) {
-    statusParts.push('Original photos unavailable.');
+    statusParts.push(t('viewer.photosUnavailable'));
   }
   $('#status').textContent = statusParts.join(' ');
 
@@ -777,7 +790,7 @@ function enhanceMarkdownDom() {
     box.className = 'frontmatter-box';
     const label = document.createElement('div');
     label.className = 'frontmatter-title';
-    label.textContent = 'Frontmatter';
+    label.textContent = t('viewer.frontmatter');
     firstPre.replaceWith(box);
     box.append(label, firstPre);
   }
@@ -803,11 +816,11 @@ function renderLogsContent(data, album) {
   const statusHead = document.createElement('div');
   statusHead.className = 'diag-head';
   const statusHeading = document.createElement('h3');
-  statusHeading.textContent = 'Status report';
+  statusHeading.textContent = t('viewer.statusReport');
   const badge = document.createElement('span');
   badge.className = 'diag-badge';
   badge.dataset.status = data.status;
-  badge.textContent = report?.stage || data.status;
+  badge.textContent = translateStatus(report?.stage || data.status);
   statusHead.append(statusHeading, badge);
   statusCard.append(statusHead);
 
@@ -824,9 +837,9 @@ function renderLogsContent(data, album) {
   metaText.className = 'viewer-details';
   const size = formatBytes(album.pdfSize);
   metaText.textContent = [
-    album.id > 0 ? 'Telegram' : 'Web upload',
+    album.id > 0 ? 'Telegram' : t('card.webUpload'),
     dateFmt.format(new Date(album.date)),
-    album.pages + (album.pages === 1 ? ' page' : ' pages'),
+    album.pages === 1 ? t('card.pageOne') : t('card.pageMany', { count: album.pages }),
     size
   ].filter(Boolean).join(' · ');
   metaRow.append(metaText);
@@ -835,8 +848,17 @@ function renderLogsContent(data, album) {
   if (album.hasImages && !busy) {
     const redoLink = document.createElement('button');
     redoLink.type = 'button';
-    redoLink.className = 'secondary-btn';
-    redoLink.textContent = 'Redo album';
+    redoLink.className = 'secondary-btn diag-redo-btn';
+    redoLink.title = t('card.redoTooltip');
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M20 11a8 8 0 1 0-2 5.4M20 5v6h-6');
+    icon.append(path);
+    const label = document.createElement('span');
+    label.textContent = t('viewer.redoAlbum');
+    redoLink.append(icon, label);
     redoLink.onclick = event => {
       const trigger = event.currentTarget;
       viewer.close();
@@ -871,7 +893,8 @@ function renderLogsContent(data, album) {
       const sub = document.createElement('span');
       sub.className = 'diag-step-meta';
       const dur = formatDuration(step.durationSeconds);
-      sub.textContent = dur ? step.state + ' · ' + dur : step.state;
+      const stateText = translateStepState(step.state);
+      sub.textContent = dur ? stateText + ' · ' + dur : stateText;
       li.append(top, sub);
       stepsGrid.append(li);
     }
@@ -884,7 +907,7 @@ function renderLogsContent(data, album) {
     const cropCard = document.createElement('section');
     cropCard.className = 'diag-card';
     const cropHeading = document.createElement('h3');
-    cropHeading.textContent = 'Crop decisions';
+    cropHeading.textContent = t('viewer.cropDecisions');
     cropCard.append(cropHeading);
 
     const list = document.createElement('div');
@@ -895,7 +918,7 @@ function renderLogsContent(data, album) {
       const head = document.createElement('div');
       head.className = 'crop-row-head';
       const file = document.createElement('strong');
-      file.textContent = item.sourceFile || 'Page';
+      file.textContent = item.sourceFile || t('viewer.page');
       const strat = document.createElement('span');
       strat.className = 'crop-strategy';
       strat.textContent = [item.finalStrategy, item.mode].filter(Boolean).join(' · ');
@@ -924,12 +947,12 @@ function renderLogsContent(data, album) {
   const logCard = document.createElement('section');
   logCard.className = 'diag-card';
   const logHeading = document.createElement('h3');
-  logHeading.textContent = 'Execution log & trace';
+  logHeading.textContent = t('viewer.executionLog');
   logCard.append(logHeading);
 
   const pre = document.createElement('pre');
   pre.className = 'log-console';
-  pre.textContent = data.logText || 'No log entries recorded for this album yet.';
+  pre.textContent = data.logText || t('viewer.noLogs');
   logCard.append(pre);
   logsPane.append(logCard);
 }
@@ -937,7 +960,12 @@ function renderLogsContent(data, album) {
 async function renderPdfWithPdfJs(url, key) {
   const loader = document.createElement('div');
   loader.className = 'state-card';
-  loader.innerHTML = '<span class="sheet-loader" aria-hidden="true"></span><p>Loading PDF...</p>';
+  const sheet = document.createElement('span');
+  sheet.className = 'sheet-loader';
+  sheet.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('p');
+  label.textContent = t('viewer.loadingPdf');
+  loader.append(sheet, label);
   pdfPages.append(loader);
 
   let task = null;
@@ -973,9 +1001,9 @@ async function renderPdfWithPdfJs(url, key) {
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
       canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', 'PDF page ' + pageNum + ' of ' + pdf.numPages);
+      canvas.setAttribute('aria-label', t('viewer.pdfPageAria', { page: pageNum, total: pdf.numPages }));
       const caption = document.createElement('figcaption');
-      caption.textContent = 'Page ' + pageNum + ' of ' + pdf.numPages;
+      caption.textContent = t('viewer.pageOf', { page: pageNum, total: pdf.numPages });
       figure.append(canvas, caption);
       pdfPages.append(figure);
 
@@ -986,7 +1014,7 @@ async function renderPdfWithPdfJs(url, key) {
   } catch {
     if (previewKey === key) {
       pdfPages.replaceChildren();
-      showError('PDF preview unavailable. Download the PDF to view it.');
+      showError(t('viewer.pdfUnavailable'));
       previewKey = null;
     }
   } finally {
@@ -1020,18 +1048,17 @@ async function preview(album, forceReload = false) {
   if (isPdf || isMd) {
     downloadEl.hidden = false;
     downloadEl.href = '/albums/' + album.id + '/' + format + '?download=true';
-    const dlLabel = isPdf ? 'Download PDF' : 'Download Markdown';
+    const dlLabel = isPdf ? t('viewer.downloadPdf') : t('viewer.downloadMarkdown');
     downloadEl.setAttribute('aria-label', dlLabel);
     downloadEl.title = dlLabel;
   } else {
     downloadEl.hidden = true;
   }
 
-  $('#refreshLogs').hidden = !isLogs;
   const copyBtn = $('#copyBtn');
   copyBtn.hidden = !(isMd || isLogs);
   copyBtn.classList.remove('copied');
-  const copyLabel = isLogs ? 'Copy logs' : 'Copy Markdown';
+  const copyLabel = isLogs ? t('viewer.copyLogs') : t('viewer.copyMarkdown');
   copyBtn.setAttribute('aria-label', copyLabel);
   copyBtn.title = copyLabel;
 
@@ -1049,12 +1076,12 @@ async function preview(album, forceReload = false) {
         const figure = document.createElement('figure');
         figure.className = 'pdf-sheet';
         const image = new Image(992, 1403);
-        image.alt = 'PDF page ' + page + ' of ' + album.pages;
+        image.alt = t('viewer.pdfPageAria', { page, total: album.pages });
         image.loading = page === 1 ? 'eager' : 'lazy';
         image.src = '/albums/' + album.id + '/pages/' + page + '?v=' + album.version;
-        image.onerror = () => showError('Page preview unavailable. Download the PDF to view it.');
+        image.onerror = () => showError(t('viewer.pagePreviewUnavailable'));
         const caption = document.createElement('figcaption');
-        caption.textContent = 'Page ' + page + ' of ' + album.pages;
+        caption.textContent = t('viewer.pageOf', { page, total: album.pages });
         figure.append(image, caption);
         pdfPages.append(figure);
       }
@@ -1073,12 +1100,12 @@ async function preview(album, forceReload = false) {
       const figure = document.createElement('figure');
       figure.className = 'pdf-sheet';
       const image = new Image(992, 1403);
-      image.alt = 'Uploaded photo ' + i + ' of ' + album.photoCount;
+      image.alt = t('viewer.uploadedPhotoOf', { page: i, total: album.photoCount });
       image.loading = i === selectedPhotoIndex ? 'eager' : 'lazy';
       image.src = '/albums/' + album.id + '/photos/' + i;
-      image.onerror = () => showError('Original photo unavailable.');
+      image.onerror = () => showError(t('viewer.originalPhotoUnavailable'));
       const caption = document.createElement('figcaption');
-      caption.textContent = 'Uploaded photo ' + i + ' of ' + album.photoCount;
+      caption.textContent = t('viewer.uploadedPhotoOf', { page: i, total: album.photoCount });
       figure.append(image, caption);
       pdfPages.append(figure);
       if (i === selectedPhotoIndex) targetFigure = figure;
@@ -1095,7 +1122,7 @@ async function preview(album, forceReload = false) {
     copyPayload = '';
     $('#copyBtn').disabled = true;
     if (!logsPane.children.length) {
-      logsPane.textContent = 'Loading logs...';
+      logsPane.textContent = t('viewer.loadingLogs');
     }
     try {
       const response = await fetch('/albums/' + album.id + '/logs');
@@ -1108,7 +1135,7 @@ async function preview(album, forceReload = false) {
       }
     } catch {
       if (previewKey === key) {
-        logsPane.textContent = 'Could not load logs. Select Refresh to try again.';
+        logsPane.textContent = t('viewer.logsLoadError');
         previewKey = null;
       }
     }
@@ -1118,7 +1145,7 @@ async function preview(album, forceReload = false) {
   /* Markdown preview */
   copyPayload = '';
   $('#copyBtn').disabled = true;
-  article.textContent = 'Loading Markdown...';
+  article.textContent = t('viewer.loadingMarkdown');
   try {
     const response = await fetch('/albums/' + album.id + '/md?v=' + album.version);
     if (!response.ok) throw new Error();
@@ -1132,7 +1159,7 @@ async function preview(album, forceReload = false) {
     }
   } catch {
     if (previewKey === key) {
-      article.textContent = 'Could not load Markdown. Select Markdown again to retry.';
+      article.textContent = t('viewer.mdLoadError');
       previewKey = null;
     }
   }
@@ -1164,8 +1191,7 @@ async function refresh() {
 async function redo(button) {
   const id = selected;
   showError();
-  const label = button.textContent;
-  button.textContent = 'Queuing...';
+  button.textContent = t('viewer.queuing');
   button.disabled = true;
   try {
     const response = await fetch('/albums/' + id + '/redo?skipCrop=' + $('#skip').checked, {
@@ -1174,15 +1200,15 @@ async function redo(button) {
     });
     if (!response.ok) {
       showError(response.status === 409
-        ? 'Album is currently busy or original photos are missing.'
-        : 'Could not queue the album. Check the server logs and try again.');
+        ? t('viewer.redoBusyError')
+        : t('viewer.redoQueueError'));
       return;
     }
     if (selected === id) viewer.close();
   } catch {
-    showError('Could not reach Paperoni. Check your connection and try again.');
+    showError(t('viewer.connectionError'));
   } finally {
-    button.textContent = label;
+    button.textContent = t('viewer.redoAlbum');
     button.disabled = false;
     await refresh();
   }
@@ -1197,10 +1223,6 @@ $('#pdf').onclick = () => { format = 'pdf'; render(); };
 $('#md').onclick = () => { format = 'md'; render(); };
 $('#photosTab').onclick = () => { format = 'photos'; selectedPhotoIndex = 1; render(); };
 $('#logsTab').onclick = () => { format = 'logs'; render(); };
-$('#refreshLogs').onclick = () => {
-  const album = albums?.find(item => item.id === selected);
-  if (album) preview(album, true);
-};
 $('#cancelRedo').onclick = () => {
   const album = albums?.find(item => item.id === selected);
   format = album?.version ? 'pdf' : 'logs';
@@ -1233,7 +1255,7 @@ function setAiError(text = '') {
 function documentLinks(sources) {
   const links = document.createElement('nav');
   links.className = 'ai-sources';
-  links.setAttribute('aria-label', 'Source documents');
+  links.setAttribute('aria-label', t('chat.sourcesAria'));
   for (const source of sources) {
     const link = document.createElement('a');
     link.textContent = source.name;
@@ -1273,7 +1295,7 @@ function renderAiChat() {
     bubble.className = 'ai-msg ' + (item.role === 'user' ? 'ai-msg-user' : 'ai-msg-bot');
     if (item.pending) {
       bubble.classList.add('ai-msg-pending');
-      bubble.textContent = 'Thinking...';
+      bubble.textContent = t('chat.thinking');
     } else if (item.role === 'assistant' && item.html) {
       const body = document.createElement('div');
       body.className = 'ai-msg-md';
@@ -1313,7 +1335,7 @@ async function sendAiPrompt(text) {
     const data = await res.json().catch(() => ({}));
     aiHistory.pop();
     if (!res.ok) {
-      setAiError(data.error || 'Could not reach AI chat. Please try again.');
+      setAiError(data.error || t('chat.error'));
       aiHistory.pop();
       aiInput.value = trimmed;
       return;
@@ -1328,7 +1350,7 @@ async function sendAiPrompt(text) {
     aiHistory.pop();
     aiHistory.pop();
     aiInput.value = trimmed;
-    setAiError('Could not reach Paperoni. Check your connection and try again.');
+    setAiError(t('viewer.connectionError'));
   } finally {
     aiBusy = false;
     aiInput.disabled = false;
@@ -1367,27 +1389,47 @@ for (const chip of document.querySelectorAll('.ai-chip')) {
   chip.onclick = () => sendAiPrompt(chip.textContent);
 }
 
+let lastConfig = null;
+
+function renderConfigModels(cfg) {
+  const notConfigured = t('settings.models.notConfigured');
+  const setModel = (id, value, fallback = notConfigured) => {
+    const el = $(id);
+    if (el) el.textContent = value || fallback;
+  };
+  setModel('#modelSummary', cfg?.summaryModel);
+  setModel('#modelChat', cfg?.chatModel);
+  setModel('#modelDecision', cfg ? (cfg.decisionEnabled ? cfg.decisionModel : t('settings.models.disabled')) : null);
+  const chatChip = $('#aiChatModel');
+  if (chatChip && cfg?.chatModel) {
+    chatChip.textContent = cfg.chatModel;
+    chatChip.hidden = false;
+  }
+}
+
 async function loadConfig() {
+  renderConfigModels(null);
   try {
     const response = await fetch('/config');
     if (!response.ok) return;
-    const cfg = await response.json();
-    const setModel = (id, value, fallback = 'Not configured') => {
-      const el = $(id);
-      if (el) el.textContent = value || fallback;
-    };
-    setModel('#modelSummary', cfg.summaryModel);
-    setModel('#modelChat', cfg.chatModel);
-    setModel('#modelDecision', cfg.decisionEnabled ? cfg.decisionModel : 'Disabled');
-    const chatChip = $('#aiChatModel');
-    if (chatChip && cfg.chatModel) {
-      chatChip.textContent = cfg.chatModel;
-      chatChip.hidden = false;
-    }
+    lastConfig = await response.json();
+    renderConfigModels(lastConfig);
   } catch {
     /* Non-critical metadata */
   }
 }
+
+onLanguageChange(() => {
+  refreshDateFormatters();
+  syncThemeButton();
+  renderConfigModels(lastConfig);
+  if (albums) drawThread(albums, true);
+  if (selected !== null) {
+    previewKey = null;
+    render();
+  }
+  if (aiHistory.length) renderAiChat();
+});
 
 async function poll() {
   await refresh();

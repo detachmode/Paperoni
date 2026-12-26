@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 const $ = selector => document.querySelector(selector);
 const stage = $('#stage');
 const box = $('#image');
@@ -235,7 +237,7 @@ function cancelDecision() {
   decision?.abort();
   decision = null;
   aiEdges.disabled = false;
-  aiEdges.textContent = 'AI edges';
+  aiEdges.textContent = t('editor.aiEdges');
 }
 
 function decisionPreview(image) {
@@ -308,15 +310,15 @@ let revision = 0;
 const observer = new ResizeObserver(fitBox);
 
 function describePreset(page, presets) {
-  if (page.activePreset === 'ai') return 'AI edges · drag corners or edges to adjust';
-  if (page.activePreset === 'manual') return 'Crop adjusted manually';
+  if (page.activePreset === 'ai') return t('editor.guideAi');
+  if (page.activePreset === 'manual') return t('editor.guideManual');
   const found = presets?.find(p => p.id === page.activePreset);
   if (found) {
-    const trim = found.cropPercent > 0 ? ', trims ' + found.cropPercent + '%' : '';
-    const tag = found.recommended ? ' (best' + trim + ')' : (trim ? ' (' + trim.slice(2) + ')' : '');
-    return found.label + ' preset' + tag + ' · drag corners or edges';
+    return found.cropPercent > 0
+      ? t('editor.guidePresetTrim', { label: found.label, pct: found.cropPercent })
+      : t('editor.guidePreset', { label: found.label });
   }
-  return 'Drag corners or edges to crop';
+  return t('editor.guideFull');
 }
 
 export async function detectLocal(page) {
@@ -365,9 +367,9 @@ export async function detectBackground(page, signal) {
 
 export function updateAiButton(page) {
   aiEdges.disabled = Boolean(page.aiJob);
-  aiEdges.textContent = page.aiJob ? 'Finding…' : 'AI edges';
+  aiEdges.textContent = page.aiJob ? t('editor.aiFinding') : t('editor.aiEdges');
   aiEdges.setAttribute('aria-pressed', String(!page.full && page.activePreset === 'ai'));
-  aiEdges.title = page.aiCorners ? 'Use the saved AI crop' : 'Find document corners with NeuralWatt';
+  aiEdges.title = page.aiCorners ? t('editor.aiEdgesSavedTitle') : t('editor.aiEdgesTitle');
 }
 
 export async function showPage(page, skip, onChange = null) {
@@ -400,7 +402,7 @@ export async function showPage(page, skip, onChange = null) {
   observer.observe(stage);
 
   if (page.presets === undefined) {
-    if (!skip && !page.full) $('#guide').textContent = 'Analyzing document edges...';
+    if (!skip && !page.full) $('#guide').textContent = t('editor.guideAnalyzing');
     await detectLocal(page);
     if (request !== revision) return;
   }
@@ -430,7 +432,7 @@ export async function showPage(page, skip, onChange = null) {
     page.full = true;
     box.classList.add('original');
     $('#resetCrop').disabled = true;
-    $('#guide').textContent = 'Keeping full uncropped page';
+    $('#guide').textContent = t('editor.guideKeepingFull');
     renderPresetBar();
     onChange?.();
   }
@@ -441,22 +443,22 @@ export async function showPage(page, skip, onChange = null) {
       selectPreset({ id: 'ai', corners: page.aiCorners });
       return;
     }
-    if (!confirm('Send a reduced preview of this page to NeuralWatt to find all four document corners?')) return;
+    if (!confirm(t('editor.confirmAi'))) return;
     decision = new AbortController();
     const { signal } = decision;
     aiEdges.disabled = true;
-    aiEdges.textContent = 'Finding…';
+    aiEdges.textContent = t('editor.aiFinding');
     try {
       const corners = await requestAi(photo, signal);
       if (signal.aborted) return;
       if (!corners) {
-        $('#guide').textContent = 'No valid corners found. Crop unchanged.';
+        $('#guide').textContent = t('editor.noCorners');
         return;
       }
       page.aiCorners = corners;
       selectPreset({ id: 'ai', corners });
     } catch {
-      if (!signal.aborted) $('#guide').textContent = 'NeuralWatt unavailable. Crop unchanged.';
+      if (!signal.aborted) $('#guide').textContent = t('editor.aiUnavailable');
     } finally {
       if (!signal.aborted) cancelDecision();
     }
@@ -481,8 +483,8 @@ export async function showPage(page, skip, onChange = null) {
       const isActive = !page.full && page.activePreset === preset.id;
       btn.setAttribute('aria-pressed', String(isActive));
       btn.title = hasValid
-        ? preset.label + ' preset (trims ' + preset.cropPercent + '%)'
-        : preset.label + ' preset found no four-corner document';
+        ? t('editor.presetValidTitle', { label: preset.label, pct: preset.cropPercent })
+        : t('editor.presetInvalidTitle', { label: preset.label });
 
       const name = document.createElement('span');
       name.textContent = preset.label;
@@ -494,13 +496,6 @@ export async function showPage(page, skip, onChange = null) {
         meta.textContent = '-' + preset.cropPercent + '%';
         btn.append(meta);
       }
-      if (preset.recommended && hasValid) {
-        const bestBadge = document.createElement('span');
-        bestBadge.className = 'preset-best';
-        bestBadge.textContent = 'Best';
-        btn.append(bestBadge);
-      }
-
       btn.onclick = () => selectPreset(preset);
       presetsBar.append(btn);
     }
@@ -508,8 +503,8 @@ export async function showPage(page, skip, onChange = null) {
     const fullBtn = document.createElement('button');
     fullBtn.type = 'button';
     fullBtn.className = 'preset-chip';
-    fullBtn.setAttribute('aria-pressed', String(Boolean(page.full)));
-    fullBtn.textContent = 'Full';
+    fullBtn.setAttribute('aria-pressed', String(Boolean(page.full || (!page.activePreset && !page.corners && !bestItem))));
+    fullBtn.textContent = t('editor.full');
     fullBtn.onclick = () => selectFull();
     presetsBar.append(fullBtn);
   }
@@ -521,7 +516,7 @@ export async function showPage(page, skip, onChange = null) {
     page.corners = next;
     page.activePreset = 'manual';
     $('#resetCrop').disabled = false;
-    $('#guide').textContent = 'Crop adjusted manually';
+    $('#guide').textContent = t('editor.guideManual');
     draw(points);
     renderPresetBar();
     onChange?.();
@@ -531,17 +526,17 @@ export async function showPage(page, skip, onChange = null) {
   renderPresetBar();
 
   if (skip) {
-    $('#guide').textContent = 'Keep full pages is enabled in Scan settings';
+    $('#guide').textContent = t('editor.skipEnabled');
     return;
   }
 
   if (!valid(points)) {
-    $('#guide').textContent = 'Photo is too small to crop';
+    $('#guide').textContent = t('editor.tooSmall');
     return;
   }
 
   if (page.full) {
-    $('#guide').textContent = 'Keeping full uncropped page';
+    $('#guide').textContent = t('editor.guideKeepingFull');
   } else {
     box.classList.remove('original');
     draw(points);

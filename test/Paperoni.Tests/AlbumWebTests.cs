@@ -271,20 +271,16 @@ public sealed class AlbumWebTests : IAsyncLifetime
         using var detection = await _client.PostAsync("/corners", new ByteArrayContent(image));
         detection.EnsureSuccessStatusCode();
         var result = await detection.Content.ReadFromJsonAsync<JsonElement>();
-        var corners = result.GetProperty("corners").Deserialize<CropPoint[]>(JsonSerializerOptions.Web);
-        Assert.NotNull(corners);
-        Assert.Equal(4, corners.Length);
+        // The example is already a full page. Its body text used to be
+        // recommended as a crop, losing the heading.
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("corners").ValueKind);
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("bestPreset").ValueKind);
         Assert.False(result.GetProperty("decisionEnabled").GetBoolean());
-        var presets = result.GetProperty("presets");
-        Assert.Equal(4, presets.GetArrayLength());
-        Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("bestPreset").GetString()));
-        Assert.All(corners, point =>
-        {
-            Assert.InRange(point.X, 0, 1);
-            Assert.InRange(point.Y, 0, 1);
-        });
+        var presets = result.GetProperty("presets").EnumerateArray().ToArray();
+        Assert.Equal("lines", Assert.Single(presets).GetProperty("id").GetString());
+        Assert.All(presets, p => Assert.False(p.GetProperty("recommended").GetBoolean()));
 
-        corners[0] = new CropPoint(0.18, 0.12);
+        CropPoint[] corners = [new(0.18, 0.12), new(1, 0), new(1, 1), new(0, 1)];
         using var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent(image), "files", "first.png");
         form.Add(new ByteArrayContent(image), "files", "second.png");
@@ -304,6 +300,9 @@ public sealed class AlbumWebTests : IAsyncLifetime
         var adjusted = await _client.GetByteArrayAsync(url + "/pages/2");
         Assert.NotEqual(original, adjusted);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/pages/3")).StatusCode);
+        var automatic = Path.Combine(_root.FullName, id.ToString(), "1001.cropDecision.json");
+        using var first = JsonDocument.Parse(await File.ReadAllTextAsync(automatic));
+        Assert.Equal("NoCrop", first.RootElement.GetProperty("finalStrategy").GetString());
         var decision = Path.Combine(_root.FullName, id.ToString(), "1002.cropDecision.json");
         using var artifact = JsonDocument.Parse(await File.ReadAllTextAsync(decision));
         Assert.Equal("Manual", artifact.RootElement.GetProperty("finalStrategy").GetString());
@@ -565,6 +564,20 @@ public sealed class AlbumWebTests : IAsyncLifetime
         _client.DefaultRequestHeaders.Host = "example.org";
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/albums")).StatusCode);
         Assert.Empty(_root.GetFileSystemInfos());
+    }
+
+    [Fact]
+    public async Task ServesI18nModuleAndLanguageSelector()
+    {
+        using var i18nResponse = await _client.GetAsync("/i18n.js");
+        Assert.Equal(HttpStatusCode.OK, i18nResponse.StatusCode);
+        Assert.Equal("text/javascript", i18nResponse.Content.Headers.ContentType?.MediaType);
+        var script = await i18nResponse.Content.ReadAsStringAsync();
+        Assert.Contains("SUPPORTED_LANGUAGES", script);
+        Assert.Contains("detectBrowserLanguage", script);
+
+        var html = await _client.GetStringAsync("/");
+        Assert.Contains("id=\"languageSelect\"", html);
     }
 
     private async Task WaitForStatus(string expected)

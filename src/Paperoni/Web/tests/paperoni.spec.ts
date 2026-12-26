@@ -133,10 +133,15 @@ test('stage a photo, edit, upload, then reopen for redo', async ({ page }) => {
 
 test('PDF.js renders a library PDF without server previews', async ({ page }) => {
   const pdf = await page.pdf({ pageRanges: '1' })
-  await page.route('**/albums/-1/pdf?*', (r) => r.fulfill({ body: pdf, contentType: 'application/pdf' }))
-  await page.route('**/albums', (r) => r.fulfill({ json: [{ ...album, hasPreview: false }] }))
+  await page.route('**/albums/doc-multi/pdf?*', (r) => r.fulfill({ body: pdf, contentType: 'application/pdf' }))
+  await page.route('**/albums', (r) =>
+    r.fulfill({
+      json: [{ ...album, id: 'doc-multi', archived: true, hasImages: false, hasPreview: false, photoCount: 0, pages: 3 }],
+    }),
+  )
   await page.reload()
-  await page.locator('.pdf:visible').click()
+  await expect(page.locator('.more-pill')).toHaveText('+2')
+  await page.locator('.more-badge').click()
   await expect(page.locator('#document canvas')).toBeVisible()
   await page.locator('#album .close').click()
   await expect(page.locator('#document')).toHaveCount(0)

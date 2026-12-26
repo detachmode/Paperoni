@@ -179,7 +179,7 @@ internal sealed partial class AlbumWebServer(
                 continue;
             }
 
-            albums.Add(new AlbumSummary(doc.Id, doc.Date, doc.Name, "", 0, "Ready", false,
+            albums.Add(new AlbumSummary(doc.Id, doc.Date, doc.Name, "", _library.ReadPageCount(doc.Pdf), "Ready", false,
                 doc.Version, false, doc.Pdf?.Length, 0, null, Archived: true,
                 HasPdf: doc.Pdf is not null, HasMarkdown: doc.Markdown is not null));
         }

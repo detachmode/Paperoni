@@ -607,6 +607,85 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
+    [Fact]
+    public async Task DeleteAlbumRemovesWorkingDirectoryAndPublishedFiles()
+    {
+        Directory.CreateDirectory(Output);
+        var directory = _services.GetRequiredService<WorkingDirectory>();
+        await directory.WriteData(77, new MetaData { MessageId = 77, ChatId = 1, AlbumMessageIds = [77] });
+        await directory.WriteData(77, new PublishedAlbum("Invoice", "# Invoice"));
+        var working = directory.RequireWorkingDirectory(77);
+        var mdPath = Path.Combine(Output, "Invoice.md");
+        var pdfPath = Path.Combine(Output, "Invoice.pdf");
+        await File.WriteAllTextAsync(Path.Combine(working, "Invoice.pdf"), "PDF");
+        await File.WriteAllTextAsync(mdPath, "# Invoice");
+        await File.WriteAllTextAsync(pdfPath, "PDF");
+
+        using var noHeader = new HttpClient { BaseAddress = _client.BaseAddress };
+        Assert.Equal(HttpStatusCode.Forbidden, (await noHeader.DeleteAsync("/albums/77")).StatusCode);
+
+        using var deleted = await _client.DeleteAsync("/albums/77");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.False(Directory.Exists(working));
+        Assert.False(File.Exists(mdPath));
+        Assert.False(File.Exists(pdfPath));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.DeleteAsync("/albums/77")).StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteAlbumReturnsForbiddenWhenWriteRightsAreMissing()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Output);
+        var directory = _services.GetRequiredService<WorkingDirectory>();
+        await directory.WriteData(88, new MetaData { MessageId = 88, ChatId = 1, AlbumMessageIds = [88] });
+        await directory.WriteData(88, new PublishedAlbum("Protected", "# Protected"));
+        var working = directory.RequireWorkingDirectory(88);
+        var mdPath = Path.Combine(Output, "Protected.md");
+        await File.WriteAllTextAsync(mdPath, "# Protected");
+
+        File.SetUnixFileMode(Output, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            using var response = await _client.DeleteAsync("/albums/88");
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("permission_denied", payload.GetProperty("code").GetString());
+            Assert.True(Directory.Exists(working));
+            Assert.True(File.Exists(mdPath));
+        }
+        finally
+        {
+            File.SetUnixFileMode(Output, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public async Task UploadWithKeepOriginalPersistsFlagAndPreservesColor()
+    {
+        using var form = new MultipartFormDataContent();
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
+        form.Add(new ByteArrayContent(image), "files", "one.png");
+        form.Add(new StringContent("true"), "keepOriginal");
+
+        using var response = await _client.PostAsync("/albums", form);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        var directory = _services.GetRequiredService<WorkingDirectory>();
+        var metadata = await directory.GetData<MetaData>(id);
+        Assert.NotNull(metadata);
+        Assert.True(metadata.KeepOriginal);
+
+        var albums = await _client.GetFromJsonAsync<JsonElement[]>("/albums");
+        Assert.NotNull(albums);
+        Assert.True(albums.Single(a => a.GetProperty("id").GetInt32() == id).GetProperty("keepOriginal").GetBoolean());
+    }
+
     private async Task WaitForStatus(string expected)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

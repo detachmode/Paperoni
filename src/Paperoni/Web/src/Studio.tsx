@@ -118,6 +118,28 @@ export function Studio() {
             hidden
           ></div>
 
+          <div id="studioColorRow" className="studio-color-row" hidden>
+            <span className="studio-color-label">{t('studio.colorMode')}</span>
+            <div className="studio-color-toggle" role="group" aria-label={t('studio.colorMode')}>
+              <button
+                type="button"
+                id="colorAutoLevel"
+                className="studio-color-btn"
+                aria-pressed="true"
+              >
+                {t('studio.autoLevel')}
+              </button>
+              <button
+                type="button"
+                id="colorKeepOriginal"
+                className="studio-color-btn"
+                aria-pressed="false"
+              >
+                {t('studio.keepOriginal')}
+              </button>
+            </div>
+          </div>
+
           <label id="captionRow" className="caption-field studio-caption" htmlFor="caption" hidden>
             <span className="caption-label">{t('studio.aiHint')}</span>
             <input

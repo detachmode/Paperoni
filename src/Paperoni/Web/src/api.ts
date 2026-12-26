@@ -23,6 +23,7 @@ export interface Album {
   archived: boolean
   hasPdf: boolean
   hasMarkdown: boolean
+  keepOriginal?: boolean
 }
 export interface Config {
   summaryModel: string | null

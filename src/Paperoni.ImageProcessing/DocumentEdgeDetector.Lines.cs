@@ -169,16 +169,16 @@ internal static partial class DocumentEdgeDetector
 
             if (best is null)
             {
-                return new PresetResult("lines", "Lines", null, 0, 0, 0, 0, 0, "No supported line intersections");
+                return new PresetResult("lines", "Auto crop", null, 0, 0, 0, 0, 0, "No supported line intersections");
             }
 
             var pixels = best.Select(p => new Point2f((float)(p.X * scaleX), (float)(p.Y * scaleY))).ToArray();
             var margin = best.Min(p => Math.Min(Math.Min(p.X, _width - p.X), Math.Min(p.Y, _height - p.Y)));
             var dest = ComputeDestSize(pixels);
             var aspect = AspectPlausibility(dest);
-            return new PresetResult("lines", "Lines", pixels, score, PolygonArea(best) / (_width * _height),
+            return new PresetResult("lines", "Auto crop", pixels, score, PolygonArea(best) / (_width * _height),
                 Math.Clamp(margin * 4 / Math.Min(_width, _height), 0, 1), ComputeRectangularity(pixels),
-                aspect, "Detected via Lines preset");
+                aspect, "Detected via Auto crop");
         }
 
         public double Quality(Point2f[] quad)

@@ -1785,6 +1785,53 @@ main {
   color: #faf6ef;
 }
 
+.studio-color-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.studio-color-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: #d7c9cf;
+}
+
+.studio-color-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: #251f23;
+  border: 1px solid #5a4c55;
+}
+
+.studio-color-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #d7c9cf;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.studio-color-btn:enabled:hover {
+  color: #faf6ef;
+  background: #352b31;
+}
+
+.studio-color-btn[aria-pressed="true"] {
+  background: #ff6b4a;
+  color: #1a0d0b;
+}
+
 .studio-caption {
   flex: none;
   display: flex;
@@ -2872,9 +2919,52 @@ main {
   flex-wrap: wrap;
 }
 
-.diag-redo-btn svg {
+.diag-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-redo-btn svg,
+.diag-delete-btn svg {
   width: 16px;
   height: 16px;
+}
+
+.diag-delete-btn {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--rule));
+}
+
+.diag-delete-btn:enabled:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.diag-delete-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--rule));
+}
+
+.diag-delete-confirm-text {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.diag-delete-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .diag-message {

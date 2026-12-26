@@ -65,7 +65,8 @@ internal sealed partial class AlbumWebServer(
             headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
             headers["Cross-Origin-Resource-Policy"] = "same-origin";
             if (!allowedHosts.Contains(request.Host.Host) ||
-                (HttpMethods.IsPost(request.Method) && request.Headers["X-Paperoni"] != "1"))
+                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsDelete(request.Method)) &&
+                 request.Headers["X-Paperoni"] != "1"))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
@@ -98,6 +99,7 @@ internal sealed partial class AlbumWebServer(
         }));
         app.MapPost("/corners", DetectAsync);
         app.MapPost("/albums/{id:int}/redo", RedoAsync);
+        app.MapDelete("/albums/{id:int}", DeleteAsync);
         app.MapPost("/chat", ChatAsync);
         app.MapGet("/chat/document", ChatDocumentAsync);
         return app;
@@ -298,7 +300,7 @@ internal sealed partial class AlbumWebServer(
         var report = AlbumStatusStore.BuildForAlbum(path, status, metadata.Date, ready);
         return new AlbumSummary(id, metadata.Date, name, caption, metadata.AlbumMessageIds.Count, status, hasPreview,
             ready ? pdf.LastWriteTimeUtc.Ticks.ToString() : null, photos.Count > 0,
-            ready ? pdf.Length : null, photos.Count, report);
+            ready ? pdf.Length : null, photos.Count, report, KeepOriginal: metadata.KeepOriginal);
     }
 
     private static List<string> ResolvePhotoFiles(string albumDir, MetaData metadata)
@@ -467,6 +469,71 @@ internal sealed partial class AlbumWebServer(
         return Results.Ok(new { html = MarkdownPreview.Render(markdown), markdown });
     }
 
+    private string? PdfPath(string name)
+    {
+        var dir = settings.TestMode ? settings.TestModeOutputPath : settings.PdfOutputPath;
+        return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, name + ".pdf");
+    }
+
+    private async Task<IResult> DeleteAsync(int id, CancellationToken ct)
+    {
+        if (queue.Status(id) is not null)
+        {
+            return Results.Conflict(new { code = "busy", error = "Album is currently processing." });
+        }
+
+        var albumDir = Path.Combine(directory.BasePath, id.ToString());
+        if (!Directory.Exists(albumDir))
+        {
+            return Results.NotFound();
+        }
+
+        var published = await directory.GetData<PublishedAlbum>(id, ct);
+        var name = published?.Filename ?? (await directory.GetData<PipelineResult>(id, ct))?.Filename;
+        if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name)
+        {
+            name = null;
+        }
+
+        try
+        {
+            if (name is not null)
+            {
+                var mdDir = settings.TestMode ? settings.TestModeOutputPath : settings.MarkdownOutputPath;
+                if (!string.IsNullOrWhiteSpace(mdDir))
+                {
+                    var mdPath = Path.Combine(mdDir, name + ".md");
+                    if (File.Exists(mdPath))
+                    {
+                        File.Delete(mdPath);
+                    }
+                }
+
+                if (PdfPath(name) is { } pdfPath && File.Exists(pdfPath))
+                {
+                    File.Delete(pdfPath);
+                }
+            }
+
+            directory.DeleteAlbumDirectory(id);
+            return Results.NoContent();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            logger.LogWarning(ex, "Permission denied while deleting album {Id}", id);
+            return Results.Json(
+                new { code = "permission_denied", error = ex.Message },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+        catch (IOException ex)
+        {
+            logger.LogWarning(ex, "I/O error while deleting album {Id}", id);
+            return Results.Json(
+                new { code = "io_error", error = ex.Message },
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+    }
+
     private async Task<IResult> PreviewAsync(int id, string format, bool? download, CancellationToken ct)
     {
         var album = await ReadAsync(id, ct);
@@ -544,7 +611,8 @@ internal sealed partial class AlbumWebServer(
                 ChatId = existingMeta?.ChatId ?? 0,
                 ReplyMessageId = existingMeta?.ReplyMessageId,
                 Date = existingMeta?.Date ?? DateTime.UtcNow,
-                Caption = [form["caption"].ToString()]
+                Caption = [form["caption"].ToString()],
+                KeepOriginal = form["keepOriginal"] == "true"
             };
             if (!await StageUploadedFilesAsync(form, staging.FullName, metadata, ct))
             {
@@ -714,7 +782,8 @@ internal sealed partial class AlbumWebServer(
             {
                 MessageId = id,
                 Date = DateTime.UtcNow,
-                Caption = [form["caption"].ToString()]
+                Caption = [form["caption"].ToString()],
+                KeepOriginal = form["keepOriginal"] == "true"
             };
             if (!await StageUploadedFilesAsync(form, staging.FullName, metadata, ct))
             {
@@ -1100,5 +1169,5 @@ internal sealed partial class AlbumWebServer(
 
     private sealed record AlbumSummary(object Id, DateTime Date, string? Name, string Caption, int Pages, string Status, bool HasPreview,
         string? Version, bool HasImages, long? PdfSize, int PhotoCount, AlbumStatusReport? Report,
-        bool Archived = false, bool HasPdf = true, bool HasMarkdown = true);
+        bool Archived = false, bool HasPdf = true, bool HasMarkdown = true, bool KeepOriginal = false);
 }

@@ -49,7 +49,6 @@ public static class LlmUsageLedger
         var m = model.ToLowerInvariant();
         var (inPerMillion, outPerMillion) = m switch
         {
-            var s when s.Contains("nw-decision") || s.Contains("systemone") => (0.05, 0.00),
             var s when s.Contains("glm-5.3-flash") || s.Contains("glm-4") => (0.15, 0.50),
             var s when s.Contains("deepseek") => (0.20, 0.60),
             var s when s.Contains("qwen") => (0.20, 0.60),

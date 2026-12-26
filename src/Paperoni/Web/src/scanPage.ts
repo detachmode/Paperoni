@@ -10,7 +10,6 @@ export interface Preset {
   corners: Point[] | null
 }
 export interface Detection {
-  decisionEnabled: boolean
   corners: Point[] | null
   bestPreset: string | null
   presets: Preset[]
@@ -31,10 +30,6 @@ export interface ScanPage {
   bestPreset?: string | null
   presets?: Preset[]
   detection?: Promise<Detection | null>
-  decisionEnabled?: boolean
-  aiJob?: AbortController | null
-  aiCorners?: Point[] | null
-  aiFailed?: boolean
 }
 
 // Scanner modules are imported after the studio mounts.

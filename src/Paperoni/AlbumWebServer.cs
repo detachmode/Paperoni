@@ -23,8 +23,6 @@ internal sealed partial class AlbumWebServer(
     IServiceProvider serviceProvider,
     ILogger<AlbumWebServer> logger) : BackgroundService
 {
-    private static readonly HttpClient s_decisionClient = new() { Timeout = TimeSpan.FromSeconds(30) };
-    private readonly NeuralWattCrop _decision = new(configuration, s_decisionClient);
     private readonly PdfThumbnails _thumbnails = new(Path.GetFullPath(directory.BasePath), logger);
     private readonly PublishedLibrary _library = new(settings);
     private IChatClient? _lazyChatClient;
@@ -82,10 +80,6 @@ internal sealed partial class AlbumWebServer(
         app.MapGet("/pdf.min.mjs", () => Asset("Web.pdf.min.mjs", "text/javascript"));
         app.MapGet("/pdf.worker.min.mjs", () => Asset("Web.pdf.worker.min.mjs", "text/javascript"));
         app.MapGet("/manifest.webmanifest", () => Asset("Web.manifest.webmanifest", "application/manifest+json"));
-        app.MapGet("/icon-192.png", () => Asset("Web.icon-192.png", "image/png"));
-        app.MapGet("/icon-512.png", () => Asset("Web.icon-512.png", "image/png"));
-        app.MapGet("/icon-maskable-512.png", () => Asset("Web.icon-maskable-512.png", "image/png"));
-        app.MapGet("/apple-touch-icon.png", () => Asset("Web.apple-touch-icon.png", "image/png"));
         app.MapGet("/icon.svg", () => Asset("icon.svg", "image/svg+xml"));
         app.MapGet("/albums", ListAsync);
         app.MapGet("/albums/search", SearchAsync);
@@ -100,13 +94,9 @@ internal sealed partial class AlbumWebServer(
             summaryModel = string.IsNullOrWhiteSpace(configuration["Ai:Model"]) ? null : configuration["Ai:Model"],
             chatModel = string.IsNullOrWhiteSpace(configuration["Ai:ChatModel"])
                 ? (string.IsNullOrWhiteSpace(configuration["Ai:Model"]) ? null : configuration["Ai:Model"])
-                : configuration["Ai:ChatModel"],
-            decisionModel = _decision.Enabled ? _decision.Model : null,
-            decisionEnabled = _decision.Enabled
+                : configuration["Ai:ChatModel"]
         }));
-        app.MapGet("/corners/decision", () => Results.Ok(new { enabled = _decision.Enabled, model = _decision.Model }));
         app.MapPost("/corners", DetectAsync);
-        app.MapPost("/corners/decision", _decision.DecideAsync);
         app.MapPost("/albums/{id:int}/redo", RedoAsync);
         app.MapPost("/chat", ChatAsync);
         app.MapGet("/chat/document", ChatDocumentAsync);
@@ -699,7 +689,7 @@ internal sealed partial class AlbumWebServer(
         var bytes = new byte[request.ContentLength.Value];
         await request.Body.ReadExactlyAsync(bytes, ct);
         var detection = PageCorners.DetectPresets(bytes);
-        return Results.Ok(new { detection.Corners, detection.BestPreset, detection.Presets, decisionEnabled = _decision.Enabled });
+        return Results.Ok(new { detection.Corners, detection.BestPreset, detection.Presets });
     }
 
     private async Task<IResult> UploadAsync(HttpRequest request, CancellationToken ct)

@@ -211,15 +211,6 @@ export function Studio() {
                 </svg>
               </button>
             </div>
-            <button
-              type="button"
-              className="preset-chip"
-              id="aiEdges"
-              hidden
-              title={t('editor.aiEdgesTitle')}
-            >
-              {t('editor.aiEdges')}
-            </button>
           </div>
 
           <div id="stage">

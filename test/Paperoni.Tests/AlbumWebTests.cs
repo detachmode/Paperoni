@@ -115,21 +115,17 @@ public sealed class AlbumWebTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ServesPwaManifestAndHighResIcons()
+    public async Task ServesPwaManifestAndSvgIcon()
     {
         using var manifest = await _client.GetAsync("/manifest.webmanifest");
         Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
         Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType?.MediaType);
         var manifestText = await manifest.Content.ReadAsStringAsync();
-        Assert.Contains("/icon-512.png", manifestText);
+        Assert.Contains("/icon.svg", manifestText);
 
-        foreach (var path in new[] { "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png" })
-        {
-            using var response = await _client.GetAsync(path);
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
-            Assert.True((await response.Content.ReadAsByteArrayAsync()).Length > 5_000);
-        }
+        using var icon = await _client.GetAsync("/icon.svg");
+        Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
+        Assert.Equal("image/svg+xml", icon.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
@@ -157,8 +153,6 @@ public sealed class AlbumWebTests : IAsyncLifetime
         var config = await _client.GetFromJsonAsync<JsonElement>("/config");
         Assert.True(config.TryGetProperty("summaryModel", out _));
         Assert.True(config.TryGetProperty("chatModel", out _));
-        Assert.True(config.TryGetProperty("decisionModel", out _));
-        Assert.False(config.GetProperty("decisionEnabled").GetBoolean());
     }
 
     [Fact]
@@ -256,15 +250,6 @@ public sealed class AlbumWebTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AutomaticAiRequiresNeuralWattConfiguration()
-    {
-        var capability = await _client.GetFromJsonAsync<JsonElement>("/corners/decision");
-        Assert.False(capability.GetProperty("enabled").GetBoolean());
-        using var response = await _client.PostAsJsonAsync("/corners/decision", new { image = "unused" });
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    [Fact]
     public async Task AdjustedCornersFollowTheirPageAndFullPageRedoBypassesThem()
     {
         var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
@@ -275,7 +260,6 @@ public sealed class AlbumWebTests : IAsyncLifetime
         // recommended as a crop, losing the heading.
         Assert.Equal(JsonValueKind.Null, result.GetProperty("corners").ValueKind);
         Assert.Equal(JsonValueKind.Null, result.GetProperty("bestPreset").ValueKind);
-        Assert.False(result.GetProperty("decisionEnabled").GetBoolean());
         var presets = result.GetProperty("presets").EnumerateArray().ToArray();
         Assert.Equal("lines", Assert.Single(presets).GetProperty("id").GetString());
         Assert.All(presets, p => Assert.False(p.GetProperty("recommended").GetBoolean()));

@@ -704,26 +704,26 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
 
         var valid = DeserializeToType(new Dictionary<string, object?>
         {
-            ["Title"] = "2026-06-05 Car Smith Auto Repair Invoice",
+            ["Title"] = "2026-06-05 Vehicles Smith Auto Repair Invoice",
             ["Tags"] = new[] { "invoice", "car repair", "paid" },
             ["DocumentType"] = "Invoice",
             ["Counterparty"] = "Smith: Auto & Co",
             ["DocumentDate"] = "2026-06-05",
             ["Importance"] = "Medium",
-            ["Area"] = "car",
+            ["Area"] = "vehicles",
             ["Amount"] = 249.5m,
             ["MarkdownBody"] = "# Summary\nBrake pad replacement."
         }!, script.Schema);
 
         script.InvokeValidate(valid);
-        Assert.Equal("2026-06-05 Car Smith Auto Repair Invoice", script.InvokeGetFilename(valid));
+        Assert.Equal("2026-06-05 Vehicles Smith Auto Repair Invoice", script.InvokeGetFilename(valid));
 
         var formatted = script.InvokeFormat(valid);
         Assert.Contains("counterparty: \"Smith: Auto & Co\"", formatted);
         Assert.Contains("importance: medium", formatted);
         Assert.Contains("document_date: 2026-06-05", formatted);
         Assert.Contains("amount: 249.50", formatted);
-        Assert.Contains("  - \"[[Car]]\"", formatted);
+        Assert.Contains("  - \"[[Vehicles]]\"", formatted);
         Assert.Contains("  - \"car-repair\"", formatted);
 
         var invalid = DeserializeToType(new Dictionary<string, object?>

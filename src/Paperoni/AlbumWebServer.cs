@@ -79,6 +79,7 @@ internal sealed partial class AlbumWebServer(
         app.MapGet("/", () => Asset("Web.index.html", "text/html"));
         app.MapGet("/app.css", () => Asset("Web.app.css", "text/css"));
         app.MapGet("/theme.js", () => Asset("Web.theme.js", "text/javascript"));
+        app.MapGet("/i18n.js", () => Asset("Web.i18n.js", "text/javascript"));
         app.MapGet("/app.js", () => Asset("Web.app.js", "text/javascript"));
         app.MapGet("/upload.js", () => Asset("Web.upload.js", "text/javascript"));
         app.MapGet("/corners.js", () => Asset("Web.corners.js", "text/javascript"));

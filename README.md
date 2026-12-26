@@ -8,7 +8,7 @@ Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. The chat 
 
 Use **Add photos**, drop files onto the chat or tap the camera button on a phone. Add up to 20 JPEG or PNG images and keep the request under 30 MB. The caption and draft thumbnails stay at the bottom while you scroll.
 
-Tap a thumbnail to open the editor. This sends that photo to Paperoni for OpenCV edge detection. Drag the corners or focus one and use the arrow keys. The reset button restores the detected outline and the crop button toggles cropping on that page. The arrows move the page in the filmstrip. Tap **Done** to return to your draft. Drafts stay in the current tab until you submit or reload.
+Tap a thumbnail to open the editor. Paperoni uses **Lines** for local OpenCV edge detection. If the boundary is uncertain or the crop would stretch the page too far, the editor keeps the full photo. You can still select a suggested outline or adjust the corners manually. Drag the corners or focus one and use the arrow keys. The reset button restores the detected outline and the crop button toggles cropping on that page. The arrows move the page in the filmstrip. Tap **Done** to return to your draft. Drafts stay in the current tab until you submit or reload.
 
 In **Scan settings**, choose **Keep full pages** to bypass all crops for this run. Tap **Send** to generate the PDF and Markdown. Cropping affects the PDF. The AI reads the original images.
 

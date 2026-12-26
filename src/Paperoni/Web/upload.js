@@ -1,5 +1,6 @@
 import { detectBackground, detectLocal, updateAiButton, showPage, rotatePageCorners, getActiveCorners, renderCroppedPreview } from './corners.js';
 import { setupCamera } from './camera.js';
+import { t, onLanguageChange } from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
 const MAX_PAGES = 20;
@@ -210,11 +211,11 @@ function triggerFlash() {
 
 function pageBadgeText(page) {
   const parts = [];
-  if (page.full) parts.push('Full');
-  else if (page.aiJob && !page.cropChosen) parts.push('AI…');
-  else if (page.aiFailed && !page.cropChosen) parts.push('Local');
-  else if (page.activePreset === 'ai') parts.push('AI edges');
-  else if (page.activePreset === 'manual') parts.push('Edited');
+  if (page.full) parts.push(t('studio.badgeFull'));
+  else if (page.aiJob && !page.cropChosen) parts.push(t('studio.badgeAiBusy'));
+  else if (page.aiFailed && !page.cropChosen) parts.push(t('studio.badgeLocal'));
+  else if (page.activePreset === 'ai') parts.push(t('studio.badgeAiEdges'));
+  else if (page.activePreset === 'manual') parts.push(t('studio.badgeEdited'));
   else if (page.corners && page.activePreset) {
     const label = page.presets?.find(p => p.id === page.activePreset)?.label;
     if (label) parts.push(label);
@@ -240,7 +241,7 @@ function syncEditorPage() {
   index = Math.max(0, Math.min(index, pages.length - 1));
   const page = pages[index];
   const multi = pages.length > 1;
-  $('#summary').textContent = multi ? 'Page ' + (index + 1) + ' of ' + pages.length : 'Crop & rotate';
+  $('#summary').textContent = multi ? t('viewer.pageOf', { page: index + 1, total: pages.length }) : t('editor.cropRotate');
   $('#prevPage').hidden = !multi;
   $('#nextPage').hidden = !multi;
   $('#prevPage').disabled = index === 0;
@@ -413,10 +414,10 @@ function renderStudio() {
   const current = pages[index];
 
   studio.dataset.mode = studioMode;
-  $('#camTitle').textContent = isLive ? 'Camera' : (redoAlbumId !== null ? 'Redo album' : 'New album');
+  $('#camTitle').textContent = isLive ? t('studio.camera') : (redoAlbumId !== null ? t('studio.redoAlbum') : t('studio.newAlbum'));
   $('#camCounter').textContent = count > 0
-    ? count + ' of ' + MAX_PAGES + ' · ' + formatBytes(bytes)
-    : '0 of ' + MAX_PAGES;
+    ? t('studio.counterWithSize', { count, max: MAX_PAGES, size: formatBytes(bytes) })
+    : t('studio.counter', { count: 0, max: MAX_PAGES });
 
   /* Top bar buttons */
   $('#camFlip').hidden = !isLive;
@@ -450,7 +451,9 @@ function renderStudio() {
     thumb.type = 'button';
     thumb.className = 'cam-thumb';
     thumb.setAttribute('aria-pressed', String(!isLive && i === index));
-    thumb.setAttribute('aria-label', 'Page ' + (i + 1) + ' of ' + count + (count > 1 ? ', drag to reorder' : ''));
+    thumb.setAttribute('aria-label', count > 1
+      ? t('studio.thumbAriaDrag', { current: i + 1, total: count })
+      : t('studio.thumbAria', { current: i + 1, total: count }));
     const img = new Image(50, 64);
     img.src = getDisplayUrl(page);
     img.alt = '';
@@ -530,8 +533,8 @@ function renderStudio() {
     addMore.id = 'camAddFiles';
     addMore.className = 'cam-thumb-add';
     addMore.disabled = busy || full;
-    addMore.setAttribute('aria-label', 'Add files from device');
-    addMore.title = 'Add files from device';
+    addMore.setAttribute('aria-label', t('studio.addFiles'));
+    addMore.title = t('studio.addFiles');
     addMore.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
     addMore.onclick = () => $('#files').click();
     stripEl.append(addMore);
@@ -544,10 +547,10 @@ function renderStudio() {
 
   /* Hint / Status line (only shown when informative, keeping review mode spacious) */
   if (!busy) {
-    if (full) setHint('Maximum 20 pages reached. Post your album when ready.');
-    else if (isLive) setHint(count > 0 ? 'Tap shutter for next page, tap a thumbnail to edit, or Post.' : 'Tap the shutter for each page in your document.');
-    else if (pages.some(page => page.aiJob && !page.cropChosen)) setHint('Finding AI edges… Send now to use the current crops.');
-    else if (current?.aiFailed && !current.cropChosen) setHint('AI edges unavailable. Keeping the local result.');
+    if (full) setHint(t('studio.hintMaxPages'));
+    else if (isLive) setHint(count > 0 ? t('studio.hintLiveMore') : t('studio.hintLiveFirst'));
+    else if (pages.some(page => page.aiJob && !page.cropChosen)) setHint(t('studio.hintFindingAi'));
+    else if (current?.aiFailed && !current.cropChosen) setHint(t('studio.hintAiUnavailable'));
     else setHint('');
   }
 
@@ -566,13 +569,13 @@ function renderStudio() {
 
   shootMoreBtn.disabled = busy || full;
   const shootLabel = full
-    ? 'Album full'
-    : count === 0 ? 'Take photo' : 'Shoot photo #' + (count + 1);
+    ? t('studio.albumFull')
+    : count === 0 ? t('studio.takePhoto') : t('studio.shootNum', { num: count + 1 });
   shootMoreBtn.setAttribute('aria-label', shootLabel);
   shootMoreBtn.title = shootLabel;
 
   generateBtn.disabled = busy || capturing || count === 0;
-  $('#generateLabel').textContent = count > 1 ? 'Send (' + count + ')' : 'Send';
+  $('#generateLabel').textContent = count > 1 ? t('studio.sendCount', { count }) : t('studio.send');
 }
 
 function openEditorAt(pos) {
@@ -602,8 +605,9 @@ function popHistoryGuard() {
 
 function openDiscardConfirm() {
   const count = pages.length;
-  $('#discardMessage').textContent = 'You have ' + count + (count === 1 ? ' photo' : ' photos') +
-    ' in this draft. Leaving now will discard ' + (count === 1 ? 'it.' : 'them.');
+  $('#discardMessage').textContent = count === 1
+    ? t('studio.discardOne')
+    : t('studio.discardMany', { count });
   if (!discardDialog.open) discardDialog.showModal();
   $('#keepEditing').focus();
 }
@@ -710,11 +714,11 @@ async function add(files, openReview = true) {
   showError();
   const incomingBytes = files.reduce((sum, f) => sum + f.size, 0);
   if (pages.length + files.length > MAX_PAGES || totalBytes() + incomingBytes > MAX_BYTES) {
-    showError('Choose fewer photos. The limit is 20 pages and 30 MB per album.');
+    showError(t('studio.errorLimit'));
     return [];
   }
   lock(true);
-  setHint('Reading photos...');
+  setHint(t('studio.hintReading'));
   const added = [];
   try {
     for (const file of files) {
@@ -738,7 +742,7 @@ async function add(files, openReview = true) {
     return added;
   } catch {
     added.forEach(revokePageUrls);
-    showError('Could not open these photos. Choose JPEG or PNG files.');
+    showError(t('studio.errorOpen'));
     return [];
   } finally {
     lock(false);
@@ -750,12 +754,12 @@ async function launchCamera(trigger = null) {
   if (trigger) lastTrigger = trigger;
   showError();
   if (pages.length >= MAX_PAGES) {
-    showError('Album limit reached (20 pages).');
+    showError(t('studio.errorMaxReached'));
     return;
   }
   if (camera.hasLiveCamera()) {
     openStudio('live', trigger);
-    setHint('Starting camera...');
+    setHint(t('studio.hintCamera'));
     const started = await camera.start(video);
     if (started) {
       renderStudio();
@@ -774,7 +778,7 @@ async function launchCamera(trigger = null) {
 async function snapLivePhoto() {
   if (busy || capturing || !camera.isActive()) return;
   if (pages.length >= MAX_PAGES) {
-    showError('Album limit reached (20 pages).');
+    showError(t('studio.errorMaxReached'));
     renderStudio();
     return;
   }
@@ -785,7 +789,7 @@ async function snapLivePhoto() {
     const file = await camera.capture(video);
     if (!file) throw new Error();
     if (totalBytes() + file.size > MAX_BYTES) {
-      showError('Adding this photo would exceed the 30 MB album limit.');
+      showError(t('studio.errorSize'));
       return;
     }
     const url = URL.createObjectURL(file);
@@ -794,7 +798,7 @@ async function snapLivePhoto() {
     index = pages.length - 1;
     triggerFlash();
   } catch {
-    showError('Could not capture photo. Try again.');
+    showError(t('studio.errorCapture'));
   } finally {
     capturing = false;
     renderStudio();
@@ -825,7 +829,7 @@ function upload(url, body) {
       if (event.lengthComputable) {
         const pct = Math.round(100 * event.loaded / event.total);
         progressBar.value = pct;
-        setHint('Uploading ' + pct + '%...');
+        setHint(t('studio.hintUploadingPct', { pct }));
       }
     };
     request.onerror = reject;
@@ -844,7 +848,7 @@ export function setupUpload(onUploaded) {
     showError();
     openStudio('review', trigger);
     lock(true);
-    setHint('Loading album photos...');
+    setHint(t('studio.hintLoadingPhotos'));
     const loaded = [];
     try {
       const total = Math.max(1, album.photoCount || album.pages || 1);
@@ -867,7 +871,7 @@ export function setupUpload(onUploaded) {
       renderStudio();
     } catch {
       loaded.forEach(revokePageUrls);
-      showError('Could not load original photos for this album.');
+      showError(t('studio.errorLoadPhotos'));
     } finally {
       lock(false);
     }
@@ -892,12 +896,12 @@ export function setupUpload(onUploaded) {
     lock(true);
     progressBar.value = 0;
     progressBar.hidden = false;
-    setHint('Uploading...');
+    setHint(t('studio.hintUploading'));
     let id;
     try {
       id = await upload(targetUrl, body);
     } catch {
-      showError('Upload failed. Your pages are still here. Check your connection and try again.');
+      showError(t('studio.errorUpload'));
       return;
     } finally {
       progressBar.hidden = true;
@@ -1069,6 +1073,11 @@ export function setupUpload(onUploaded) {
     }
   };
   $('#rotate').onclick = rotateCurrentPage;
+
+  onLanguageChange(() => {
+    if (studio.open) renderStudio();
+    if (editor.open) syncEditorPage();
+  });
 
   setupAutomaticCrops();
   return { openRedo };

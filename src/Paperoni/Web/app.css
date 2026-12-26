@@ -1067,12 +1067,20 @@ main {
 }
 
 .album-card[data-mode="output"] .actions .retry {
+  flex: 0 0 46px;
+  padding: 0;
   background: #d94326;
   color: #ffffff;
 }
 
 .actions svg {
   display: none;
+}
+
+.actions .retry svg {
+  display: block;
+  width: 17px;
+  height: 17px;
 }
 
 /* Floating jump-to-latest pill */
@@ -1367,7 +1375,8 @@ main {
   line-height: 1.5;
 }
 
-/* Switch Row */
+/* Select & Switch Rows */
+.select-row,
 .switch-row {
   display: flex;
   align-items: center;
@@ -1376,6 +1385,27 @@ main {
   padding: 12px 0;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
+}
+
+.select-row + .switch-row {
+  border-top: 0;
+}
+
+.settings-select {
+  flex: none;
+  min-height: 44px;
+  max-width: 190px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 560;
+}
+
+.settings-select:hover {
+  background: var(--surface-hover);
 }
 
 .switch-copy {
@@ -2565,12 +2595,49 @@ main {
   margin-right: -8px;
 }
 
-.download-icon {
-  color: var(--accent);
-}
-
 .close-icon {
   color: var(--text);
+}
+
+.viewer-overlay-actions {
+  position: absolute;
+  right: max(16px, var(--side));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.viewer-fab {
+  pointer-events: auto;
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text);
+  border: 1.5px solid var(--rule-strong);
+  box-shadow: var(--float-shadow);
+}
+
+.viewer-fab:disabled {
+  background: var(--panel);
+  color: var(--disabled-text);
+  opacity: 0.72;
+}
+
+.viewer-fab.download-icon {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+#copyBtn.copied {
+  border-color: var(--ok);
 }
 
 #copyBtn .icon-check { display: none; }
@@ -2613,6 +2680,7 @@ main {
 }
 
 .preview-shell {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -2681,7 +2749,7 @@ main {
   overscroll-behavior: contain;
   touch-action: pan-x pan-y;
   -webkit-overflow-scrolling: touch;
-  padding: 10px 8px calc(14px + var(--foot));
+  padding: 10px 8px calc(76px + var(--foot));
   background: var(--surface-2);
   display: flex;
   flex-direction: column;
@@ -2738,7 +2806,7 @@ main {
   min-height: 0;
   overflow: auto;
   background: var(--panel);
-  padding: 18px var(--side) calc(24px + var(--foot));
+  padding: 18px var(--side) calc(80px + var(--foot));
   overflow-wrap: anywhere;
   line-height: 1.65;
 }
@@ -2748,7 +2816,7 @@ main {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 14px var(--side) calc(20px + var(--foot));
+  padding: 14px var(--side) calc(80px + var(--foot));
   background: var(--bg);
   display: flex;
   flex-direction: column;
@@ -2806,6 +2874,11 @@ main {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.diag-redo-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 .diag-message {
@@ -3053,11 +3126,11 @@ main {
   }
 
   .document-desk {
-    padding: 16px 24px 24px;
+    padding: 16px 24px 80px;
   }
 
   .markdown-sheet {
-    padding: 28px 36px 36px;
+    padding: 28px 36px 84px;
   }
 
   .album-card {
@@ -3323,9 +3396,16 @@ main {
 
   .ai-chip:enabled:hover,
   .secondary-btn:enabled:hover,
-  #latest:enabled:hover {
+  #latest:enabled:hover,
+  .viewer-fab:enabled:hover {
     background: var(--surface-hover);
     border-color: var(--rule-strong);
+  }
+
+  .viewer-fab.download-icon:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--accent-ink);
   }
 
   .cam-icon-btn:enabled:hover,

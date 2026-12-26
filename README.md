@@ -16,9 +16,13 @@ Paperoni replies in the chat. Tap the document thumbnail, **PDF** or **Markdown*
 
 **Redo album** runs the full pipeline again and replaces the published files. Select **Redo without auto-trim** to keep the full page for that run. Other image corrections still apply. The next run uses your configured crop mode.
 
-The list covers the working directory retention period (seven days by default). Older installations need both the retained PDF and the original published Markdown for a preview. Cleanup removes retained previews and photos. Published files stay in the output folders.
+**All** combines recent albums and published documents. Use **Library** to find documents without a retained album. Paperoni pairs PDF and Markdown files by filename and checks the note’s `pdf` front matter for renamed files. A standalone PDF or note also appears. The list uses the date at the start of the filename when available, otherwise the file’s modification date.
 
-The UI has no login. Anyone with access can read every retained album and trigger AI requests. Keep it on a trusted machine. The Compose examples bind the published port to loopback. Other containers on the same Docker network can also reach the server.
+Document cards show the first PDF page. Paperoni reuses the worker’s rendered page when available. For older PDFs it calls Poppler’s `pdftoppm` on demand and caches the result in `.pdf-thumbnails` under the working directory. Docker includes Poppler. For native installations, put `pdftoppm` on the application’s PATH to enable these previews.
+
+Working directory cleanup (seven days by default) removes temporary previews, source photos and processing history. Published documents remain available for viewing and download while their files stay in the configured output folders. Redo requires retained source photos.
+
+The UI has no login. Anyone with access can read every retained album and published document and trigger AI requests. Keep it on a trusted machine. The Compose examples bind the published port to loopback. Other containers on the same Docker network can also reach the server.
 
 For browser-only use, replace the `Telegram__BotToken` line in Compose with `Telegram__Enabled: "false"`.
 
@@ -130,6 +134,7 @@ All settings are configured via environment variables or `appsettings.json`. Use
 | `Web__Port` | `5080` | Local browser port. Set to 0 to disable the UI |
 | `Web__Address` | `127.0.0.1` | Set to the host's LAN IPv4 address to allow phone access on a trusted network. Overrides container binding. Anyone who can reach this address can view and submit albums over unencrypted HTTP. |
 | `Web__Container` | `false` | Listen on all interfaces inside Docker. Publish only to host loopback |
+| `Web__AllowedHosts` | — | Additional HTTP hostnames or IPs separated by semicolons, without ports. For LAN or Tailscale links, list the addresses the dashboard uses. Host matching provides no authentication. Restrict the published port to trusted networks. |
 | `Ai__ApiKey` | — | API key (required for remote/cloud endpoints) |
 | `Ai__TimeoutSeconds` | `600` | Request timeout |
 | `Ai__MaxRetries` | `2` | Retries on failure |

@@ -5,6 +5,10 @@ const thread = $('#thread');
 const viewer = $('#album');
 const latest = $('#latest');
 const pdfPages = $('#document');
+const pdfZoomControls = $('#pdfZoomControls');
+const zoomOutBtn = $('#zoomOut');
+const zoomResetBtn = $('#zoomReset');
+const zoomInBtn = $('#zoomIn');
 const article = $('article');
 const logsPane = $('#logsPane');
 const searchBar = $('#searchBar');
@@ -14,8 +18,11 @@ const clearSearch = $('#clearSearch');
 const filterSummary = $('#filterSummary');
 const themeToggle = $('#themeToggle');
 const headerMeta = $('#headerMeta');
+const detailEmpty = $('#detailEmpty');
+const desktopSplit = window.matchMedia('(min-width: 960px)');
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 
 let albums;
@@ -26,8 +33,113 @@ let previewKey;
 let copyPayload = '';
 let revision = 0;
 let searchQuery = '';
-let sourceFilter = 'all';
+let markdownMatches = null;
+let searchTimer = null;
+let searchSeq = 0;
 let lastTrigger = null;
+let switchingLayout = false;
+let pdfjsPromise = null;
+let activePdfTask = null;
+let pdfZoom = 1;
+const MIN_PDF_ZOOM = 0.5;
+const MAX_PDF_ZOOM = 3.5;
+
+function setPdfZoom(next, anchorX = null, anchorY = null) {
+  const clamped = Math.max(MIN_PDF_ZOOM, Math.min(MAX_PDF_ZOOM, next));
+  const snapped = Math.abs(clamped - 1) < 0.02 ? 1 : clamped;
+  const prevW = pdfPages.scrollWidth;
+  const prevH = pdfPages.scrollHeight;
+  const ax = anchorX ?? pdfPages.clientWidth / 2;
+  const ay = anchorY ?? pdfPages.clientHeight / 2;
+  const ratioX = prevW > 0 ? (pdfPages.scrollLeft + ax) / prevW : 0.5;
+  const ratioY = prevH > 0 ? (pdfPages.scrollTop + ay) / prevH : 0;
+
+  pdfZoom = snapped;
+  if (pdfZoom === 1) {
+    delete pdfPages.dataset.zoomed;
+    pdfPages.style.removeProperty('--pdf-sheet-w');
+  } else {
+    const baseW = Math.max(240, Math.min(pdfPages.clientWidth - 24, 820));
+    pdfPages.dataset.zoomed = 'true';
+    pdfPages.style.setProperty('--pdf-sheet-w', Math.round(baseW * pdfZoom) + 'px');
+  }
+
+  zoomResetBtn.textContent = Math.round(pdfZoom * 100) + '%';
+  zoomOutBtn.disabled = pdfZoom <= MIN_PDF_ZOOM + 0.01;
+  zoomInBtn.disabled = pdfZoom >= MAX_PDF_ZOOM - 0.01;
+
+  if (prevW > 0 && prevH > 0) {
+    pdfPages.scrollLeft = Math.max(0, ratioX * pdfPages.scrollWidth - ax);
+    pdfPages.scrollTop = Math.max(0, ratioY * pdfPages.scrollHeight - ay);
+  }
+}
+
+zoomOutBtn.onclick = () => setPdfZoom(Math.round((pdfZoom - 0.25) * 100) / 100);
+zoomInBtn.onclick = () => setPdfZoom(Math.round((pdfZoom + 0.25) * 100) / 100);
+zoomResetBtn.onclick = () => setPdfZoom(1);
+
+/* Desktop trackpad pinch & Ctrl/Cmd+wheel zoom inside PDF pane without zooming the whole app */
+pdfPages.addEventListener('wheel', event => {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  const rect = pdfPages.getBoundingClientRect();
+  const factor = Math.exp(-event.deltaY * 0.008);
+  setPdfZoom(pdfZoom * factor, event.clientX - rect.left, event.clientY - rect.top);
+}, { passive: false });
+
+/* Mobile 2-finger pinch zoom inside PDF pane (keeps 1-finger 2-axis panning free) */
+let pinchState = null;
+pdfPages.addEventListener('touchstart', event => {
+  if (event.touches.length === 2) {
+    const [a, b] = event.touches;
+    pinchState = {
+      dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1,
+      zoom: pdfZoom
+    };
+  }
+}, { passive: true });
+
+pdfPages.addEventListener('touchmove', event => {
+  if (event.touches.length !== 2 || !pinchState) return;
+  event.preventDefault();
+  const [a, b] = event.touches;
+  const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+  const rect = pdfPages.getBoundingClientRect();
+  const midX = (a.clientX + b.clientX) / 2 - rect.left;
+  const midY = (a.clientY + b.clientY) / 2 - rect.top;
+  setPdfZoom(pinchState.zoom * (dist / pinchState.dist), midX, midY);
+}, { passive: false });
+
+const endPinch = event => {
+  if (event.touches.length < 2) pinchState = null;
+};
+pdfPages.addEventListener('touchend', endPinch, { passive: true });
+pdfPages.addEventListener('touchcancel', endPinch, { passive: true });
+
+/* Double-click a sheet to toggle 100% <-> 200% anchored at pointer */
+pdfPages.addEventListener('dblclick', event => {
+  if (!event.target.closest('.pdf-sheet')) return;
+  const rect = pdfPages.getBoundingClientRect();
+  setPdfZoom(pdfZoom > 1.1 ? 1 : 2, event.clientX - rect.left, event.clientY - rect.top);
+});
+
+function loadPdfJs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import('/pdf.min.mjs').then(lib => {
+      lib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+      return lib;
+    });
+  }
+  return pdfjsPromise;
+}
+
+function cancelActivePdf() {
+  if (activePdfTask) {
+    const task = activePdfTask;
+    activePdfTask = null;
+    task.destroy().catch(() => {});
+  }
+}
 
 function formatBytes(bytes) {
   if (!bytes || bytes < 0) return '';
@@ -44,6 +156,10 @@ function formatDuration(seconds) {
     return mins + 'm ' + rem + 's';
   }
   return seconds < 0.1 && seconds > 0 ? '<0.1s' : seconds.toFixed(1) + 's';
+}
+
+function monthLabel(isoDate) {
+  return monthFmt.format(new Date(isoDate));
 }
 
 function dayLabel(isoDate) {
@@ -94,9 +210,10 @@ themeToggle.onclick = () => {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeButton);
 syncThemeButton();
 
-/* Backdrop click dismissal for Settings, Viewer, and AI Chat dialogs */
+/* Backdrop click dismissal for Settings, Viewer (modal mode), and AI Chat dialogs */
 for (const dialog of [$('#settings'), viewer, $('#aiChatModal')]) {
   dialog.addEventListener('click', event => {
+    if (dialog === viewer && desktopSplit.matches) return;
     if (event.target === dialog) dialog.close();
   });
 }
@@ -120,19 +237,21 @@ function updateHeaderMeta(list) {
 }
 
 function matchesFilter(album) {
-  if (sourceFilter === 'web' && album.id > 0) return false;
-  if (sourceFilter === 'telegram' && album.id <= 0) return false;
   if (!searchQuery) return true;
+  if (markdownMatches && markdownMatches.has(String(album.id))) return true;
+  const source = album.archived ? 'library' : album.id > 0 ? 'telegram' : 'web';
   const haystack = [
     title(album),
     album.caption || '',
     album.status || '',
     album.report?.message || '',
     dateFmt.format(new Date(album.date)),
+    monthLabel(album.date),
     dayLabel(album.date),
-    album.id > 0 ? 'telegram' : 'web'
+    source
   ].join(' ').toLowerCase();
-  return haystack.includes(searchQuery);
+  const terms = searchQuery.split(/\s+/).filter(Boolean);
+  return terms.every(term => haystack.includes(term));
 }
 
 function renderMiniSteps(listEl, steps) {
@@ -164,16 +283,20 @@ function post(album) {
   const photoTotal = album.photoCount || album.pages || 0;
   const formattedTime = timeFmt.format(new Date(album.date));
 
-  /* Hero image: ONLY the first uploaded photo (fallback to PDF page 1 if originals were cleaned up) */
   const heroBox = find('.card-hero');
-  const heroSrc = album.photoCount > 0
-    ? '/albums/' + album.id + '/photos/1?thumb=true'
-    : (album.hasPreview && album.version ? '/albums/' + album.id + '/pages/1?v=' + album.version : '');
+  const usePdf = isDone && album.hasPdf;
+  const heroSrc = usePdf
+    ? '/albums/' + album.id + '/thumbnail?v=' + album.version
+    : album.photoCount > 0 ? '/albums/' + album.id + '/photos/1?thumb=true' : '';
 
   if (heroSrc) {
     heroBox.hidden = false;
     const heroImg = find('.hero-img');
     heroImg.loading = 'lazy';
+    if (usePdf) {
+      heroImg.classList.add('pdf-thumbnail');
+      heroImg.alt = 'First PDF page';
+    }
     heroImg.src = heroSrc;
     heroImg.onerror = () => { heroBox.hidden = true; find('.fallback-time').hidden = false; };
 
@@ -189,6 +312,7 @@ function post(album) {
     );
 
     const timeEl = find('.hero-top time');
+    timeEl.hidden = album.archived;
     timeEl.dateTime = album.date;
     timeEl.textContent = formattedTime;
 
@@ -215,7 +339,7 @@ function post(album) {
   } else {
     heroBox.hidden = true;
     const fbTime = find('.fallback-time');
-    fbTime.hidden = false;
+    fbTime.hidden = album.archived;
     fbTime.dateTime = album.date;
     fbTime.textContent = formattedTime;
   }
@@ -237,7 +361,7 @@ function post(album) {
   const miniSteps = find('.mini-steps');
   if (isDone) {
     const dur = album.report?.durationSeconds != null ? formatDuration(album.report.durationSeconds) : '';
-    const pagesLabel = album.pages + 'p';
+    const pagesLabel = album.pages ? album.pages + 'p' : 'Library';
     const size = formatBytes(album.pdfSize);
     microText.textContent = [
       dur,
@@ -262,13 +386,14 @@ function post(album) {
   const logsBtn = find('.logs');
   const retryBtn = find('.retry');
 
-  pdfBtn.hidden = !hasResult;
-  mdBtn.hidden = !hasResult;
+  pdfBtn.hidden = !hasResult || !album.hasPdf;
+  mdBtn.hidden = !hasResult || !album.hasMarkdown;
+  logsBtn.hidden = album.archived;
   pdfBtn.onclick = event => openAlbum(album.id, 'pdf', event.currentTarget);
   mdBtn.onclick = event => openAlbum(album.id, 'md', event.currentTarget);
   logsBtn.onclick = event => openAlbum(album.id, 'logs', event.currentTarget);
 
-  retryBtn.hidden = isBusy;
+  retryBtn.hidden = isBusy || album.archived;
   retryBtn.disabled = !album.hasImages || isBusy;
   retryBtn.onclick = event => uploader.openRedo(album, event.currentTarget);
 
@@ -283,7 +408,7 @@ function createEmptyState(filtered) {
     const heading = document.createElement('h2');
     heading.textContent = 'No matching albums';
     const note = document.createElement('p');
-    note.textContent = 'Try another search term or switch the source filter back to All.';
+    note.textContent = 'Try another search term or clear the search.';
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'secondary-btn';
@@ -332,19 +457,20 @@ function drawThread(next, forceRebuild = false) {
   const existing = new Map(Array.from(thread.children, node => [node.dataset.id, node]));
   const previous = new Map(albums?.map(album => [album.id, album]));
 
-  const isFiltered = Boolean(searchQuery) || sourceFilter !== 'all';
+  const isFiltered = Boolean(searchQuery);
   const visible = isFiltered ? next.filter(matchesFilter) : next;
+  filterSummary.hidden = !isFiltered;
   filterSummary.textContent = isFiltered
     ? visible.length + ' of ' + next.length
     : '';
 
   const nodes = [];
-  let currentDay;
+  let currentMonth;
   for (const album of [...visible].reverse()) {
-    const label = dayLabel(album.date);
-    if (currentDay !== label) {
-      currentDay = label;
-      const key = 'day:' + label;
+    const label = monthLabel(album.date);
+    if (currentMonth !== label) {
+      currentMonth = label;
+      const key = 'month:' + label;
       const divider = existing.get(key) || document.createElement('div');
       divider.className = 'day';
       divider.dataset.id = key;
@@ -370,6 +496,7 @@ function drawThread(next, forceRebuild = false) {
 
   albums = next;
   updateHeaderMeta(next);
+  syncSelectedCard();
 
   if (follow) scrollToLatest();
   else if (anchor) {
@@ -378,19 +505,39 @@ function drawThread(next, forceRebuild = false) {
   }
 }
 
-/* Search & Source Filtering */
+/* Search (titles, metadata, and Markdown note text) */
 function applyFilters() {
   searchQuery = searchInput.value.trim().toLowerCase();
   clearSearch.hidden = !searchInput.value;
+  clearTimeout(searchTimer);
+  const seq = ++searchSeq;
+
+  if (!searchQuery) {
+    markdownMatches = null;
+    if (albums) drawThread(albums, true);
+    return;
+  }
+
+  markdownMatches = null;
   if (albums) drawThread(albums, true);
+
+  const query = searchQuery;
+  searchTimer = setTimeout(async () => {
+    try {
+      const response = await fetch('/albums/search?q=' + encodeURIComponent(query));
+      if (!response.ok || seq !== searchSeq) return;
+      const ids = await response.json();
+      if (seq !== searchSeq) return;
+      markdownMatches = new Set(ids.map(String));
+      if (albums) drawThread(albums, true);
+    } catch {
+      /* Keep local metadata matches if search endpoint is unreachable */
+    }
+  }, 150);
 }
 
 function resetFilters() {
   searchInput.value = '';
-  sourceFilter = 'all';
-  for (const btn of document.querySelectorAll('.filter-chip')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.source === 'all'));
-  }
   applyFilters();
   searchInput.focus();
 }
@@ -401,7 +548,7 @@ searchToggle.onclick = () => {
   searchToggle.setAttribute('aria-expanded', String(open));
   if (open) {
     searchInput.focus();
-  } else if (searchQuery || sourceFilter !== 'all') {
+  } else if (searchQuery) {
     resetFilters();
   }
 };
@@ -412,10 +559,12 @@ searchInput.onkeydown = event => {
     if (searchInput.value) {
       searchInput.value = '';
       applyFilters();
-    } else {
+    } else if (!desktopSplit.matches) {
       searchBar.hidden = true;
       searchToggle.setAttribute('aria-expanded', 'false');
       searchToggle.focus();
+    } else {
+      searchInput.blur();
     }
   }
 };
@@ -424,15 +573,6 @@ clearSearch.onclick = () => {
   applyFilters();
   searchInput.focus();
 };
-for (const btn of document.querySelectorAll('.filter-chip')) {
-  btn.onclick = () => {
-    sourceFilter = btn.dataset.source;
-    for (const chip of document.querySelectorAll('.filter-chip')) {
-      chip.setAttribute('aria-pressed', String(chip === btn));
-    }
-    applyFilters();
-  };
-}
 
 /* Copy helper with HTTP LAN fallback (mounts inside active modal so top-layer inertness never blocks selection) */
 function copyText(text) {
@@ -481,7 +621,15 @@ $('#copyBtn').onclick = async () => {
   }, 1800);
 };
 
-/* Album Viewer, Photos, Logs & Retry modal */
+function syncSelectedCard() {
+  const activeKey = selected === null ? null : String(selected);
+  for (const entry of thread.querySelectorAll('section[data-id]')) {
+    const card = entry.querySelector('.album-card');
+    if (card) card.classList.toggle('is-selected', entry.dataset.id === activeKey);
+  }
+}
+
+/* Album Viewer, Photos, Logs & Retry (side panel on desktop, modal sheet on mobile) */
 function openAlbum(id, mode, trigger = null, photoIndex = 1) {
   lastTrigger = trigger || document.activeElement;
   selected = id;
@@ -490,23 +638,66 @@ function openAlbum(id, mode, trigger = null, photoIndex = 1) {
   previewKey = null;
   $('#skip').checked = false;
   showError();
+  if (desktopSplit.matches && aiDialog?.open) aiDialog.close();
   render();
-  if (!viewer.open) viewer.showModal();
+  if (!viewer.open) {
+    if (desktopSplit.matches) viewer.show();
+    else viewer.showModal();
+  }
+  detailEmpty.hidden = viewer.open;
+  syncSelectedCard();
   $('#title').focus();
 }
 
 viewer.onclose = () => {
+  if (switchingLayout) return;
+  cancelActivePdf();
+  setPdfZoom(1);
   selected = null;
   previewKey = null;
   copyPayload = '';
   pdfPages.replaceChildren();
   article.replaceChildren();
   logsPane.replaceChildren();
+  detailEmpty.hidden = false;
+  syncSelectedCard();
   if (lastTrigger && document.contains(lastTrigger)) {
     lastTrigger.focus();
   }
   lastTrigger = null;
 };
+
+desktopSplit.addEventListener('change', () => {
+  if (!viewer.open) return;
+  switchingLayout = true;
+  viewer.close();
+  if (desktopSplit.matches) viewer.show();
+  else viewer.showModal();
+  switchingLayout = false;
+  detailEmpty.hidden = viewer.open;
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && desktopSplit.matches && viewer.open && !document.querySelector('dialog:modal')) {
+    if (document.activeElement !== searchInput) {
+      viewer.close();
+    }
+    return;
+  }
+  if (!viewer.open || pdfPages.hidden) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (event.key === '+' || event.key === '=') {
+    event.preventDefault();
+    setPdfZoom(Math.round((pdfZoom + 0.25) * 100) / 100);
+  } else if (event.key === '-') {
+    event.preventDefault();
+    setPdfZoom(Math.round((pdfZoom - 0.25) * 100) / 100);
+  } else if (event.key === '0') {
+    event.preventDefault();
+    setPdfZoom(1);
+  }
+});
 
 function render() {
   if (selected === null || !albums) return;
@@ -556,10 +747,13 @@ function render() {
   }
   $('#status').textContent = statusParts.join(' ');
 
-  $('#pdf').hidden = !hasResult;
-  $('#md').hidden = !hasResult;
+  if (album.archived && (format === 'pdf' && !album.hasPdf || format === 'md' && !album.hasMarkdown)) {
+    format = album.hasPdf ? 'pdf' : 'md';
+  }
+  $('#pdf').hidden = !hasResult || !album.hasPdf;
+  $('#md').hidden = !hasResult || !album.hasMarkdown;
   $('#photosTab').hidden = !(album.photoCount > 0);
-  $('#logsTab').hidden = false;
+  $('#logsTab').hidden = album.archived;
 
   $('#preview').hidden = retrying;
   if (!retrying) preview(album);
@@ -576,7 +770,11 @@ function enhanceMarkdownDom() {
     firstPre.replaceWith(box);
     box.append(label, firstPre);
   }
-  for (const table of article.querySelectorAll('table')) {
+  wrapMarkdownTables(article);
+}
+
+function wrapMarkdownTables(container) {
+  for (const table of container.querySelectorAll('table')) {
     const wrap = document.createElement('div');
     wrap.className = 'table-wrap';
     table.replaceWith(wrap);
@@ -725,6 +923,67 @@ function renderLogsContent(data, album) {
   logsPane.append(logCard);
 }
 
+async function renderPdfWithPdfJs(url, key) {
+  const loader = document.createElement('div');
+  loader.className = 'state-card';
+  loader.innerHTML = '<span class="sheet-loader" aria-hidden="true"></span><p>Loading PDF...</p>';
+  pdfPages.append(loader);
+
+  let task = null;
+  let pdf = null;
+  try {
+    const pdfjs = await loadPdfJs();
+    if (previewKey !== key) return;
+
+    task = pdfjs.getDocument({ url, isEvalSupported: false });
+    activePdfTask = task;
+    pdf = await task.promise;
+    if (previewKey !== key) return;
+
+    pdfPages.replaceChildren();
+    const targetScale = 216 / 72; // 216 DPI (~1785x2526 for A4)
+    const maxCanvasSide = 2600;
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      if (previewKey !== key) return;
+      const page = await pdf.getPage(pageNum);
+      if (previewKey !== key) {
+        page.cleanup();
+        return;
+      }
+
+      const base = page.getViewport({ scale: 1 });
+      const scale = Math.min(targetScale, maxCanvasSide / Math.max(base.width, base.height));
+      const viewport = page.getViewport({ scale });
+
+      const figure = document.createElement('figure');
+      figure.className = 'pdf-sheet';
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', 'PDF page ' + pageNum + ' of ' + pdf.numPages);
+      const caption = document.createElement('figcaption');
+      caption.textContent = 'Page ' + pageNum + ' of ' + pdf.numPages;
+      figure.append(canvas, caption);
+      pdfPages.append(figure);
+
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      page.cleanup();
+    }
+  } catch {
+    if (previewKey === key) {
+      pdfPages.replaceChildren();
+      showError('PDF preview unavailable. Download the PDF to view it.');
+      previewKey = null;
+    }
+  } finally {
+    if (activePdfTask === task) activePdfTask = null;
+    if (pdf) pdf.destroy().catch(() => {});
+  }
+}
+
 async function preview(album, forceReload = false) {
   const isPdf = format === 'pdf';
   const isMd = format === 'md';
@@ -738,6 +997,7 @@ async function preview(album, forceReload = false) {
       : '/albums/' + album.id + '/' + format + '?v=' + album.version;
 
   if (!forceReload && key === previewKey) return;
+  cancelActivePdf();
   previewKey = key;
 
   $('#pdf').setAttribute('aria-pressed', String(isPdf));
@@ -765,6 +1025,8 @@ async function preview(album, forceReload = false) {
   copyBtn.title = copyLabel;
 
   pdfPages.hidden = !(isPdf || isPhotos);
+  pdfZoomControls.hidden = !(isPdf || isPhotos);
+  if (isPdf || isPhotos) setPdfZoom(1);
   article.hidden = !isMd;
   logsPane.hidden = !isLogs;
 
@@ -786,10 +1048,7 @@ async function preview(album, forceReload = false) {
         pdfPages.append(figure);
       }
     } else {
-      const frame = document.createElement('iframe');
-      frame.title = 'PDF preview';
-      frame.src = '/albums/' + album.id + '/pdf?v=' + album.version + '#toolbar=0&view=Fit';
-      pdfPages.append(frame);
+      renderPdfWithPdfJs('/albums/' + album.id + '/pdf?v=' + album.version, key);
     }
     pdfPages.scrollTop = 0;
     return;
@@ -970,12 +1229,14 @@ function documentLinks(sources) {
     const album = albums?.find(a => a.version && a.id === source.albumId && a.name === source.name)
       || albums?.find(a => a.version && a.name === source.name);
     if (album) {
-      link.href = '/albums/' + album.id + '/pdf';
+      const mode = album.hasPdf ? 'pdf' : 'md';
+      link.href = album.hasPdf ? '/albums/' + album.id + '/pdf'
+        : '/chat/document?' + new URLSearchParams({ name: source.name });
       link.onclick = event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         if (!albums?.some(a => a.id === album.id && a.version && a.name === source.name)) return;
         event.preventDefault();
-        openAlbum(album.id, 'pdf', link);
+        openAlbum(album.id, mode, link);
       };
     } else {
       const query = new URLSearchParams({ name: source.name });
@@ -1006,6 +1267,7 @@ function renderAiChat() {
       const body = document.createElement('div');
       body.className = 'ai-msg-md';
       body.innerHTML = item.html;
+      wrapMarkdownTables(body);
       bubble.append(body);
       if (item.sources.length) bubble.append(documentLinks(item.sources));
     } else {
@@ -1094,9 +1356,32 @@ for (const chip of document.querySelectorAll('.ai-chip')) {
   chip.onclick = () => sendAiPrompt(chip.textContent);
 }
 
+async function loadConfig() {
+  try {
+    const response = await fetch('/config');
+    if (!response.ok) return;
+    const cfg = await response.json();
+    const setModel = (id, value, fallback = 'Not configured') => {
+      const el = $(id);
+      if (el) el.textContent = value || fallback;
+    };
+    setModel('#modelSummary', cfg.summaryModel);
+    setModel('#modelChat', cfg.chatModel);
+    setModel('#modelDecision', cfg.decisionEnabled ? cfg.decisionModel : 'Disabled');
+    const chatChip = $('#aiChatModel');
+    if (chatChip && cfg.chatModel) {
+      chatChip.textContent = cfg.chatModel;
+      chatChip.hidden = false;
+    }
+  } catch {
+    /* Non-critical metadata */
+  }
+}
+
 async function poll() {
   await refresh();
   const active = albums?.some(a => ['Queued', 'Processing'].includes(a.status));
   setTimeout(poll, active ? 1000 : 3000);
 }
+loadConfig();
 poll();

@@ -24,6 +24,31 @@ internal sealed class InProcessAlbumWorkRunner(
     {
         var albumId = item.MessageId;
         var sw = Stopwatch.StartNew();
+        var startedAt = DateTime.UtcNow;
+        var albumDir = Path.Combine(workingDirectory.BasePath, albumId.ToString());
+        var activeStep = "ai";
+        double? aiSec = null;
+        double? pdfSec = null;
+        double? pubSec = null;
+
+        void PersistStatus(string stage, string message, string aiState, string pdfState, string pubState,
+            string? error = null, DateTime? completedAt = null, double? totalSec = null)
+        {
+            AlbumStatusStore.Write(albumDir, new AlbumStatusReport(
+                Stage: stage,
+                Message: message,
+                StartedAtUtc: startedAt,
+                CompletedAtUtc: completedAt,
+                DurationSeconds: totalSec,
+                Error: error,
+                Steps:
+                [
+                    new AlbumStepStatus("upload", "Uploaded", "done"),
+                    new AlbumStepStatus("ai", "AI summary", aiState, aiSec),
+                    new AlbumStepStatus("pdf", "PDF", pdfState, pdfSec),
+                    new AlbumStepStatus("publish", "Publish", pubState, pubSec)
+                ]));
+        }
 
         try
         {
@@ -52,18 +77,34 @@ internal sealed class InProcessAlbumWorkRunner(
             }
 
             logger.AiSummaryStarting();
+            activeStep = "ai";
+            PersistStatus("AI summary", "AI is reading document...", "running", "pending", "pending");
             await telegram.UpdateDashboard(albumId, "🤖 AI is reading ..", getPendingCount());
+            var aiSw = Stopwatch.StartNew();
             var result = await pipeline.RunAsync(albumId,
-                (_, desc) => { telegram.UpdateDashboard(albumId, desc, getPendingCount()).ConfigureAwait(false); },
+                (_, desc) =>
+                {
+                    PersistStatus("AI summary", AlbumStatusStore.CleanStageMessage(desc), "running", "pending", "pending");
+                    telegram.UpdateDashboard(albumId, desc, getPendingCount()).ConfigureAwait(false);
+                },
                 stoppingToken);
+            aiSec = Math.Round(aiSw.Elapsed.TotalSeconds, 2);
             logger.AiSummaryDone();
 
             logger.PdfCreationStarting();
+            activeStep = "pdf";
+            PersistStatus("PDF", "Creating PDF...", "done", "running", "pending");
             await telegram.UpdateDashboard(albumId, "📄 Creating PDF ..", getPendingCount());
+            var pdfSw = Stopwatch.StartNew();
             await pdfCreator.CreatePdf(albumId,
-                status => telegram.UpdateDashboard(albumId, status, getPendingCount()),
+                status =>
+                {
+                    PersistStatus("PDF", AlbumStatusStore.CleanStageMessage(status), "done", "running", "pending");
+                    return telegram.UpdateDashboard(albumId, status, getPendingCount());
+                },
                 item.ForceLlmCrop,
                 stoppingToken, item.SkipCrop);
+            pdfSec = Math.Round(pdfSw.Elapsed.TotalSeconds, 2);
             logger.PdfCreationDone();
 
             if (previousName is not null)
@@ -74,7 +115,10 @@ internal sealed class InProcessAlbumWorkRunner(
             }
 
             logger.PublishingMarkdown();
+            activeStep = "publish";
+            PersistStatus("Publish", "Publishing PDF and Markdown...", "done", "done", "running");
             await telegram.UpdateDashboard(albumId, $"📤 Publishing..", getPendingCount());
+            var pubSw = Stopwatch.StartNew();
             await markdownPublisher.PublishStringAsync(result.FormattedContent, result.Filename, stoppingToken);
             logger.PublishingPdf();
 
@@ -83,11 +127,14 @@ internal sealed class InProcessAlbumWorkRunner(
             await pdfPublisher.PublishFileAsync(pdfPath, result.Filename, stoppingToken);
             await workingDirectory.WriteData(albumId, new PublishedAlbum(result.Filename, result.FormattedContent),
                 stoppingToken);
+            pubSec = Math.Round(pubSw.Elapsed.TotalSeconds, 2);
 
             await telegram.SetReaction(albumId, "👏");
 
             sw.Stop();
-            var duration = sw.Elapsed.TotalSeconds;
+            var duration = Math.Round(sw.Elapsed.TotalSeconds, 2);
+            PersistStatus("Done", $"Done in {AlbumStatusStore.FormatDuration(duration)}", "done", "done", "done",
+                completedAt: DateTime.UtcNow, totalSec: duration);
             var testMode = settings.TestMode;
             await telegram.EditReply(albumId,
                 $"""
@@ -104,6 +151,16 @@ internal sealed class InProcessAlbumWorkRunner(
         }
         catch (Exception e)
         {
+            sw.Stop();
+            var duration = Math.Round(sw.Elapsed.TotalSeconds, 2);
+            PersistStatus(
+                "Failed",
+                e.Message,
+                activeStep == "ai" ? "failed" : "done",
+                activeStep == "pdf" ? "failed" : activeStep == "publish" ? "done" : "pending",
+                activeStep == "publish" ? "failed" : "pending",
+                error: e.Message,
+                totalSec: duration);
             logger.AlbumProcessingError(e, albumId);
             await telegram.ReplyError(albumId, e.Message);
             await telegram.UpdateDashboard(albumId, $"❌ Failed: {e.Message}", getPendingCount());

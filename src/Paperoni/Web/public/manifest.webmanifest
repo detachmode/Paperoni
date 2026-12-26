@@ -1,0 +1,16 @@
+{
+  "name": "Paperoni",
+  "short_name": "Paperoni",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ede5d6",
+  "theme_color": "#321b29",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

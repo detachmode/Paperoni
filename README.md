@@ -1,191 +1,53 @@
-# Paperoni
+<h1 align="center">
+  <img src="src/Paperoni/icon.svg" width="96" height="96" alt="Paperoni icon">
+  <br>
+  Paperoni
+</h1>
 
-Upload photos in your browser or send them to the Telegram bot. Paperoni generates a Markdown note and an A4 PDF for each album.
+<p align="center">
+  <strong>Turn phone photos of receipts, invoices, and letters into clean A4 PDFs and structured Markdown notes.</strong>
+</p>
 
-## Review albums in the browser
+<p align="center">
+  <a href="https://github.com/detachmode/Paperoni/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/detachmode/Paperoni/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/detachmode/Paperoni/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/detachmode/Paperoni"></a>
+  <a href="https://github.com/detachmode/Paperoni/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/detachmode/Paperoni/total"></a>
+  <a href="https://github.com/detachmode/Paperoni/pkgs/container/paperoni"><img alt="Docker image on GHCR" src="https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker&amp;logoColor=white"></a>
+  <a href="#building-from-source"><img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white"></a>
+</p>
 
-Open [Paperoni](http://127.0.0.1:5080) on the machine running the app. The chat opens at the newest album. Scroll up to read older posts or choose **Latest** to return to the bottom.
+<p align="center">
+  <a href="#run-with-docker-compose">Docker Quickstart</a> ·
+  <a href="#ai-setup">AI Setup</a> ·
+  <a href="#pipeline-script">Pipeline Script</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#install-without-docker">Native Install</a>
+</p>
 
-Use **Add photos**, drop files onto the chat or tap the camera button on a phone. Add up to 20 JPEG or PNG images and keep the request under 30 MB. The caption and draft thumbnails stay at the bottom while you scroll.
+<p align="center">
+  <img src="docs/hero-mobile.png" width="100%" alt="Paperoni mobile web app turning a scanned document into a straightened A4 PDF and a structured Markdown note in Obsidian">
+</p>
 
-Tap a thumbnail to open the editor. This sends that photo to Paperoni for OpenCV edge detection. Drag the corners or focus one and use the arrow keys. The reset button restores the detected outline and the crop button toggles cropping on that page. The arrows move the page in the filmstrip. Tap **Done** to return to your draft. Drafts stay in the current tab until you submit or reload.
+---
 
-In **Scan settings**, choose **Keep full pages** to bypass all crops for this run. Tap **Send** to generate the PDF and Markdown. Cropping affects the PDF. The AI reads the original images.
+Paperoni is a self-hosted document scanner and organizer. Drop photos of a document into the built-in browser app (or send them to an optional Telegram bot). Paperoni detects page edges locally with OpenCV, straightens and contrast-corrects each page into an A4 PDF, and sends the photos to any OpenAI-compatible vision model to generate a companion Markdown note.
 
-Paperoni replies in the chat. Tap the document thumbnail, **PDF** or **Markdown** to preview or download the finished files. Close the preview to return to the same post. PDF pages use the same A4 layout as the download. Older albums use the browser's PDF viewer. Markdown preview displays front matter separately and disables HTML, external images and links.
+Everything is written as plain `.pdf` and `.md` files on disk. There is no proprietary database, so you can point the output folders directly at an Obsidian vault, a Syncthing share, or any normal directory.
 
-**Redo album** runs the full pipeline again and replaces the published files. Select **Redo without auto-trim** to keep the full page for that run. Other image corrections still apply. The next run uses your configured crop mode.
+## What comes out
 
-The list covers the working directory retention period (seven days by default). Older installations need both the retained PDF and the original published Markdown for a preview. Cleanup removes retained previews and photos. Published files stay in the output folders.
-
-The UI has no login. Anyone with access can read every retained album and trigger AI requests. Keep it on a trusted machine. The Compose examples bind the published port to loopback. Other containers on the same Docker network can also reach the server.
-
-For browser-only use, replace the `Telegram__BotToken` line in Compose with `Telegram__Enabled: "false"`.
-
-## What it does
-
-1. You upload photos of documents such as receipts, invoices and contracts
-2. Paperoni processes the images (perspective correction, grayscale, configurable contrast/shadow correction)
-3. An LLM extracts structured data: title, date, counterparty, tags, category, importance, and a Markdown summary
-4. A formatted Markdown file and an A4 PDF are saved to your output directory (like an Obsidian a vault)
-
-The output format is fully customizable via a C# script — see [Pipeline Script](#pipeline-script).
-
-## Quick start (Docker Compose)
-
-Copy the Docker Compose file below into a `docker-compose.yml` and configure your LLM provider and Telegram bot token.
-
-### Local LLM (e.g. llama.cpp, Ollama)
-
-```yaml
-services:
-  paperoni:
-    image: ghcr.io/detachmode/paperoni:latest
-    restart: on-failure:3
-    ports:
-      - "127.0.0.1:5080:5080"
-    environment:
-      Web__Container: "true"
-      Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
-      Ai__Endpoint: "http://host.docker.internal:2276"
-      Ai__Model: "qwen-3.6-35b-a3b-q4"
-      ImageProcessing__CorrectionMode: "AutoLevels"
-      AlbumProcessing__MarkdownOutputPath: /output/markdown
-      AlbumProcessing__PdfOutputPath: /output/pdf
-      PaperoniWorkingDirectory: /data
-    extra_hosts:
-      - host.docker.internal:host-gateway
-    volumes:
-      - ./workingDir:/data
-      - ./output/markdown:/output/markdown
-      - ./output/pdf:/output/pdf
-```
-
-```bash
-export Telegram__BotToken="your-bot-token"  # get one from @BotFather
-docker compose up -d
-```
-
-### Cloud LLM (example here with: OpenCode Go)
-
-```yaml
-services:
-  paperoni:
-    image: ghcr.io/detachmode/paperoni:latest
-    restart: on-failure:3
-    ports:
-      - "127.0.0.1:5080:5080"
-    environment:
-      Web__Container: "true"
-      Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
-      Ai__Endpoint: "https://opencode.ai/zen/go/v1"
-      Ai__Model: "qwen3.6-plus"
-      Ai__ApiKey: "${Ai__ApiKey:?Ai__ApiKey is required}"
-      ImageProcessing__CorrectionMode: "AutoLevels"
-      AlbumProcessing__MarkdownOutputPath: /output/markdown
-      AlbumProcessing__PdfOutputPath: /output/pdf
-      PaperoniWorkingDirectory: /data
-    volumes:
-      - ./workingDir:/data
-      - ./output/markdown:/output/markdown
-      - ./output/pdf:/output/pdf
-```
-
-```bash
-export Telegram__BotToken="your-bot-token"  # get one from @BotFather
-export Ai__ApiKey="sk-..."
-docker compose up -d
-```
-
-Send photos to the bot and check your `output/` folder.
-
-## QuickStart (without docker)
-
-Download binaries at [GitHub Releases](https://github.com/detachmode/paperoni/releases) for Windows (x64), Linux (x64, arm64), and macOS (x64, arm64).
-
-Install the ASP.NET Core 10 runtime and configure `appsettings.json`.
-- set Telegram BotToken or set Telegram Enabled to false
-- set the Markdown and PDF output paths
-- set AI model and endpoint
-
-## Configuration
-
-All settings are configured via environment variables or `appsettings.json`. Use double underscores (`__`) for env vars (e.g., `Ai__Endpoint`).
-
-### Required
-
-| Setting | Description |
-|---|---|
-| `Telegram__BotToken` | Telegram bot token when Telegram is enabled |
-| `Ai__Endpoint` | OpenAI-compatible endpoint URL (local or cloud) |
-| `Ai__Model` | Model name for your LLM |
-| `AlbumProcessing__MarkdownOutputPath` | Where to save generated Markdown files |
-| `AlbumProcessing__PdfOutputPath` | Where to save generated PDFs |
-
-### Optional
-
-| Setting | Default | Description |
-|---|---|---|
-| `Telegram__Enabled` | `true` | Set to false for browser-only use |
-| `Web__Port` | `5080` | Local browser port. Set to 0 to disable the UI |
-| `Web__Address` | `127.0.0.1` | Set to the host's LAN IPv4 address to allow phone access on a trusted network. Overrides container binding. Anyone who can reach this address can view and submit albums over unencrypted HTTP. |
-| `Web__Container` | `false` | Listen on all interfaces inside Docker. Publish only to host loopback |
-| `Ai__ApiKey` | — | API key (required for remote/cloud endpoints) |
-| `Ai__TimeoutSeconds` | `600` | Request timeout |
-| `Ai__MaxRetries` | `2` | Retries on failure |
-| `Ai__ScriptFilePath` | `defaultPipeline.csx` | Path to the [pipeline script](#pipeline-script) |
-| `Cropping__Mode` | `Auto` | Cropping mode: `Off`, `OpenCvOnly`, `Auto`, or `ForceLlm` |
-| `Cropping__HighConfidenceThreshold` | `0.75` | OpenCV score cutoff for high-confidence crops |
-| `Cropping__MediumConfidenceThreshold` | `0.45` | OpenCV score cutoff for medium-confidence crops |
-| `Cropping__LlmTimeoutSeconds` | `120` | LLM crop timeout per Photo |
-| `Cropping__LlmMaxConcurrency` | `1` | Maximum concurrent LLM crop calls |
-| `Cropping__LlmMaxDimension` | `1024` | Maximum long side sent to the LLM crop detector |
-| `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels` or `ShadowNormalized` |
-| `AlbumProcessing__TestMode` | `false` | Route all output to `TestModeOutputPath` |
-| `AlbumProcessing__TestModeOutputPath` | — | Output directory in test mode |
-| `AlbumProcessing__WorkingDirectoryRetentionDays` | `7` | Days to keep per-album working directories (≤0 = never clean) |
-| `PaperoniWorkingDirectory` | system temp | Root for per-album working directories |
-| `Diagnostics__LogPath` | working directory | Log file directory |
-
-## Pipeline Script
-
-Processing behaviour is defined by a C# script (`.csx`). The script controls:
-
-- **Schema** — the JSON structure the LLM need to respond with (define your own fields)
-- **Prompt** — the system prompt and extraction rules
-- **Filename** — how the LLM result maps to a safe filename
-- **Format** — the Markdown output (including YAML frontmatter)
-- **Validate** — optional custom validation that can ask the LLM to fix a parsed response
-
-The default script is [`src/Paperoni/defaultPipeline.csx`](./src/Paperoni/defaultPipeline.csx). To customize, copy it and point `Ai:ScriptFilePath` to your copy.
-The script is reloaded on every album, so changes take effect immediately. Also check the logs on startup to see if the script has compilation errors.
-
-Required script conventions:
-
-| Convention | Type | Description |
-|---|---|---|
-| `Schema` | `Type` | Record type used to generate the JSON schema for the LLM response |
-| `Prompt` | `string` | Instructions sent to the LLM |
-| `GetFilename(T)` | `string` | Maps the parsed LLM result to the base filename for `.md` and `.pdf` output |
-| `Format(T)` | `string` | Maps the parsed LLM result to the final Markdown content |
-
-Optional script convention:
-
-| Convention | Type | Description |
-|---|---|---|
-| `Validate(T)` | `void` | Throws `ValidationException` when a parsed response is invalid. Paperoni sends the validation failures back to the LLM and retries according to `Ai__MaxRetries`. |
-
-Example of the default Markdown output:
+For every document you scan, Paperoni saves a matching A4 PDF and Markdown note with YAML frontmatter, wikilinks, a concise summary, and extracted key facts:
 
 ```markdown
 ---
-pdf: "[[2025-06-05 Auto Smith Auto Repair Invoice.pdf]]"
-counterparty: Smith Auto Repair
-document_type: Invoice
+pdf: "[[2025-06-05 Vehicles Smith Auto Repair Invoice.pdf]]"
+counterparty: "Smith Auto Repair"
+document_type: "Invoice"
 importance: medium
-amount: 114.0
+document_date: 2025-06-05
+amount: 114.00
 parent:
-  - "[[Car]]"
+  - "[[Vehicles]]"
 tags:
   - "invoice"
   - "repair"
@@ -193,28 +55,214 @@ tags:
 ---
 
 # Summary
-Vehicle repair invoice for oil change and filter replacement...
+Vehicle repair invoice for an oil change and filter replacement at Smith Auto Repair.
 
 # Key Facts
+
 | Item | Amount |
 |------|--------|
 | Oil change | 89.00 |
 | Filter | 25.00 |
 ```
 
+You can change the schema, prompt, validation rules, filename pattern, and Markdown layout by editing a single C# script (`.csx`).
+
+## Highlights
+
+- **Browser scanner and library**: Drop up to 20 JPEG or PNG photos (30 MB total) or snap pages from your phone camera. Drag thumbnails to reorder pages, adjust detected crop corners or rotation, preview PDFs and Markdown side by side, and search across notes.
+- **Ask AI**: Ask questions across your scanned Markdown library directly in the browser, with optional separate model settings for chat.
+- **Local or cloud vision models**: Works with any OpenAI-compatible endpoint that accepts images (such as llama.cpp, Ollama, vLLM, or cloud providers).
+- **Local image cleanup**: OpenCV edge detection, perspective warp, auto-levels or shadow normalization, and A4 PDF assembly via QuestPDF.
+- **Customizable C# pipeline**: Edit [`defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx) to tailor fields, areas, validation retries, and note formatting. Changes reload automatically on the next scan.
+- **Optional Telegram bot**: Send photo albums from Telegram into the same processing pipeline and output folders.
+- **Multilingual UI**: Ships with English, Deutsch, Español, Français, Italiano, Português, 日本語, and 中文.
+
+<p align="center">
+  <img src="docs/hero-desktop.png" width="100%" alt="Paperoni desktop two-panel web app showing the document library grid alongside a Markdown preview">
+</p>
+
+## Run with Docker Compose
+
+You need Docker Compose and an OpenAI-compatible vision model (local or cloud). Telegram is disabled by default.
+
+1. Save [`docker-compose-example.yml`](docker-compose-example.yml) as `compose.yaml` in an empty folder.
+2. Update `Ai__Endpoint` and `Ai__Model` for your model (see [AI setup](#ai-setup) below).
+3. Start Paperoni:
+
+```bash
+docker compose up -d
+```
+
+4. Open [http://127.0.0.1:5080](http://127.0.0.1:5080) on the same machine.
+
+Finished files are written to `./output/pdf` and `./output/markdown`.
+
+> **Privacy and network access:** Paperoni sends the original photos to your configured AI provider (even when you crop the PDF pages). The web app has no login: anyone who can reach it can read scanned documents and trigger AI requests. Keep it bound to loopback (`127.0.0.1`) or on a trusted private network (such as a home LAN or Tailscale).
+
+## AI setup
+
+Paperoni uses `Ai__Endpoint`, `Ai__Model`, and optionally `Ai__ApiKey` for document extraction.
+
+### Local model
+
+Start your local OpenAI-compatible server first (for example, `llama-server`). Point `compose.yaml` to the Docker host and keep the `extra_hosts` entry from [`docker-compose-example.yml`](docker-compose-example.yml) so the container can reach it:
+
+```yaml
+environment:
+  Ai__Endpoint: "http://host.docker.internal:2276"
+  Ai__Model: "qwen-3.6-35b-a3b-q4"
+```
+
+Make sure your model server listens on an interface reachable from Docker.
+
+### Cloud model
+
+Set your provider's endpoint, model name, and API key via an environment variable so the key stays out of `compose.yaml`:
+
+```yaml
+environment:
+  Ai__Endpoint: "https://opencode.ai/zen/go/v1"
+  Ai__Model: "qwen3.6-plus"
+  Ai__ApiKey: "${Ai__ApiKey:?Ai__ApiKey is required}"
+```
+
+```bash
+export Ai__ApiKey="your-api-key"
+docker compose up -d
+```
+
+### Separate model for Ask AI (optional)
+
+By default, **Ask AI** reuses `Ai__Endpoint`, `Ai__Model`, and `Ai__ApiKey`. To use a different (for example, faster text-only) model for library chat, set `Ai__ChatEndpoint`, `Ai__ChatModel`, and `Ai__ChatApiKey`.
+
+## Scanning and managing documents
+
+1. **Add pages**: Drop photos into the chat or use the camera button on a phone (up to 20 JPEG/PNG files, 30 MB total). Add an optional **AI hint** to pass extra context into the prompt.
+2. **Review crop and order**: Drag thumbnails to reorder pages. Select any thumbnail to inspect the detected outline, drag corners or edges, rotate the page, **Reset** to the detected crop, or choose **Full** to keep the whole photo. If edge detection is uncertain, Paperoni keeps the full photo.
+3. **Process and preview**: Choose **Send**. Paperoni replies in the chat with the finished document. Open it to preview or download the A4 PDF and Markdown note.
+4. **Redo when needed**: Use **Redo album** to rerun the pipeline and overwrite the published files, or **Redo without auto-trim** to keep full pages for that run (requires retained source photos).
+5. **Browse and search**: Switch between **All** and **Library** to browse older published documents (paired by filename or the note's `pdf` frontmatter), search Markdown content, or use **Ask AI** to query across your notes.
+
+Temporary working directories (source photos, previews, and logs) are cleaned up after 7 days by default; published PDFs and Markdown files remain in your output folders.
+
+## Optional: Telegram bot
+
+To scan documents by sending photo albums to a Telegram bot alongside the web app:
+
+1. Create a bot with [BotFather](https://t.me/BotFather) and copy the token.
+2. In `compose.yaml`, set `Telegram__Enabled: "true"` and uncomment `Telegram__BotToken`.
+3. Export the token and restart:
+
+```bash
+export Telegram__BotToken="your-bot-token"
+docker compose up -d
+```
+
+For native installs, set `Telegram:BotToken` in `appsettings.json`. Any non-blank token enables Telegram unless `Telegram:Enabled` is explicitly `false`.
+
+## Pipeline script
+
+Document extraction and Markdown formatting are defined by a C# script (`.csx`), defaulting to [`src/Paperoni/defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx). To customize it, copy the file and either:
+
+- Mount it in `compose.yaml` as `./pipeline.csx:/app/defaultPipeline.csx:ro`, or
+- Point `Ai__ScriptFilePath` to your copy.
+
+Paperoni reloads the script on every album, so edits take effect without restarting. Check startup logs if a script fails to compile.
+
+| Convention | Required | Purpose |
+|---|---|---|
+| `Schema` (`Type`) | Yes | Record type used to generate the JSON schema for the model response |
+| `Prompt` (`string`) | Yes | System prompt and extraction rules (has access to `CurrentDate` and `Captions`) |
+| `GetFilename(T)` (`string`) | Yes | Maps the parsed response to a safe base filename for `.pdf` and `.md` |
+| `Format(T)` (`string`) | Yes | Renders the final Markdown file (including YAML frontmatter) |
+| `Validate(T, ValidationContext)` (`void`) | No | Asserts custom rules; failures are sent back to the model and retried up to `Ai__MaxRetries` |
+
+## Configuration
+
+Use double underscores (`__`) in environment variables to map nested keys from `appsettings.json` (for example, `Ai__Endpoint` maps to `Ai:Endpoint`).
+
+### Core settings
+
+| Setting | Default | Description |
+|---|---|---|
+| `Ai__Endpoint` | Required | OpenAI-compatible vision endpoint URL (local or cloud) |
+| `Ai__Model` | Required | Model name for document extraction |
+| `Ai__ApiKey` | None | API key (required for remote providers) |
+| `AlbumProcessing__MarkdownOutputPath` | Required | Output directory for generated `.md` notes |
+| `AlbumProcessing__PdfOutputPath` | Required | Output directory for generated `.pdf` files |
+| `Telegram__Enabled` | Off unless token set | `false` for browser-only use, `true` to require a bot token |
+| `Telegram__BotToken` | None | Bot token from BotFather |
+| `Web__Port` | `5080` | Browser UI port (`0` disables the web UI) |
+| `Web__Address` | `127.0.0.1` | Bind address (set to a LAN IPv4 address for phone access on a trusted network) |
+| `Web__AllowedHosts` | `localhost;127.0.0.1` | Extra allowed HTTP hostnames or IPs separated by `;` (no ports), e.g. for LAN or Tailscale |
+| `Ai__ScriptFilePath` | `defaultPipeline.csx` | Path to the C# pipeline script |
+
+<details>
+<summary><strong>All optional and tuning settings</strong></summary>
+
+| Setting | Default | Description |
+|---|---|---|
+| `Ai__ChatEndpoint` | `Ai__Endpoint` | Separate OpenAI-compatible endpoint for Ask AI chat |
+| `Ai__ChatModel` | `Ai__Model` | Separate model name for Ask AI chat |
+| `Ai__ChatApiKey` | `Ai__ApiKey` | Separate API key for Ask AI chat |
+| `Ai__TimeoutSeconds` | `600` | Request timeout in seconds |
+| `Ai__MaxRetries` | `2` | Retries on LLM or validation failure |
+| `Web__Container` | `false` | Listen on all interfaces inside Docker (publish only to host loopback) |
+| `Cropping__Mode` | `Auto` | Cropping mode: `Auto`, `OpenCvOnly`, `ForceLlm`, or `Off` |
+| `Cropping__HighConfidenceThreshold` | `0.75` | OpenCV score cutoff for high-confidence crops |
+| `Cropping__MediumConfidenceThreshold` | `0.45` | OpenCV score cutoff for medium-confidence crops |
+| `Cropping__LlmTimeoutSeconds` | `120` | LLM crop timeout per photo |
+| `Cropping__LlmMaxConcurrency` | `1` | Maximum concurrent LLM crop calls |
+| `Cropping__LlmMaxDimension` | `1024` | Maximum long side (px) sent to the LLM crop detector |
+| `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels` or `ShadowNormalized` |
+| `AlbumProcessing__WorkingDirectoryRetentionDays` | `7` | Days to retain per-album working directories (`<= 0` keeps forever) |
+| `AlbumProcessing__TestMode` | `false` | Route all output to `TestModeOutputPath` |
+| `AlbumProcessing__TestModeOutputPath` | None | Output directory when test mode is enabled |
+| `PaperoniWorkingDirectory` | System temp | Root folder for per-album working directories and cached PDF thumbnails |
+| `Diagnostics__LogPath` | Working directory | Directory for log files |
+
+</details>
+
+## Install without Docker
+
+1. Download the [latest release](https://github.com/detachmode/Paperoni/releases/latest) for Windows (`x64`), Linux (`x64` / `arm64`), or macOS (`x64` / `arm64`).
+2. Install the **ASP.NET Core 10 runtime** and extract the archive.
+3. Edit `appsettings.json` to configure `Ai` (`Endpoint`, `Model`, and optional `ApiKey`) and `AlbumProcessing` (`MarkdownOutputPath` and `PdfOutputPath`).
+4. Optional: put Poppler's `pdftoppm` on your `PATH` to generate thumbnail previews for older PDFs in the library (the Docker image already includes Poppler).
+5. Run the `Paperoni` executable and open [http://127.0.0.1:5080](http://127.0.0.1:5080).
+
 ## Building from source
+
+Requires the **.NET 10 SDK** and **Node.js 24** (with npm). The .NET build installs frontend dependencies when needed, type-checks the React/TypeScript app, and embeds Vite's production bundle into the binary.
 
 ```bash
 dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
 dotnet run --project src/Paperoni
 ```
 
-Requires .NET 10 SDK.
+### Frontend development
 
-## Tech
+With Paperoni running on port `5080`, start Vite in a second terminal (API requests proxy to Paperoni automatically):
 
-- **.NET 10** (Worker Service)
-- **Telegram.Bot** — Telegram Bot API
-- **OpenCvSharp** — Image processing (document detection, warp, auto-levels, shadow normalization)
-- **Microsoft.Extensions.AI** + **OpenAI client** — LLM integration
-- **QuestPDF** — PDF generation
+```bash
+cd src/Paperoni/Web
+npm run dev
+```
+
+To run the Playwright browser tests from `src/Paperoni/Web`:
+
+```bash
+npx playwright install chromium
+npm test
+```
+
+## Tech stack
+
+- **.NET 10** Worker Service and embedded ASP.NET Core web server
+- **React 19, TypeScript, TanStack Query, Vite, and PDF.js** for the browser app
+- **OpenCvSharp** for page edge detection, perspective warp, and image correction
+- **Microsoft.Extensions.AI** + **OpenAI SDK** for vision extraction and Ask AI tool calling
+- **QuestPDF** for A4 PDF generation
+- **Telegram.Bot** for optional Telegram ingestion
+
+See [`docs/guide.md`](docs/guide.md) for the standalone reference guide.

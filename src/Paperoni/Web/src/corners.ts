@@ -1,6 +1,6 @@
 import { t } from './i18n'
+import { element as $, type ScanPage, type Point, type Preset } from './scanPage'
 
-import { element as $, type ScanPage, type Detection, type Point, type Preset } from './scanPage'
 const stage = $('#stage')
 const box = $('#image')
 const photo = $<HTMLImageElement>('#image img')
@@ -10,7 +10,7 @@ const handles = Array.from(box.querySelectorAll<HTMLButtonElement>('.handle'))
 const edgeHandles = Array.from(box.querySelectorAll<HTMLButtonElement>('.edge-handle'))
 const edgeHits = Array.from(box.querySelectorAll<SVGLineElement>('.edge-hit'))
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
-const fullPage = [
+const fullPage: Point[] = [
   { x: 0, y: 0 },
   { x: 1, y: 0 },
   { x: 1, y: 1 },
@@ -24,7 +24,8 @@ function valid(points: Point[] | null, image = photo) {
   const edge = (a: Point, b: Point) =>
     Math.hypot((a.x - b.x) * image.naturalWidth, (a.y - b.y) * image.naturalHeight)
   const [a, b, c, d] = points
-  if (Math.max(edge(a, b), edge(d, c)) < 201 || Math.max(edge(a, d), edge(b, c)) < 201) return false
+  const minEdge = Math.min(201, Math.min(image.naturalWidth, image.naturalHeight) * 0.2)
+  if (Math.max(edge(a, b), edge(d, c)) < minEdge || Math.max(edge(a, d), edge(b, c)) < minEdge) return false
   return points.every((p, index) => {
     const q = points[(index + 1) % 4]
     const r = points[(index + 2) % 4]
@@ -32,187 +33,8 @@ function valid(points: Point[] | null, image = photo) {
   })
 }
 
-function rotatePoints90CW(points: Point[] | null) {
-  if (!points || points.length !== 4) return points
-  const rotated = points.map((p) => ({ x: clamp(1 - p.y), y: clamp(p.x) }))
-  // Shift cyclic order [BL, TL, TR, BR] so index 0 stays Top-Left
-  return [rotated[3], rotated[0], rotated[1], rotated[2]]
-}
-
-export function getActiveCorners(page: ScanPage) {
-  if (!page || page.full) return null
-  if (page.corners && page.corners.length === 4) return page.corners
-  const preset = page.presets?.find((p) => p.id === page.activePreset)
-  if (preset?.corners?.length === 4) return preset.corners
-  return page.detected?.length === 4 ? page.detected : null
-}
-
-function solveLinear8(A: number[][], b: number[]) {
-  const n = 8
-  const M = A.map((row, i) => [...row, b[i]])
-  for (let col = 0; col < n; col++) {
-    let pivot = col
-    for (let row = col + 1; row < n; row++) {
-      if (Math.abs(M[row][col]) > Math.abs(M[pivot][col])) pivot = row
-    }
-    if (Math.abs(M[pivot][col]) < 1e-10) return null
-    if (pivot !== col) [M[col], M[pivot]] = [M[pivot], M[col]]
-    const div = M[col][col]
-    for (let j = col; j <= n; j++) M[col][j] /= div
-    for (let row = 0; row < n; row++) {
-      if (row === col) continue
-      const factor = M[row][col]
-      for (let j = col; j <= n; j++) M[row][j] -= factor * M[col][j]
-    }
-  }
-  return M.map((row) => row[n])
-}
-
-function applyAutoLevels(data: Uint8ClampedArray) {
-  const count = data.length / 4
-  const gray = new Uint8Array(count)
-  const hist = new Uint32Array(256)
-  for (let i = 0; i < count; i++) {
-    const off = i * 4
-    // BT.601 luma matching OpenCV BGR2GRAY.
-    const g = Math.round(0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2])
-    gray[i] = g
-    hist[g]++
-  }
-  const skip = Math.floor(count * 0.005)
-  let minVal = 0
-  let maxVal = 255
-  let sum = 0
-  for (let i = 0; i < 256; i++) {
-    sum += hist[i]
-    if (sum > skip) {
-      minVal = i
-      break
-    }
-  }
-  sum = 0
-  for (let i = 255; i >= 0; i--) {
-    sum += hist[i]
-    if (sum > skip) {
-      maxVal = i
-      break
-    }
-  }
-  const scale = maxVal > minVal ? 255 / (maxVal - minVal) : 1
-  for (let i = 0; i < count; i++) {
-    const v =
-      maxVal > minVal ? Math.max(0, Math.min(255, Math.round((gray[i] - minVal) * scale))) : gray[i]
-    const off = i * 4
-    data[off] = v
-    data[off + 1] = v
-    data[off + 2] = v
-  }
-}
-
-export async function renderCroppedPreview(
-  sourceUrl: string,
-  corners: Point[] | null,
-  autoLevel = true,
-) {
-  if (!sourceUrl) return null
-  const hasCorners = Boolean(corners && corners.length === 4)
-  if (!hasCorners && !autoLevel) return null
-  const img = new Image()
-  img.src = sourceUrl
-  try {
-    await img.decode()
-  } catch {
-    return null
-  }
-  const srcScale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight))
-  const sw = Math.max(1, Math.round(img.naturalWidth * srcScale))
-  const sh = Math.max(1, Math.round(img.naturalHeight * srcScale))
-  const srcCanvas = document.createElement('canvas')
-  srcCanvas.width = sw
-  srcCanvas.height = sh
-  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true })!
-  srcCtx.drawImage(img, 0, 0, sw, sh)
-  const srcImageData = srcCtx.getImageData(0, 0, sw, sh)
-
-  if (!hasCorners || !corners) {
-    applyAutoLevels(srcImageData.data)
-    srcCtx.putImageData(srcImageData, 0, 0)
-    const blob = await new Promise<Blob | null>((resolve) => srcCanvas.toBlob(resolve, 'image/jpeg', 0.88))
-    return blob ? URL.createObjectURL(blob) : null
-  }
-
-  const srcPixels = srcImageData.data
-  const s = corners.map((p) => ({ x: p.x * sw, y: p.y * sh }))
-  const estW =
-    (Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) + Math.hypot(s[2].x - s[3].x, s[2].y - s[3].y)) * 0.5
-  const estH =
-    (Math.hypot(s[3].x - s[0].x, s[3].y - s[0].y) + Math.hypot(s[2].x - s[1].x, s[2].y - s[1].y)) * 0.5
-  if (estW < 10 || estH < 10) return null
-
-  const outScale = Math.min(1, 560 / Math.max(estW, estH))
-  const outW = Math.max(16, Math.round(estW * outScale))
-  const outH = Math.max(16, Math.round(estH * outScale))
-
-  const dstPts = [
-    { u: 0, v: 0 },
-    { u: outW - 1, v: 0 },
-    { u: outW - 1, v: outH - 1 },
-    { u: 0, v: outH - 1 },
-  ]
-  const A = []
-  const b = []
-  for (let i = 0; i < 4; i++) {
-    const { u, v } = dstPts[i]
-    const { x, y } = s[i]
-    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x])
-    b.push(x)
-    A.push([0, 0, 0, u, v, 1, -u * y, -v * y])
-    b.push(y)
-  }
-  const h = solveLinear8(A, b)
-  if (!h) return null
-
-  const dstCanvas = document.createElement('canvas')
-  dstCanvas.width = outW
-  dstCanvas.height = outH
-  const dstCtx = dstCanvas.getContext('2d')!
-  const dstImg = dstCtx.createImageData(outW, outH)
-  const out = dstImg.data
-  const [h0, h1, h2, h3, h4, h5, h6, h7] = h
-
-  for (let v = 0; v < outH; v++) {
-    const rowOff = v * outW * 4
-    for (let u = 0; u < outW; u++) {
-      const denom = h6 * u + h7 * v + 1
-      let sx = ((h0 * u + h1 * v + h2) / denom + 0.5) | 0
-      let sy = ((h3 * u + h4 * v + h5) / denom + 0.5) | 0
-      if (sx < 0) sx = 0
-      else if (sx >= sw) sx = sw - 1
-      if (sy < 0) sy = 0
-      else if (sy >= sh) sy = sh - 1
-      const si = (sy * sw + sx) * 4
-      const di = rowOff + u * 4
-      out[di] = srcPixels[si]
-      out[di + 1] = srcPixels[si + 1]
-      out[di + 2] = srcPixels[si + 2]
-      out[di + 3] = 255
-    }
-  }
-  if (autoLevel) applyAutoLevels(out)
-  dstCtx.putImageData(dstImg, 0, 0)
-  const blob = await new Promise<Blob | null>((resolve) => dstCanvas.toBlob(resolve, 'image/jpeg', 0.88))
-  return blob ? URL.createObjectURL(blob) : null
-}
-
-export function rotatePageCorners(page: ScanPage) {
-  if (page.corners) page.corners = rotatePoints90CW(page.corners)
-  if (page.detected) page.detected = rotatePoints90CW(page.detected)
-  if (page.presets) {
-    page.presets = page.presets.map((preset) => ({
-      ...preset,
-      corners: preset.corners ? rotatePoints90CW(preset.corners) : null,
-    }))
-  }
+export function presetLabel(preset: Pick<Preset, 'id' | 'label'>) {
+  return preset.id === 'lines' || preset.id === 'auto' ? t('editor.autoCrop') : preset.label
 }
 
 function positionEdgeHandles(points: Point[]) {
@@ -296,10 +118,6 @@ function fitBox() {
 let revision = 0
 const observer = new ResizeObserver(fitBox)
 
-export function presetLabel(preset: Pick<Preset, 'id' | 'label'>) {
-  return preset.id === 'lines' || preset.id === 'auto' ? t('editor.autoCrop') : preset.label
-}
-
 function describePreset(page: ScanPage, presets: Preset[]) {
   if (page.activePreset === 'manual') return t('editor.guideManual')
   const found = presets?.find((p) => p.id === page.activePreset)
@@ -312,28 +130,10 @@ function describePreset(page: ScanPage, presets: Preset[]) {
   return t('editor.guideFull')
 }
 
-export async function detectLocal(page: ScanPage) {
-  if (page.presets !== undefined) return
-  page.detection ??= detect(page.file)
-  const data = await page.detection
-  if (page.presets !== undefined) return
-  page.detected = data?.corners || null
-  page.bestPreset = data?.bestPreset || null
-  page.presets = data?.presets || []
-  const steps = ((page.rotation || 0) / 90) % 4
-  for (let s = 0; s < steps; s++) {
-    if (page.detected) page.detected = rotatePoints90CW(page.detected)
-    page.presets = page.presets.map((p) => ({
-      ...p,
-      corners: p.corners ? rotatePoints90CW(p.corners) : null,
-    }))
-  }
-  if (!page.activePreset && page.bestPreset) {
-    page.activePreset = page.bestPreset
-  }
-}
-
-export async function showPage(input: ScanPage | null, skip = false, onChange?: () => void) {
+export async function showPage(
+  input: ScanPage | null,
+  onChange?: (immediate: boolean) => void,
+) {
   const request = ++revision
   observer.disconnect()
   currentPoints = null
@@ -349,7 +149,7 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   $<HTMLButtonElement>('#resetCrop').disabled = true
   const page = input
   box.classList.add('original')
-  photo.src = page.url
+  photo.src = page.sourceUrl
   try {
     await photo.decode()
   } catch {
@@ -360,12 +160,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   fitBox()
   observer.observe(stage)
 
-  if (page.presets === undefined) {
-    if (!skip && !page.full) $('#guide').textContent = t('editor.guideAnalyzing')
-    await detectLocal(page)
-    if (request !== revision) return
-  }
-
   const presets = page.presets || []
   const bestItem = presets.find((p) => p.recommended && valid(p.corners))
   const initial = bestItem?.corners || (page.detected && valid(page.detected) ? page.detected : fullPage)
@@ -374,7 +168,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
 
   function selectPreset(preset: Pick<Preset, 'id' | 'corners'> & { recommended?: boolean }) {
     if (!preset.corners) return
-    page.cropChosen = true
     page.full = false
     page.activePreset = preset.id
     points = preset.corners.map((p) => ({ ...p }))
@@ -384,25 +177,20 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
     $<HTMLButtonElement>('#resetCrop').disabled = Boolean(preset.recommended)
     $('#guide').textContent = describePreset(page, presets)
     renderPresetBar()
-    onChange?.()
+    onChange?.(true)
   }
 
   function selectFull() {
-    page.cropChosen = true
     page.full = true
     box.classList.add('original')
     $<HTMLButtonElement>('#resetCrop').disabled = true
     $('#guide').textContent = t('editor.guideKeepingFull')
     renderPresetBar()
-    onChange?.()
+    onChange?.(true)
   }
 
   function renderPresetBar() {
     presetsBar.replaceChildren()
-    if (skip) {
-      presetsBar.hidden = true
-      return
-    }
     presetsBar.hidden = false
 
     for (const preset of presets) {
@@ -446,7 +234,7 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
 
   function applyManualPoints(next: Point[]) {
     if (!valid(next)) return false
-    page.cropChosen = true
+    page.full = false
     points = next
     page.corners = next
     page.activePreset = 'manual'
@@ -454,16 +242,11 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
     $('#guide').textContent = t('editor.guideManual')
     draw(points)
     renderPresetBar()
-    onChange?.()
+    onChange?.(false)
     return true
   }
 
   renderPresetBar()
-
-  if (skip) {
-    $('#guide').textContent = t('editor.skipEnabled')
-    return
-  }
 
   if (!valid(points)) {
     $('#guide').textContent = t('editor.tooSmall')
@@ -478,10 +261,9 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
     $('#guide').textContent = describePreset(page, presets)
     $<HTMLButtonElement>('#resetCrop').disabled = !page.corners && page.activePreset === page.bestPreset
   }
-  onChange?.()
 
   $<HTMLButtonElement>('#resetCrop').onclick = () => {
-    page.cropChosen = true
+    page.full = false
     points = initial.map((p) => ({ ...p }))
     page.corners = null
     page.activePreset = page.bestPreset || null
@@ -489,7 +271,7 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
     $('#guide').textContent = describePreset(page, presets)
     draw(points)
     renderPresetBar()
-    onChange?.()
+    onChange?.(true)
   }
 
   /* 4 Corner Handles */
@@ -528,10 +310,9 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
     }
   })
 
-  /* 4 Edge Handles + full-edge SVG hit lines (perpendicular normal drag + keyboard nudge) */
+  /* 4 Edge Handles + full-edge SVG hit lines */
   function moveEdgeFree(i: number, startA: Point, startB: Point, dx: number, dy: number) {
     const j = (i + 1) % 4
-    // Keep moving the free endpoint when the other reaches the image boundary.
     const next = points.slice()
     next[i] = { x: clamp(startA.x + dx), y: clamp(startA.y + dy) }
     next[j] = { x: clamp(startB.x + dx), y: clamp(startB.y + dy) }
@@ -600,18 +381,4 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   edgeHits.forEach((line, i) => {
     attachEdgeDrag(line, i)
   })
-}
-
-async function detect(file: File): Promise<Detection | null> {
-  try {
-    const response = await fetch('/corners', {
-      method: 'POST',
-      body: file,
-      headers: { 'X-Paperoni': '1' },
-    })
-    if (response.ok) return await response.json()
-  } catch {
-    // Keep manual adjustment available when detection is offline.
-  }
-  return null
 }

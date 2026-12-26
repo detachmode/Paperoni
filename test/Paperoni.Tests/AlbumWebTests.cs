@@ -686,6 +686,56 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.True(albums.Single(a => a.GetProperty("id").GetInt32() == id).GetProperty("keepOriginal").GetBoolean());
     }
 
+    [Fact]
+    public async Task DraftSessionStagesPreviewsRotatesTogglesKeepOriginalAndSubmitsWithoutReupload()
+    {
+        using var createdResponse = await _client.PostAsync("/drafts", null);
+        Assert.Equal(HttpStatusCode.OK, createdResponse.StatusCode);
+        var draftId = (await createdResponse.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("draftId").GetString()!;
+
+        using var form = new MultipartFormDataContent();
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
+        form.Add(new ByteArrayContent(image), "files", "one.png");
+        using var stagedResponse = await _client.PostAsync($"/drafts/{draftId}/pages", form);
+        Assert.Equal(HttpStatusCode.OK, stagedResponse.StatusCode);
+        var staged = await stagedResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var page = Assert.Single(staged.GetProperty("pages").EnumerateArray());
+        var pageId = page.GetProperty("id").GetString()!;
+        var previewUrl = page.GetProperty("previewUrl").GetString()!;
+        var sourceUrl = page.GetProperty("sourceUrl").GetString()!;
+
+        using var preview = await _client.GetAsync(previewUrl);
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Equal("image/jpeg", preview.Content.Headers.ContentType?.MediaType);
+        Assert.True((await preview.Content.ReadAsByteArrayAsync()).Length > 500);
+
+        using var source = await _client.GetAsync(sourceUrl);
+        Assert.Equal(HttpStatusCode.OK, source.StatusCode);
+
+        using var rotatedResponse = await _client.PatchAsJsonAsync($"/drafts/{draftId}/pages/{pageId}", new { rotateBy = 90 });
+        Assert.Equal(HttpStatusCode.OK, rotatedResponse.StatusCode);
+        var rotated = await rotatedResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(90, rotated.GetProperty("rotation").GetInt32());
+
+        using var toggledResponse = await _client.PatchAsJsonAsync($"/drafts/{draftId}", new { keepOriginal = true });
+        Assert.Equal(HttpStatusCode.OK, toggledResponse.StatusCode);
+        var toggled = await toggledResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(toggled.GetProperty("keepOriginal").GetBoolean());
+
+        using var submitResponse = await _client.PostAsJsonAsync($"/drafts/{draftId}/submit", new { caption = "Draft note" });
+        Assert.Equal(HttpStatusCode.Accepted, submitResponse.StatusCode);
+        var albumId = (await submitResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        Assert.True(albumId < 0);
+
+        var directory = _services.GetRequiredService<WorkingDirectory>();
+        var metadata = await directory.GetData<MetaData>(albumId);
+        Assert.NotNull(metadata);
+        Assert.True(metadata.KeepOriginal);
+        Assert.Equal("Draft note", metadata.Caption.Single());
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(previewUrl)).StatusCode);
+    }
+
     private async Task WaitForStatus(string expected)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

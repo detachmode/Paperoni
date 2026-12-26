@@ -25,6 +25,8 @@ internal sealed partial class AlbumWebServer(
 {
     private readonly PdfThumbnails _thumbnails = new(Path.GetFullPath(directory.BasePath), logger);
     private readonly PublishedLibrary _library = new(settings);
+    private readonly DraftStore _drafts = new(directory,
+        serviceProvider.GetService<ImageProcessingOptions>() ?? new ImageProcessingOptions());
     private IChatClient? _lazyChatClient;
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -65,7 +67,8 @@ internal sealed partial class AlbumWebServer(
             headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
             headers["Cross-Origin-Resource-Policy"] = "same-origin";
             if (!allowedHosts.Contains(request.Host.Host) ||
-                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsDelete(request.Method)) &&
+                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsPatch(request.Method) ||
+                  HttpMethods.IsDelete(request.Method)) &&
                  request.Headers["X-Paperoni"] != "1"))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -100,6 +103,17 @@ internal sealed partial class AlbumWebServer(
         app.MapPost("/corners", DetectAsync);
         app.MapPost("/albums/{id:int}/redo", RedoAsync);
         app.MapDelete("/albums/{id:int}", DeleteAsync);
+        app.MapPost("/drafts", CreateDraftAsync);
+        app.MapPost("/drafts/{draftId}/pages", AddDraftPagesAsync);
+        app.MapPatch("/drafts/{draftId}/pages/{pageId}", UpdateDraftPageAsync);
+        app.MapDelete("/drafts/{draftId}/pages/{pageId}", RemoveDraftPageAsync);
+        app.MapPatch("/drafts/{draftId}", UpdateDraftAsync);
+        app.MapGet("/drafts/{draftId}/pages/{pageId}/preview",
+            (string draftId, string pageId) => DraftAsset(draftId, pageId, true));
+        app.MapGet("/drafts/{draftId}/pages/{pageId}/source",
+            (string draftId, string pageId) => DraftAsset(draftId, pageId, false));
+        app.MapPost("/drafts/{draftId}/submit", SubmitDraftAsync);
+        app.MapDelete("/drafts/{draftId}", DeleteDraftAsync);
         app.MapPost("/chat", ChatAsync);
         app.MapGet("/chat/document", ChatDocumentAsync);
         return app;
@@ -745,6 +759,271 @@ internal sealed partial class AlbumWebServer(
         }
 
         return true;
+    }
+
+    private async Task<IResult> CreateDraftAsync(int? redo, CancellationToken ct)
+    {
+        if (redo is null)
+        {
+            var created = await _drafts.CreateAsync(null, null, "", false, ct);
+            return Results.Ok(created);
+        }
+
+        var metadata = await directory.GetData<MetaData>(redo.Value, ct);
+        if (metadata is null)
+        {
+            return Results.NotFound();
+        }
+
+        var albumDir = Path.Combine(directory.BasePath, redo.Value.ToString());
+        var photos = ResolvePhotoFiles(albumDir, metadata);
+        if (photos.Count == 0)
+        {
+            return Results.BadRequest();
+        }
+
+        var caption = string.Join("\n", metadata.Caption.Where(line => !string.IsNullOrWhiteSpace(line)));
+        var dto = await _drafts.CreateAsync(redo.Value, photos, caption, metadata.KeepOriginal, ct);
+        return Results.Ok(dto);
+    }
+
+    private async Task<IResult> AddDraftPagesAsync(string draftId, HttpRequest request, CancellationToken ct)
+    {
+        if (!request.HasFormContentType)
+        {
+            return Results.BadRequest();
+        }
+
+        var form = await request.ReadFormAsync(ct);
+        if (form.Files.Count is < 1 or > 20)
+        {
+            return Results.BadRequest();
+        }
+
+        try
+        {
+            var dto = await _drafts.AddPagesAsync(draftId, form.Files, ct);
+            return dto is null ? Results.NotFound() : Results.Ok(dto);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "limit")
+        {
+            return Results.BadRequest(new { code = "limit" });
+        }
+        catch (InvalidDataException)
+        {
+            return Results.BadRequest(new { code = "invalid_image" });
+        }
+    }
+
+    private async Task<IResult> UpdateDraftPageAsync(string draftId, string pageId, HttpRequest request,
+        CancellationToken ct)
+    {
+        using var doc = await JsonDocument.ParseAsync(request.Body, cancellationToken: ct);
+        var root = doc.RootElement;
+        var patch = new UpdateDraftPageRequest();
+        if (root.TryGetProperty("rotateBy", out var rotEl) && rotEl.ValueKind == JsonValueKind.Number)
+        {
+            patch.RotateBy = rotEl.GetInt32();
+        }
+
+        if (root.TryGetProperty("full", out var fullEl) && fullEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            patch.Full = fullEl.GetBoolean();
+        }
+
+        if (root.TryGetProperty("activePreset", out var presetEl))
+        {
+            patch.HasActivePreset = true;
+            patch.ActivePreset = presetEl.ValueKind == JsonValueKind.String ? presetEl.GetString() : null;
+        }
+
+        if (root.TryGetProperty("corners", out var cornersEl))
+        {
+            patch.HasCorners = true;
+            patch.Corners = cornersEl.ValueKind == JsonValueKind.Null
+                ? null
+                : JsonSerializer.Deserialize<CropPoint[]>(cornersEl.GetRawText(), JsonSerializerOptions.Web);
+        }
+
+        try
+        {
+            var updated = await _drafts.UpdatePageAsync(draftId, pageId, patch, ct);
+            return updated is null ? Results.NotFound() : Results.Ok(updated);
+        }
+        catch (InvalidDataException)
+        {
+            return Results.BadRequest();
+        }
+    }
+
+    private async Task<IResult> RemoveDraftPageAsync(string draftId, string pageId, CancellationToken ct)
+    {
+        var dto = await _drafts.RemovePageAsync(draftId, pageId, ct);
+        return dto is null ? Results.NotFound() : Results.Ok(dto);
+    }
+
+    private async Task<IResult> UpdateDraftAsync(string draftId, UpdateDraftRequest request, CancellationToken ct)
+    {
+        var dto = await _drafts.UpdateDraftAsync(draftId, request, ct);
+        return dto is null ? Results.NotFound() : Results.Ok(dto);
+    }
+
+    private IResult DraftAsset(string draftId, string pageId, bool preview)
+    {
+        var path = _drafts.GetAssetPath(draftId, pageId, preview);
+        return path is null ? Results.NotFound() : Results.File(path, "image/jpeg");
+    }
+
+    private async Task<IResult> SubmitDraftAsync(string draftId, SubmitDraftRequest? request, CancellationToken ct)
+    {
+        var loaded = await _drafts.LoadForSubmitAsync(draftId, ct);
+        if (loaded is null)
+        {
+            return Results.NotFound();
+        }
+
+        var (state, draftDir) = loaded.Value;
+        var caption = request?.Caption?.Trim() ?? "";
+        if (state.Pages.Count == 0 || caption.Length > 2000)
+        {
+            return Results.BadRequest();
+        }
+
+        var isRedo = state.RedoAlbumId.HasValue;
+        var id = state.RedoAlbumId ?? Random.Shared.Next(int.MinValue, 0);
+        if (isRedo && queue.Status(id) is not null)
+        {
+            return Results.Conflict();
+        }
+
+        var albumDir = Path.Combine(directory.BasePath, id.ToString());
+        if (isRedo && !Directory.Exists(albumDir))
+        {
+            return Results.NotFound();
+        }
+
+        var existingMeta = isRedo ? await directory.GetData<MetaData>(id, ct) : null;
+        var staging = Directory.CreateDirectory(Path.Combine(directory.BasePath, Guid.NewGuid().ToString("N")));
+        try
+        {
+            var metadata = new MetaData
+            {
+                MessageId = existingMeta?.MessageId ?? id,
+                ChatId = existingMeta?.ChatId ?? 0,
+                ReplyMessageId = existingMeta?.ReplyMessageId,
+                Date = existingMeta?.Date ?? DateTime.UtcNow,
+                Caption = [caption],
+                KeepOriginal = state.KeepOriginal
+            };
+
+            foreach (var page in state.Pages)
+            {
+                var pageNum = 1001 + metadata.AlbumMessageIds.Count;
+                var rawPath = Path.Combine(draftDir, page.Id + page.Extension);
+                if (!File.Exists(rawPath))
+                {
+                    return Results.BadRequest();
+                }
+
+                if (page.Full)
+                {
+                    await File.WriteAllTextAsync(Path.Combine(staging.FullName, $"{pageNum}.full"), "", ct);
+                }
+                else if (DraftStore.ActiveCorners(page) is { } corners)
+                {
+                    await File.WriteAllTextAsync(
+                        Path.Combine(staging.FullName, $"{pageNum}.corners.json"),
+                        JsonSerializer.Serialize(corners, JsonSerializerOptions.Web),
+                        ct);
+                }
+
+                var targetPath = Path.Combine(staging.FullName, pageNum + page.Extension);
+                if (page.Rotation is 90 or 180 or 270)
+                {
+                    var rawBytes = await File.ReadAllBytesAsync(rawPath, ct);
+                    var rotated = PhotoThumbnails.RotateImage(rawBytes, page.Extension, page.Rotation);
+                    if (rotated is null)
+                    {
+                        return Results.BadRequest();
+                    }
+
+                    await File.WriteAllBytesAsync(targetPath, rotated, ct);
+                }
+                else
+                {
+                    File.Copy(rawPath, targetPath, overwrite: true);
+                }
+
+                metadata.AlbumMessageIds.Add(pageNum);
+            }
+
+            if (isRedo)
+            {
+                if (queue.Status(id) is not null)
+                {
+                    return Results.Conflict();
+                }
+
+                foreach (var oldFile in Directory.EnumerateFiles(albumDir))
+                {
+                    var name = Path.GetFileName(oldFile);
+                    var ext = Path.GetExtension(name).ToLowerInvariant();
+                    if (ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".full" ||
+                        name.EndsWith(".corners.json", StringComparison.OrdinalIgnoreCase) ||
+                        name.EndsWith(".cropDecision.json", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, "failed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        File.Delete(oldFile);
+                    }
+                }
+
+                foreach (var cacheSubdir in new[] { "thumbs", "preview" })
+                {
+                    var sub = Path.Combine(albumDir, cacheSubdir);
+                    if (Directory.Exists(sub))
+                    {
+                        Directory.Delete(sub, true);
+                    }
+                }
+
+                foreach (var stagedFile in Directory.EnumerateFiles(staging.FullName))
+                {
+                    File.Move(stagedFile, Path.Combine(albumDir, Path.GetFileName(stagedFile)), overwrite: true);
+                }
+
+                await File.WriteAllTextAsync(Path.Combine(albumDir, "MetaData.json"),
+                    JsonSerializer.Serialize(metadata), ct);
+                AlbumStatusStore.Write(albumDir, AlbumStatusStore.CreateQueued(isRetry: true));
+                if (queue.Enqueue(new WorkItem(id, true)) < 0)
+                {
+                    return Results.Conflict();
+                }
+            }
+            else
+            {
+                await File.WriteAllTextAsync(Path.Combine(staging.FullName, "MetaData.json"),
+                    JsonSerializer.Serialize(metadata), ct);
+                AlbumStatusStore.Write(staging.FullName, AlbumStatusStore.CreateQueued(isRetry: false));
+                Directory.Move(staging.FullName, albumDir);
+                queue.Enqueue(new WorkItem(id, false));
+            }
+
+            _drafts.Delete(draftId);
+            return Results.Accepted(value: new { id });
+        }
+        finally
+        {
+            if (Directory.Exists(staging.FullName))
+            {
+                staging.Delete(true);
+            }
+        }
+    }
+
+    private IResult DeleteDraftAsync(string draftId)
+    {
+        _drafts.Delete(draftId);
+        return Results.NoContent();
     }
 
     private async Task<IResult> DetectAsync(HttpRequest request, CancellationToken ct)

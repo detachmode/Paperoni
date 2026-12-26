@@ -9,27 +9,25 @@ export interface Preset {
   recommended: boolean
   corners: Point[] | null
 }
-export interface Detection {
-  corners: Point[] | null
-  bestPreset: string | null
-  presets: Preset[]
-}
 export interface ScanPage {
-  file: File
-  url: string
-  originalUrl: string
-  previewUrl: string | null
-  croppedUrl?: string | null
+  id: string
+  bytes: number
   rotation: number
-  cropRev?: number
-  cropChosen?: boolean
-  full?: boolean
-  activePreset?: string | null
-  corners?: Point[] | null
-  detected?: Point[] | null
-  bestPreset?: string | null
-  presets?: Preset[]
-  detection?: Promise<Detection | null>
+  full: boolean
+  corners: Point[] | null
+  detected: Point[] | null
+  bestPreset: string | null
+  activePreset: string | null
+  presets: Preset[]
+  previewUrl: string
+  sourceUrl: string
+}
+export interface DraftResponse {
+  draftId: string
+  redoAlbumId: number | null
+  caption: string | null
+  keepOriginal: boolean
+  pages: ScanPage[]
 }
 
 // Scanner modules are imported after the studio mounts.

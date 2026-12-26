@@ -150,7 +150,6 @@ export async function renderCroppedPreview(sourceUrl: string, corners: Point[]) 
 
 export function rotatePageCorners(page: ScanPage) {
   if (page.corners) page.corners = rotatePoints90CW(page.corners)
-  if (page.aiCorners) page.aiCorners = rotatePoints90CW(page.aiCorners)
   if (page.detected) page.detected = rotatePoints90CW(page.detected)
   if (page.presets) {
     page.presets = page.presets.map((preset) => ({
@@ -238,99 +237,10 @@ function fitBox() {
   }
 }
 
-const aiEdges = $<HTMLButtonElement>('#aiEdges')
-let decision: AbortController | null = null
-
-function cancelDecision() {
-  decision?.abort()
-  decision = null
-  aiEdges.disabled = false
-  aiEdges.textContent = t('editor.aiEdges')
-}
-
-function decisionPreview(image: HTMLImageElement) {
-  const scale = Math.min(1, 768 / Math.max(image.naturalWidth, image.naturalHeight))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(image.naturalWidth * scale)
-  canvas.height = Math.round(image.naturalHeight * scale)
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return canvas
-}
-
-// Look for a sustained dark-to-light transition toward the paper along each AI edge.
-// Search in normalized coordinates so the same offsets work on a rotated preview.
-function refineCorners(canvas: HTMLCanvasElement, corners: Point[], image: HTMLImageElement) {
-  const { width, height } = canvas
-  const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height)
-  function light(x: number, y: number) {
-    const k = 4 * (Math.round(clamp(y) * (height - 1)) * width + Math.round(clamp(x) * (width - 1)))
-    return (data[k] + data[k + 1] + data[k + 2]) / 3
-  }
-
-  const lines = corners.map((a, i) => {
-    const b = corners[(i + 1) % 4]
-    const dx = b.x - a.x,
-      dy = b.y - a.y
-    const length = Math.hypot(dx, dy)
-    const nx = -dy / length,
-      ny = dx / length
-    const radius = Math.min(0.12, length / 4)
-    let best = 30,
-      start = 0,
-      end = 0
-    function score(u: number, v: number) {
-      let sum = 0
-      for (let j = 0; j < 48; j++) {
-        const t = 0.1 + (0.8 * j) / 47
-        const offset = u + t * (v - u)
-        const x = a.x + dx * t + nx * offset
-        const y = a.y + dy * t + ny * offset
-        // A narrow bright stripe next to the page should not count as paper.
-        const inside = Math.min(light(x + nx * 0.005, y + ny * 0.005), light(x + nx * 0.015, y + ny * 0.015))
-        const contrast = inside - light(x - nx * 0.005, y - ny * 0.005)
-        sum += Math.max(-100, Math.min(100, contrast))
-      }
-      const value = sum / 48 - 60 * (Math.abs(u) + Math.abs(v))
-      if (value > best) {
-        best = value
-        start = u
-        end = v
-      }
-    }
-    for (let u = -radius; u <= radius; u += 0.01) {
-      for (let v = -radius; v <= radius; v += 0.01) score(u, v)
-    }
-    const s = start,
-      e = end
-    for (let u = s - 0.01; u <= s + 0.01; u += 0.002) {
-      for (let v = e - 0.01; v <= e + 0.01; v += 0.002) score(u, v)
-    }
-    return {
-      x: a.x + nx * start,
-      y: a.y + ny * start,
-      dx: dx + nx * (end - start),
-      dy: dy + ny * (end - start),
-    }
-  })
-
-  const refined = corners.map((point, i) => {
-    const a = lines[(i + 3) % 4],
-      b = lines[i]
-    const cross = a.dx * b.dy - a.dy * b.dx
-    if (Math.abs(cross) < 1e-6) return point
-    const t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / cross
-    const x = clamp(a.x + t * a.dx),
-      y = clamp(a.y + t * a.dy)
-    return Math.hypot(x - point.x, y - point.y) <= 0.16 ? { x, y } : point
-  })
-  return valid(refined, image) ? refined : corners
-}
-
 let revision = 0
 const observer = new ResizeObserver(fitBox)
 
 function describePreset(page: ScanPage, presets: Preset[]) {
-  if (page.activePreset === 'ai') return t('editor.guideAi')
   if (page.activePreset === 'manual') return t('editor.guideManual')
   const found = presets?.find((p) => p.id === page.activePreset)
   if (found) {
@@ -346,7 +256,6 @@ export async function detectLocal(page: ScanPage) {
   page.detection ??= detect(page.file)
   const data = await page.detection
   if (page.presets !== undefined) return
-  page.decisionEnabled = data?.decisionEnabled
   page.detected = data?.corners || null
   page.bestPreset = data?.bestPreset || null
   page.presets = data?.presets || []
@@ -363,43 +272,8 @@ export async function detectLocal(page: ScanPage) {
   }
 }
 
-async function requestAi(image: HTMLImageElement, signal: AbortSignal) {
-  const canvas = decisionPreview(image)
-  const response = await fetch('/corners/decision', {
-    method: 'POST',
-    headers: { 'X-Paperoni': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: canvas.toDataURL('image/jpeg', 0.85) }),
-    signal,
-  })
-  if (response.status === 422) return null
-  if (!response.ok) throw new Error('NeuralWatt unavailable')
-  const { corners }: { corners: Point[] | null } = await response.json()
-  return corners && valid(corners, image) ? refineCorners(canvas, corners, image) : null
-}
-
-export async function detectBackground(page: ScanPage, signal: AbortSignal) {
-  const image = new Image()
-  image.src = page.originalUrl
-  await image.decode()
-  if (signal.aborted || !valid(fullPage, image)) return null
-  let corners = await requestAi(image, signal)
-  // Rotation can change while the original is being analyzed.
-  for (let angle = 0; angle < page.rotation; angle += 90) corners = rotatePoints90CW(corners)
-  return corners
-}
-
-export function updateAiButton(page: ScanPage) {
-  aiEdges.disabled = Boolean(page.aiJob)
-  aiEdges.textContent = page.aiJob ? t('editor.aiFinding') : t('editor.aiEdges')
-  aiEdges.setAttribute('aria-pressed', String(!page.full && page.activePreset === 'ai'))
-  aiEdges.title = page.aiCorners ? t('editor.aiEdgesSavedTitle') : t('editor.aiEdgesTitle')
-}
-
 export async function showPage(input: ScanPage | null, skip = false, onChange?: () => void) {
   const request = ++revision
-  cancelDecision()
-  aiEdges.hidden = true
-  aiEdges.onclick = null
   observer.disconnect()
   currentPoints = null
   lens.hidden = true
@@ -462,36 +336,7 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
     onChange?.()
   }
 
-  aiEdges.hidden = skip || !page.decisionEnabled || !valid(fullPage)
-  aiEdges.onclick = async () => {
-    if (page.aiCorners) {
-      selectPreset({ id: 'ai', corners: page.aiCorners })
-      return
-    }
-    if (!confirm(t('editor.confirmAi'))) return
-    decision = new AbortController()
-    const { signal } = decision
-    aiEdges.disabled = true
-    aiEdges.textContent = t('editor.aiFinding')
-    try {
-      const corners = await requestAi(photo, signal)
-      if (signal.aborted) return
-      if (!corners) {
-        $('#guide').textContent = t('editor.noCorners')
-        return
-      }
-      page.aiCorners = corners
-      selectPreset({ id: 'ai', corners })
-    } catch {
-      if (!signal.aborted) $('#guide').textContent = t('editor.aiUnavailable')
-    } finally {
-      if (!signal.aborted) cancelDecision()
-    }
-  }
-
   function renderPresetBar() {
-    cancelDecision()
-    updateAiButton(page)
     presetsBar.replaceChildren()
     if (skip) {
       presetsBar.hidden = true

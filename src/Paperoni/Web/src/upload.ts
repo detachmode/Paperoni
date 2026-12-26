@@ -1,8 +1,5 @@
 import type { Album } from './api'
 import {
-  detectBackground,
-  detectLocal,
-  updateAiButton,
   showPage,
   rotatePageCorners,
   getActiveCorners,
@@ -44,101 +41,6 @@ let cropPreviewTimer: number | undefined
 
 const camera = setupCamera()
 
-const autoAi = $<HTMLInputElement>('#autoAi')
-
-const aiQueue: { page: ScanPage; signal: AbortSignal }[] = []
-let localQueue = Promise.resolve()
-let aiRunning = 0
-
-function stopAi(page: ScanPage) {
-  page.aiJob?.abort()
-  page.aiJob = null
-}
-
-function applyAutomaticCrop(page: ScanPage) {
-  if (page.cropChosen || page.full) return
-  page.corners = page.aiCorners || null
-  page.activePreset = page.aiCorners ? 'ai' : page.bestPreset
-  refreshCropPreview(page)
-}
-
-async function analyzePage(page: ScanPage, signal: AbortSignal) {
-  try {
-    if (!page.decisionEnabled) return
-    const corners = await detectBackground(page, signal)
-    if (signal.aborted || !corners) return
-    page.aiCorners = corners
-    applyAutomaticCrop(page)
-  } catch {
-    // Keep the local crop available when the model or image decoder fails.
-  } finally {
-    if (!signal.aborted) {
-      page.aiJob = null
-      page.aiFailed = !page.aiCorners
-      if (editor.open && pages[index] === page) {
-        if (page.cropChosen) updateAiButton(page)
-        else syncEditorPage()
-      }
-      if (!dragState && !busy) renderStudio()
-    }
-  }
-}
-
-function runAiQueue() {
-  while (aiRunning < 2 && aiQueue.length) {
-    const { page, signal } = aiQueue.shift()!
-    if (signal.aborted) continue
-    aiRunning++
-    analyzePage(page, signal).finally(() => {
-      aiRunning--
-      runAiQueue()
-    })
-  }
-}
-
-function queueAi(added: ScanPage[]) {
-  if (!autoAi.checked || $('#autoAiRow').hidden) return
-  for (const page of added) {
-    if (page.aiJob || page.cropChosen || page.full) continue
-    if (page.aiCorners) {
-      applyAutomaticCrop(page)
-      continue
-    }
-    page.aiJob = new AbortController()
-    const { signal } = page.aiJob
-    // Local previews for later pages should not wait for earlier cloud requests.
-    localQueue = localQueue.then(async () => {
-      if (signal.aborted) return
-      await detectLocal(page)
-      if (signal.aborted) return
-      if (!page.cropChosen) refreshCropPreview(page)
-      aiQueue.push({ page, signal })
-      runAiQueue()
-    })
-  }
-}
-
-function syncAutomaticCrops() {
-  if (autoAi.checked) {
-    queueAi(pages)
-    for (const page of pages) {
-      if (page.cropChosen) refreshCropPreview(page)
-    }
-  } else {
-    for (const page of pages) {
-      stopAi(page)
-      page.aiFailed = false
-      if (!page.cropChosen && page.activePreset === 'ai') {
-        page.corners = null
-        page.activePreset = page.bestPreset
-      }
-      refreshCropPreview(page)
-    }
-  }
-  if (studio.open) renderStudio()
-  if (editor.open) syncEditorPage()
-}
-
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB'
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
@@ -158,7 +60,6 @@ function showError(text = '') {
 }
 
 function revokePageUrls(page: ScanPage) {
-  stopAi(page)
   if (page.previewUrl) URL.revokeObjectURL(page.previewUrl)
   if (page.croppedUrl) URL.revokeObjectURL(page.croppedUrl)
   if (page.originalUrl) URL.revokeObjectURL(page.originalUrl)
@@ -206,9 +107,6 @@ function triggerFlash() {
 function pageBadgeText(page: ScanPage) {
   const parts = []
   if (page.full) parts.push(t('studio.badgeFull'))
-  else if (page.aiJob && !page.cropChosen) parts.push(t('studio.badgeAiBusy'))
-  else if (page.aiFailed && !page.cropChosen) parts.push(t('studio.badgeLocal'))
-  else if (page.activePreset === 'ai') parts.push(t('studio.badgeAiEdges'))
   else if (page.activePreset === 'manual') parts.push(t('studio.badgeEdited'))
   else if (page.corners && page.activePreset) {
     const label = page.presets?.find((p) => p.id === page.activePreset)?.label
@@ -602,8 +500,6 @@ function renderStudio() {
   if (!busy) {
     if (full) setHint(t('studio.hintMaxPages'))
     else if (isLive) setHint(count > 0 ? t('studio.hintLiveMore') : t('studio.hintLiveFirst'))
-    else if (pages.some((page) => page.aiJob && !page.cropChosen)) setHint(t('studio.hintFindingAi'))
-    else if (current?.aiFailed && !current.cropChosen) setHint(t('studio.hintAiUnavailable'))
     else setHint('')
   }
 
@@ -783,7 +679,6 @@ async function add(files: File[], openReview = true) {
       await image.decode()
     }
     pages.push(...added)
-    queueAi(added)
     index = pages.length - 1
     if (openReview) {
       camera.stop(video)
@@ -847,7 +742,6 @@ async function snapLivePhoto() {
     }
     const url = URL.createObjectURL(file)
     pages.push({ file, url, originalUrl: url, previewUrl: null, rotation: 0 })
-    queueAi([pages[pages.length - 1]])
     index = pages.length - 1
     triggerFlash()
   } catch {
@@ -919,7 +813,6 @@ export function setupUpload(onUploaded: () => Promise<void>) {
         loaded.push({ file, url, originalUrl: url, previewUrl: null, croppedUrl: null, rotation: 0 })
       }
       pages.push(...loaded)
-      queueAi(loaded)
       index = 0
       renderStudio()
     } catch {
@@ -933,7 +826,6 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   async function submitAlbum() {
     if (!pages.length || busy || capturing) return
     camera.stop(video)
-    pages.forEach(stopAi)
     const body = new FormData()
     const caption = captionInput.value.trim()
     if (caption) body.append('caption', caption)
@@ -965,7 +857,6 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     index = 0
     redoAlbumId = null
     captionInput.value = ''
-    autoAi.disabled = false
     studioMode = 'review'
     if (discardDialog.open) discardDialog.close()
     if (editor.open) editor.close()
@@ -1093,7 +984,6 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   return {
     openRedo,
     launchCamera,
-    syncAutomaticCrops,
     stage(files: File[], trigger: HTMLElement | null) {
       if (trigger) lastTrigger = trigger
       return add(files, true)

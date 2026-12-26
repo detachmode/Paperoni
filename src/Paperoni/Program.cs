@@ -42,7 +42,7 @@ var smokeTestInPipeline = builder.Configuration.GetValue("SmokeTestInPipeline", 
 builder.Services.AddDiagnostics(builder.Configuration);
 builder.Services.AddDaemonAlbumProcessor(builder.Configuration);
 
-if (!smokeTestInPipeline && builder.Configuration.GetValue("Telegram:Enabled", true))
+if (!smokeTestInPipeline && builder.Configuration.IsTelegramEnabled())
 {
     builder.Services.AddTelegramPhotoAlbumCollector(builder.Configuration);
 }

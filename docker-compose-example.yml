@@ -7,7 +7,9 @@ services:
     environment:
       Web__Container: "true"
       DOTNET_gcServer: "0"
-      Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
+      Telegram__Enabled: "false"
+      # To add Telegram, set Telegram__Enabled to "true" and uncomment the next line.
+      # Telegram__BotToken: "${Telegram__BotToken:?Telegram__BotToken is required}"
 
       # Local LLM endpoint (example: llama.cpp server)
       Ai__Endpoint: "http://host.docker.internal:2276"

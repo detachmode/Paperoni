@@ -7,6 +7,10 @@ namespace Paperoni.Telegram;
 
 public static class DependencyInjection
 {
+    public static bool IsTelegramEnabled(this IConfiguration configuration) =>
+        configuration.GetValue<bool?>("Telegram:Enabled")
+        ?? !string.IsNullOrWhiteSpace(configuration["Telegram:BotToken"]);
+
     public static IServiceCollection AddTelegramClient(this IServiceCollection collection,
         IConfiguration configuration, bool logConfig = true)
     {

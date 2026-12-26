@@ -27,8 +27,6 @@ export interface Album {
 export interface Config {
   summaryModel: string | null
   chatModel: string | null
-  decisionEnabled: boolean
-  decisionModel: string | null
 }
 export type Format = 'pdf' | 'md' | 'photos' | 'logs'
 export type OpenAlbum = (album: Album, format: Format, trigger: HTMLElement) => void

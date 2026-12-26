@@ -164,16 +164,6 @@ All settings are configured via environment variables or `appsettings.json`. Use
 | `PaperoniWorkingDirectory` | system temp | Root for per-album working directories |
 | `Diagnostics__LogPath` | working directory | Log file directory |
 
-### NeuralWatt crop selection
-
-With `Ai__Endpoint=https://api.neuralwatt.com/v1` and `Ai__ApiKey` configured, **AI edges** works even when local detection finds no usable outline. After confirmation, Paperoni sends one reduced JPEG of the current page (up to 768 pixels on the long side) to NeuralWatt. This preview includes document content and the request can incur charges.
-
-Enable **Scan settings → Automatic AI edges** to send reduced previews automatically for current and newly added pages, including camera captures and reopened albums. This setting starts off and is saved in the current browser. Paperoni shows the local result first and runs up to two AI requests at a time. A successful result updates untouched pages. Manual edits, preset selections and **Full** take priority. Use **Reset** for the local crop or **AI edges** to reuse the saved AI crop.
-
-Turning off automatic detection stops pending requests and restores the local crop on automatically cropped pages. **Keep full pages** suspends detection for the album. Sending an album uses the crops available at that moment.
-
-Paperoni asks `bison-1` for eight coordinate choices through the [Decisions API](https://portal.neuralwatt.com/docs/api/systemone). Each corner has an x and y value from 0 to 1 in steps of 0.01, measured from the top left. The editor refines the outline using nearby contrast and lets you adjust the result. Review the edges before tapping **Done**. This only affects the current page and leaves `Ai__Model` and automatic processing unchanged.
-
 ## Pipeline Script
 
 Processing behaviour is defined by a C# script (`.csx`). The script controls:

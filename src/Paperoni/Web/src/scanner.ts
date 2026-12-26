@@ -51,20 +51,6 @@ export function choose(event: ChangeEvent<HTMLInputElement>) {
       .then((s) => s.stage(files, trigger))
       .catch(failed)
 }
-const autoKey = 'paperoni-auto-ai-edges'
-export function autoEnabled() {
-  try {
-    return localStorage.getItem(autoKey) === 'on'
-  } catch {
-    return false
-  }
-}
-export function setAuto(enabled: boolean) {
-  try {
-    localStorage.setItem(autoKey, enabled ? 'on' : 'off')
-  } catch {}
-  void scanner?.then((s) => s.syncAutomaticCrops()).catch(failed)
-}
 export function useDrop() {
   const [dragging, setDragging] = useState(false)
   useEffect(() => {

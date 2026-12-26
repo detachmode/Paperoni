@@ -18,11 +18,11 @@ const album: Album = {
   archived: false,
   report: null,
 }
-const image = 'public/icon-512.png'
+const image = '../../../test/Paperoni.Ai.Tests/Images/example-doc.png'
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/config', (r) =>
-    r.fulfill({ json: { summaryModel: 'summary', chatModel: 'chat', decisionEnabled: false } }),
+    r.fulfill({ json: { summaryModel: 'summary', chatModel: 'chat' } }),
   )
   await page.route('**/albums', (r) =>
     r.fulfill({

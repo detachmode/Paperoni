@@ -59,7 +59,7 @@ internal static class WorkerEntrypoint
         builder.Services.AddAlbumWorkerServices(builder.Configuration, logConfig: false);
         builder.Services.AddImageProcessing(builder.Configuration);
 
-        if (!smokeTestInPipeline && item.MessageId > 0 && builder.Configuration.GetValue("Telegram:Enabled", true))
+        if (!smokeTestInPipeline && item.MessageId > 0 && builder.Configuration.IsTelegramEnabled())
         {
             builder.Services.AddTelegramClient(builder.Configuration, logConfig: false);
         }

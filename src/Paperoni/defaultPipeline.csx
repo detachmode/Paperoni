@@ -149,35 +149,30 @@ string GetFilename(AiResponse response)
 string YamlQuote(string value) =>
     "\"" + value.Trim().Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
+string OptionalField(string key, string? value) =>
+    string.IsNullOrWhiteSpace(value) ? "" : $"\n{key}: {value.Trim()}";
+
 string Format(AiResponse response)
 {
-    var filename = BuildFilename(response);
-    var normalizedArea = ValidAreas.FirstOrDefault(a => a.Equals(response.Area.Trim(), StringComparison.OrdinalIgnoreCase))
-        ?? response.Area.Trim();
-    var normalizedImportance = response.Importance.Trim().ToLowerInvariant();
-    var tagList = string.Join("\n",
-        (response.Tags ?? [])
-            .Select(t => t.Trim().ToLowerInvariant().Replace(" ", "-"))
-            .Where(t => !string.IsNullOrEmpty(t))
-            .Distinct()
-            .Select(t => $"  - {YamlQuote(t)}"));
-    var documentDateLine = string.IsNullOrWhiteSpace(response.DocumentDate)
-        ? ""
-        : $"\ndocument_date: {response.DocumentDate.Trim()}";
-    var amountLine = response.Amount.HasValue
-        ? $"\namount: {response.Amount.Value.ToString("F2", CultureInfo.InvariantCulture)}"
-        : "";
+    var area = ValidAreas.First(a => a.Equals(response.Area.Trim(), StringComparison.OrdinalIgnoreCase));
+    var tags = response.Tags
+        .Select(tag => tag.Trim().ToLowerInvariant().Replace(' ', '-'))
+        .Distinct()
+        .Select(tag => $"  - {YamlQuote(tag)}");
+
+    var date = OptionalField("document_date", response.DocumentDate);
+    var amount = OptionalField("amount", response.Amount?.ToString("F2", CultureInfo.InvariantCulture));
 
     return $"""
 ---
-pdf: "[[{filename}.pdf]]"
+pdf: "[[{BuildFilename(response)}.pdf]]"
 counterparty: {YamlQuote(response.Counterparty)}
 document_type: {YamlQuote(response.DocumentType)}
-importance: {normalizedImportance}{documentDateLine}{amountLine}
+importance: {response.Importance.Trim().ToLowerInvariant()}{date}{amount}
 parent:
-  - "[[{normalizedArea}]]"
+  - "[[{area}]]"
 tags:
-{tagList}
+{string.Join("\n", tags)}
 ---
 
 {response.MarkdownBody.Trim()}

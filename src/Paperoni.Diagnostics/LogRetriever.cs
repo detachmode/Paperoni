@@ -19,13 +19,15 @@ internal sealed class LogRetriever(WorkingDirectory workingDirectory) : ILogRetr
         var logEntries = new List<(DateTime Timestamp, string Line)>();
         var traceEntries = new List<(DateTime Timestamp, string Line)>();
 
-        // 1. Collect per-album log lines from album.log (max 30)
+        // 1. Collect per-album log entries from album.log (max 30, preserving multi-line entries)
         var albumLogPath = Path.Combine(albumDir, AlbumFiles.AlbumLog);
         if (File.Exists(albumLogPath))
         {
-            foreach (var line in ReadLinesShared(albumLogPath).Reverse().Take(30))
+            var grouped = ReadLogEntries(albumLogPath);
+            var start = Math.Max(0, grouped.Count - 30);
+            for (var i = start; i < grouped.Count; i++)
             {
-                logEntries.Add(ParseAndReconstructLogLine(line));
+                logEntries.Add(grouped[i]);
             }
         }
 
@@ -60,6 +62,36 @@ internal sealed class LogRetriever(WorkingDirectory workingDirectory) : ILogRetr
         return string.Join("\n", lines);
     }
 
+    private static List<(DateTime Timestamp, string Line)> ReadLogEntries(string path)
+    {
+        var entries = new List<(DateTime Timestamp, string Line)>();
+        foreach (var line in ReadLinesShared(path))
+        {
+            var match = s_timestampRegex.Match(line);
+            if (match.Success &&
+                DateTime.TryParseExact(match.Value, TimestampFormat, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var timestamp))
+            {
+                var ts = timestamp.ToString(TimeOnlyFormat);
+                var rest = line[(match.Index + match.Length)..];
+                var trimmed = rest.TrimStart();
+                var content = trimmed.Length >= 2 ? trimmed[2..] : string.Empty;
+                entries.Add((timestamp, $"{ts}  {content}"));
+            }
+            else if (entries.Count > 0)
+            {
+                var last = entries[^1];
+                entries[^1] = (last.Timestamp, last.Line + "\n" + line);
+            }
+            else
+            {
+                entries.Add((DateTime.MaxValue, line));
+            }
+        }
+
+        return entries;
+    }
+
     private static IEnumerable<string> ReadLinesShared(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -68,29 +100,6 @@ internal sealed class LogRetriever(WorkingDirectory workingDirectory) : ILogRetr
         {
             yield return line;
         }
-    }
-
-    private static (DateTime Timestamp, string Line) ParseAndReconstructLogLine(string line)
-    {
-        var match = s_timestampRegex.Match(line);
-        if (!match.Success)
-        {
-            return (DateTime.MaxValue, line);
-        }
-
-        if (!DateTime.TryParseExact(match.Value, TimestampFormat, CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var timestamp))
-        {
-            return (DateTime.MaxValue, line);
-        }
-
-        var ts = timestamp.ToString(TimeOnlyFormat);
-        var rest = line[(match.Index + match.Length)..];
-
-        var trimmed = rest.TrimStart();
-        var content = trimmed.Length >= 2 ? trimmed[2..] : string.Empty;
-
-        return (timestamp, $"{ts}  {content}");
     }
 
     private static (DateTime Timestamp, string Line) ParseAndReconstructTraceLine(string line)

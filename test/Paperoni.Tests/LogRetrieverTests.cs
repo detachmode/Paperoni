@@ -81,4 +81,28 @@ public class LogRetrieverTests : IDisposable
 
         Assert.False(Directory.Exists(workingDirectory.GetAlbumDirectory(99)));
     }
+
+    [Fact]
+    public void GetLogContent_KeepsMultilineLogEntriesAttachedInOrder()
+    {
+        var (workingDirectory, retriever) = CreateRetriever();
+        var albumDir = workingDirectory.RequireWorkingDirectory(5);
+        File.WriteAllLines(Path.Combine(albumDir, AlbumFiles.AlbumLog),
+        [
+            "[2026-12-27 23:04:48.239] [INF] {",
+            "  \"Title\": \"Test\"",
+            "}",
+            "[2026-12-27 23:04:48.527] [INF] ✅ Processing complete"
+        ]);
+
+        var content = retriever.GetLogContent(5);
+
+        var openBrace = content.IndexOf("[INF] {", StringComparison.Ordinal);
+        var titleLine = content.IndexOf("\"Title\": \"Test\"", StringComparison.Ordinal);
+        var closeBrace = content.IndexOf("\n}\n", StringComparison.Ordinal);
+        var completeLine = content.IndexOf("✅ Processing complete", StringComparison.Ordinal);
+
+        Assert.True(openBrace >= 0 && titleLine > openBrace && closeBrace > titleLine && completeLine > closeBrace,
+            $"Multi-line log entry was scrambled:\n{content}");
+    }
 }

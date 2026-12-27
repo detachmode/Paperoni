@@ -12,8 +12,15 @@ public sealed class SecurityAndAccessTests : IAsyncLifetime
 {
     private readonly WebFixture _web = new();
 
-    public Task InitializeAsync() => _web.InitializeAsync();
-    public Task DisposeAsync() => _web.StopAsync();
+    public Task InitializeAsync()
+    {
+        return _web.InitializeAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        return _web.StopAsync();
+    }
 
     [Fact]
     public async Task OnlyExactAllowedHostsCanLoadDashboard()
@@ -52,7 +59,8 @@ public sealed class SecurityAndAccessTests : IAsyncLifetime
     {
         Assert.Equal(HttpStatusCode.NotFound, (await _web.Client.GetAsync("/albums/999/pdf")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _web.Client.DeleteAsync("/albums/999")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await _web.Client.GetAsync("/chat/document?name=..%2Finvoice")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _web.Client.GetAsync("/chat/document?name=..%2Finvoice")).StatusCode);
 
         using var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
@@ -114,7 +122,8 @@ public sealed class SecurityAndAccessTests : IAsyncLifetime
         }
         finally
         {
-            File.SetUnixFileMode(_web.Output, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(_web.Output,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         Assert.True(Directory.Exists(working));

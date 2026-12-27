@@ -12,7 +12,8 @@ internal static class EmbeddedAssets
         app.MapGet("/theme.js", () => Asset("Web.theme.js", MediaTypes.JavaScript));
         app.MapGet("/assets/{file}", Bundle);
         app.MapGet("/pdf.min.mjs", (HttpContext ctx) => CachedAsset("Web.pdf.min.mjs", MediaTypes.JavaScript, ctx));
-        app.MapGet("/pdf.worker.min.mjs", (HttpContext ctx) => CachedAsset("Web.pdf.worker.min.mjs", MediaTypes.JavaScript, ctx));
+        app.MapGet("/pdf.worker.min.mjs",
+            (HttpContext ctx) => CachedAsset("Web.pdf.worker.min.mjs", MediaTypes.JavaScript, ctx));
         app.MapGet("/manifest.webmanifest", () => Asset("Web.manifest.webmanifest", MediaTypes.WebManifest));
         app.MapGet("/icon.svg", () => Asset("icon.svg", MediaTypes.Svg));
     }
@@ -62,6 +63,7 @@ internal static class EmbeddedAssets
         {
             headers.ContentEncoding = encoding;
         }
+
         return Results.Stream(stream, type);
     }
 

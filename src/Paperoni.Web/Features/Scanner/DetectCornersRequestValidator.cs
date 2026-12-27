@@ -10,6 +10,7 @@ internal sealed class DetectCornersRequestValidator : AbstractValidator<DetectCo
         RuleFor(x => x.ImageBytes)
             .NotNull()
             .Must(bytes => bytes.Length is >= UploadLimits.MinImageHeaderBytes and <= UploadLimits.MaxImageBytes)
-            .WithMessage($"Image must be between {UploadLimits.MinImageHeaderBytes} bytes and {UploadLimits.MaxImageBytes} bytes.");
+            .WithMessage(
+                $"Image must be between {UploadLimits.MinImageHeaderBytes} bytes and {UploadLimits.MaxImageBytes} bytes.");
     }
 }

@@ -21,11 +21,15 @@ public class AiSettings
     public string? EffectiveChatModel => NullIfBlank(ChatModel) ?? EffectiveModel;
     public string? EffectiveChatApiKey => NullIfBlank(ChatApiKey) ?? NullIfBlank(ApiKey);
 
-    internal static bool IsLocalEndpoint(Uri uri) =>
-        uri.IsLoopback ||
-        string.Equals(uri.Host, "0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(uri.Host, "host.docker.internal", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsLocalEndpoint(Uri uri)
+    {
+        return uri.IsLoopback ||
+               string.Equals(uri.Host, "0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(uri.Host, "host.docker.internal", StringComparison.OrdinalIgnoreCase);
+    }
 
-    private static string? NullIfBlank(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? NullIfBlank(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
 }

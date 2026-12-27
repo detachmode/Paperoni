@@ -9,10 +9,13 @@ internal sealed record OpenCvDetectionResult(
     double AreaRatio,
     string Reason)
 {
-    public static OpenCvDetectionResult None(string reason) => new(
-        null,
-        CropDetectionConfidence.Low,
-        0,
-        0,
-        reason);
+    public static OpenCvDetectionResult None(string reason)
+    {
+        return new OpenCvDetectionResult(
+            null,
+            CropDetectionConfidence.Low,
+            0,
+            0,
+            reason);
+    }
 }

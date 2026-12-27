@@ -49,10 +49,7 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
         var processPath = Environment.ProcessPath
                           ?? throw new InvalidOperationException("Unable to determine current executable path.");
 
-        var psi = new ProcessStartInfo(processPath)
-        {
-            UseShellExecute = false
-        };
+        var psi = new ProcessStartInfo(processPath) { UseShellExecute = false };
 
         var exeName = Path.GetFileNameWithoutExtension(processPath);
         if (exeName.Equals(DotnetHostName, StringComparison.OrdinalIgnoreCase))
@@ -87,7 +84,7 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
         {
             if (!process.HasExited)
             {
-                process.Kill(entireProcessTree: true);
+                process.Kill(true);
             }
         }
         catch

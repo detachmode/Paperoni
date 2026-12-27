@@ -1,36 +1,36 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <GitSha Condition="'$(GitSha)' == ''">unknown</GitSha>
+  </PropertyGroup>
+
+  <Target Name="GenerateVersionInfo" BeforeTargets="CoreCompile">
     <PropertyGroup>
-        <GitSha Condition="'$(GitSha)' == ''">unknown</GitSha>
+      <VersionInfoFile>$(IntermediateOutputPath)VersionInfo.g.cs</VersionInfoFile>
+      <BuildTimeUtc>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</BuildTimeUtc>
     </PropertyGroup>
-
-    <Target Name="GenerateVersionInfo" BeforeTargets="CoreCompile">
-        <PropertyGroup>
-            <VersionInfoFile>$(IntermediateOutputPath)VersionInfo.g.cs</VersionInfoFile>
-            <BuildTimeUtc>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</BuildTimeUtc>
-        </PropertyGroup>
-        <ItemGroup>
-            <VersionInfoLine Include="// &lt;auto-generated/&gt;" />
-            <VersionInfoLine Include="namespace Paperoni.Contract%3b" />
-            <VersionInfoLine Include="public static class VersionInfo" />
-            <VersionInfoLine Include="{" />
-            <VersionInfoLine Include="    public const string Version = &quot;$(Version)&quot;%3b" />
-            <VersionInfoLine Include="    public const string CommitSha = &quot;$(GitSha)&quot;%3b" />
-            <VersionInfoLine Include="    public const string BuildTime = &quot;$(BuildTimeUtc)&quot;%3b" />
-            <VersionInfoLine Include="}" />
-        </ItemGroup>
-        <WriteLinesToFile
-            File="$(VersionInfoFile)"
-            Lines="@(VersionInfoLine)"
-            Overwrite="true" />
-        <ItemGroup>
-            <Compile Include="$(VersionInfoFile)" />
-        </ItemGroup>
-    </Target>
-
     <ItemGroup>
-      <PackageReference Include="FluentValidation" />
-      <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+      <VersionInfoLine Include="// &lt;auto-generated/&gt;"/>
+      <VersionInfoLine Include="namespace Paperoni.Contract%3b"/>
+      <VersionInfoLine Include="public static class VersionInfo"/>
+      <VersionInfoLine Include="{"/>
+      <VersionInfoLine Include="    public const string Version = &quot;$(Version)&quot;%3b"/>
+      <VersionInfoLine Include="    public const string CommitSha = &quot;$(GitSha)&quot;%3b"/>
+      <VersionInfoLine Include="    public const string BuildTime = &quot;$(BuildTimeUtc)&quot;%3b"/>
+      <VersionInfoLine Include="}"/>
     </ItemGroup>
+    <WriteLinesToFile
+      File="$(VersionInfoFile)"
+      Lines="@(VersionInfoLine)"
+      Overwrite="true"/>
+    <ItemGroup>
+      <Compile Include="$(VersionInfoFile)"/>
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation"/>
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions"/>
+  </ItemGroup>
 
 </Project>

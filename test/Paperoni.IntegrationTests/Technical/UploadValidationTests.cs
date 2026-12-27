@@ -11,8 +11,15 @@ public sealed class UploadValidationTests : IAsyncLifetime
 {
     private readonly WebFixture _web = new();
 
-    public Task InitializeAsync() => _web.InitializeAsync();
-    public Task DisposeAsync() => _web.StopAsync();
+    public Task InitializeAsync()
+    {
+        return _web.InitializeAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        return _web.StopAsync();
+    }
 
     [Theory]
     [InlineData("invalid")]
@@ -48,7 +55,8 @@ public sealed class UploadValidationTests : IAsyncLifetime
                 break;
             case "oversize-caption":
                 form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
-                form.Add(new StringContent(JsonSerializer.Serialize(new { caption = new string('a', 2001) })), "metadata");
+                form.Add(new StringContent(JsonSerializer.Serialize(new { caption = new string('a', 2001) })),
+                    "metadata");
                 break;
             case "invalid-image":
                 form.Add(new ByteArrayContent([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), "files", "fake.png");
@@ -83,13 +91,14 @@ public sealed class UploadValidationTests : IAsyncLifetime
 
         var albums = await _web.Client.GetFromJsonAsync<JsonElement[]>("/albums");
         Assert.NotNull(albums);
-        Assert.True(albums.Single(a => a.GetProperty("id").GetInt32() == _web.AlbumId).GetProperty("keepOriginal").GetBoolean());
+        Assert.True(albums.Single(a => a.GetProperty("id").GetInt32() == _web.AlbumId).GetProperty("keepOriginal")
+            .GetBoolean());
     }
 
     /// <summary>
-    /// ASP.NET Core defaults to a 30 MB multipart body limit; Paperoni raises it so large
-    /// multi-page scans succeed. Pages must be sent to the AI in upload order (not filename
-    /// order, hence z.png before a.png), capped at Ai:MaxPages (2), while the PDF keeps all pages.
+    ///     ASP.NET Core defaults to a 30 MB multipart body limit; Paperoni raises it so large
+    ///     multi-page scans succeed. Pages must be sent to the AI in upload order (not filename
+    ///     order, hence z.png before a.png), capped at Ai:MaxPages (2), while the PDF keeps all pages.
     /// </summary>
     [Fact]
     public async Task LargeUploadOverAspNetDefaultLimitPreservesPageOrderAndLimitsAiPages()

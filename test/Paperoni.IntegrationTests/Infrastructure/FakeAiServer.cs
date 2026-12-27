@@ -12,8 +12,6 @@ internal sealed class FakeAiServer : IAsyncDisposable
 {
     private readonly WebApplication _app;
     private readonly ConcurrentQueue<Func<CancellationToken, Task<string>>> _replies = new();
-    public ConcurrentQueue<JsonElement> Requests { get; } = new();
-    public string Endpoint => _app.Urls.Single() + "/v1";
 
     public FakeAiServer()
     {
@@ -25,11 +23,29 @@ internal sealed class FakeAiServer : IAsyncDisposable
         _app.MapPost("/v1/chat/completions", StreamAsync);
     }
 
-    public Task StartAsync() => _app.StartAsync();
+    public ConcurrentQueue<JsonElement> Requests { get; } = new();
+    public string Endpoint => _app.Urls.Single() + "/v1";
 
-    public void Reply(string title, string markdownBody = "Order details") => ReplyRaw(Note(title, markdownBody));
+    public async ValueTask DisposeAsync()
+    {
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
 
-    public void ReplyRaw(string content) => _replies.Enqueue(_ => Task.FromResult(content));
+    public Task StartAsync()
+    {
+        return _app.StartAsync();
+    }
+
+    public void Reply(string title, string markdownBody = "Order details")
+    {
+        ReplyRaw(Note(title, markdownBody));
+    }
+
+    public void ReplyRaw(string content)
+    {
+        _replies.Enqueue(_ => Task.FromResult(content));
+    }
 
     public TaskCompletionSource HoldReply(string title)
     {
@@ -42,12 +58,10 @@ internal sealed class FakeAiServer : IAsyncDisposable
         return release;
     }
 
-    private static string Note(string title, string markdownBody = "Order details") => JsonSerializer.Serialize(new
+    private static string Note(string title, string markdownBody = "Order details")
     {
-        Title = title,
-        Summary = "Order summary",
-        MarkdownBody = markdownBody
-    });
+        return JsonSerializer.Serialize(new { Title = title, Summary = "Order summary", MarkdownBody = markdownBody });
+    }
 
     private async Task StreamAsync(HttpContext context)
     {
@@ -63,6 +77,7 @@ internal sealed class FakeAiServer : IAsyncDisposable
 
         var content = await reply(ct);
         context.Response.ContentType = "text/event-stream";
+
         async Task Chunk(object delta, string? finish = null)
         {
             var json = JsonSerializer.Serialize(new
@@ -82,11 +97,5 @@ internal sealed class FakeAiServer : IAsyncDisposable
         await Chunk(new { content = content[middle..] });
         await Chunk(new { }, "stop");
         await context.Response.WriteAsync("data: [DONE]\n\n", ct);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await _app.StopAsync();
-        await _app.DisposeAsync();
     }
 }

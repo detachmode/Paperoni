@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.AI;
 
 namespace Paperoni.Shared;
@@ -9,17 +10,6 @@ internal sealed class FakeChatClient : IChatClient
     public Func<IEnumerable<ChatMessage>, ChatOptions?, ChatResponse>? Handler { get; set; }
     public DataContent[] LastImages { get; private set; } = [];
     public int InvocationCount { get; private set; }
-
-    private string GetResponseJson()
-    {
-        if (Responses.Count > 0)
-        {
-            var index = Math.Min(InvocationCount, Responses.Count - 1);
-            return Responses[index];
-        }
-
-        return """{"Title":"Lorem Ipsum","Summary":"Fake summary for testing","MarkdownBody":"Fake AI summary for testing."}""";
-    }
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> chatMessages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -43,7 +33,7 @@ internal sealed class FakeChatClient : IChatClient
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> chatMessages,
         ChatOptions? options = null,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         if (ShouldThrow)
         {
@@ -54,15 +44,31 @@ internal sealed class FakeChatClient : IChatClient
         InvocationCount++;
 
         LastImages = chatMessages.SelectMany(m => m.Contents).OfType<DataContent>().ToArray();
-        yield return new ChatResponseUpdate(ChatRole.Assistant, new List<AIContent>
-        {
-            new TextReasoningContent("some fake thoughts")
-        });
+        yield return new ChatResponseUpdate(ChatRole.Assistant,
+            new List<AIContent> { new TextReasoningContent("some fake thoughts") });
 
         yield return new ChatResponseUpdate(ChatRole.Assistant, responseJson);
         await Task.CompletedTask;
     }
 
-    public object? GetService(Type serviceType, object? serviceId = null) => null;
-    public void Dispose() { }
+    public object? GetService(Type serviceType, object? serviceId = null)
+    {
+        return null;
+    }
+
+    public void Dispose()
+    {
+    }
+
+    private string GetResponseJson()
+    {
+        if (Responses.Count > 0)
+        {
+            var index = Math.Min(InvocationCount, Responses.Count - 1);
+            return Responses[index];
+        }
+
+        return
+            """{"Title":"Lorem Ipsum","Summary":"Fake summary for testing","MarkdownBody":"Fake AI summary for testing."}""";
+    }
 }

@@ -15,15 +15,24 @@ public sealed class DaemonHooks(DaemonScenario state, ITestOutputHelper output)
     }
 
     [AfterScenario("daemon")]
-    public async Task StopAsync() => await state.App.DisposeAsync();
+    public async Task StopAsync()
+    {
+        await state.App.DisposeAsync();
+    }
 }
 
 [Binding]
 public sealed class WebHooks(WebFixture web)
 {
     [BeforeScenario("web")]
-    public Task StartAsync() => web.InitializeAsync();
+    public Task StartAsync()
+    {
+        return web.InitializeAsync();
+    }
 
     [AfterScenario("web")]
-    public Task StopAsync() => web.StopAsync();
+    public Task StopAsync()
+    {
+        return web.StopAsync();
+    }
 }

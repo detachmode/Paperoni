@@ -30,7 +30,9 @@ internal sealed class AlbumWebServer(
     {
         var address = !string.IsNullOrWhiteSpace(settings.Address)
             ? IPAddress.Parse(settings.Address)
-            : settings.Container ? IPAddress.Any : IPAddress.Loopback;
+            : settings.Container
+                ? IPAddress.Any
+                : IPAddress.Loopback;
         await using var app = Build(settings.Port, address);
         await app.RunAsync(stoppingToken);
     }

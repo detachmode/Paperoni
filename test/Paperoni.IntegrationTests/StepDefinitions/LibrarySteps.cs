@@ -4,6 +4,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Writer;
 
 namespace Paperoni.IntegrationTests.StepDefinitions;
 
@@ -11,12 +13,12 @@ namespace Paperoni.IntegrationTests.StepDefinitions;
 public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
 {
     private const string RenamedNoteName = "2024-06-07 Café & Tea";
-    private string _working = "";
-    private string _archivedUrl = "";
-    private string _noteUrl = "";
     private JsonElement _archived;
-    private JsonElement[] _rows = [];
+    private string _archivedUrl = "";
     private JsonElement[] _matches = [];
+    private string _noteUrl = "";
+    private JsonElement[] _rows = [];
+    private string _working = "";
 
     [Then("searching the library for {string} finds only this document")]
     public async Task DaemonSearchFindsOnlyThisDocumentAsync(string query)
@@ -28,7 +30,8 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     [Given("working directory retention is {int} days")]
     public void WorkingDirectoryRetentionIs(int days)
     {
-        var configured = web.Services.GetRequiredService<IConfiguration>()["AlbumProcessing:WorkingDirectoryRetentionDays"];
+        var configured =
+            web.Services.GetRequiredService<IConfiguration>()["AlbumProcessing:WorkingDirectoryRetentionDays"];
         Assert.Equal(days.ToString(), configured);
     }
 
@@ -54,10 +57,16 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     }
 
     [When("{int} days pass")]
-    public void DaysPass(int days) => web.Clock.Advance(TimeSpan.FromDays(days));
+    public void DaysPass(int days)
+    {
+        web.Clock.Advance(TimeSpan.FromDays(days));
+    }
 
     [When("automatic cleanup runs")]
-    public Task AutomaticCleanupRunsAsync() => web.RunCleanupAsync();
+    public Task AutomaticCleanupRunsAsync()
+    {
+        return web.RunCleanupAsync();
+    }
 
     [Then("the library lists the letter as archived")]
     public async Task ListedAsArchivedAsync()
@@ -69,16 +78,22 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     }
 
     [Then("the archived letter can still be downloaded as PDF")]
-    public async Task ArchivedPdfDownloadableAsync() =>
+    public async Task ArchivedPdfDownloadableAsync()
+    {
         Assert.Equal("PDF", await web.Client.GetStringAsync(_archivedUrl + "/pdf"));
+    }
 
     [Then("the archived letter can still be downloaded as Markdown")]
-    public async Task ArchivedMarkdownDownloadableAsync() =>
+    public async Task ArchivedMarkdownDownloadableAsync()
+    {
         Assert.Equal("# Contents", await web.Client.GetStringAsync(_archivedUrl + "/md?download=true"));
+    }
 
     [Then("the archived letter can still be previewed as HTML")]
-    public async Task ArchivedHtmlPreviewableAsync() =>
+    public async Task ArchivedHtmlPreviewableAsync()
+    {
         Assert.Contains("<h1>Contents</h1>", await web.Client.GetStringAsync(_archivedUrl + "/md"));
+    }
 
     [Then("the archived letter has no source photos")]
     public void ArchivedLetterHasNoPhotos()
@@ -88,17 +103,19 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     }
 
     [Then("logs are no longer available for the archived letter")]
-    public async Task ArchivedLetterHasNoLogsAsync() =>
+    public async Task ArchivedLetterHasNoLogsAsync()
+    {
         Assert.Equal(HttpStatusCode.NotFound, (await web.Client.GetAsync(_archivedUrl + "/logs")).StatusCode);
+    }
 
     [Given("an archived document with a 3-page PDF")]
     public async Task ArchivedThreePagePdfAsync()
     {
         Directory.CreateDirectory(web.Output);
-        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
-        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
-        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
-        builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+        var builder = new PdfDocumentBuilder();
+        builder.AddPage(PageSize.A4);
+        builder.AddPage(PageSize.A4);
+        builder.AddPage(PageSize.A4);
         await File.WriteAllBytesAsync(Path.Combine(web.Output, "2026-04-01 MultiPage.pdf"), builder.Build());
         await File.WriteAllTextAsync(Path.Combine(web.Output, "2026-04-01 MultiPage.md"), "# MultiPage");
     }
@@ -150,7 +167,10 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     }
 
     [Then("no documents match the search")]
-    public void NoSearchMatches() => Assert.Empty(_matches);
+    public void NoSearchMatches()
+    {
+        Assert.Empty(_matches);
+    }
 
     [Given("a renamed dated note linking to an old PDF alongside unpaired files")]
     public async Task RenamedNoteAndUnpairedFilesAsync()
@@ -179,7 +199,8 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     {
         var pdf = _rows.Single(row => row.GetProperty("name").GetString() == "Solo");
         Assert.False(pdf.GetProperty("hasMarkdown").GetBoolean());
-        Assert.Equal(HttpStatusCode.NotFound, (await web.Client.GetAsync("/albums/" + pdf.GetProperty("id").GetString() + "/md")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await web.Client.GetAsync("/albums/" + pdf.GetProperty("id").GetString() + "/md")).StatusCode);
     }
 
     [Then("the unpaired Markdown note has no PDF")]
@@ -191,14 +212,20 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     }
 
     [When("I remove the PDF link from the note")]
-    public Task RemovePdfLinkAsync() =>
-        File.WriteAllTextAsync(Path.Combine(web.Output, RenamedNoteName + ".md"), "# New contents");
+    public Task RemovePdfLinkAsync()
+    {
+        return File.WriteAllTextAsync(Path.Combine(web.Output, RenamedNoteName + ".md"), "# New contents");
+    }
 
     [Then("the note no longer serves a PDF")]
-    public async Task NoteNoLongerServesPdfAsync() =>
+    public async Task NoteNoLongerServesPdfAsync()
+    {
         Assert.Equal(HttpStatusCode.NotFound, (await web.Client.GetAsync(_noteUrl + "/pdf")).StatusCode);
+    }
 
     [Then("the note serves the updated Markdown")]
-    public async Task NoteServesUpdatedMarkdownAsync() =>
+    public async Task NoteServesUpdatedMarkdownAsync()
+    {
         Assert.Equal("# New contents", await web.Client.GetStringAsync(_noteUrl + "/md?download=true"));
+    }
 }

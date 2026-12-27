@@ -4,7 +4,10 @@ namespace Paperoni.IntegrationTests.StepDefinitions;
 public sealed class RecoverySteps(DaemonScenario state)
 {
     [Given("the AI stops responding")]
-    public void AiStopsResponding() => state.App.Ai.HoldReply("Late");
+    public void AiStopsResponding()
+    {
+        state.App.Ai.HoldReply("Late");
+    }
 
     [Then("processing fails during the {string} step")]
     public async Task FailsDuringStepAsync(string stepName)
@@ -16,8 +19,10 @@ public sealed class RecoverySteps(DaemonScenario state)
     }
 
     [Then("the retry was not attempted again after timing out")]
-    public void RetryNotRepeatedAfterTimeout() =>
+    public void RetryNotRepeatedAfterTimeout()
+    {
         Assert.Equal(1, state.App.Ai.Requests.Count - state.AiRequestsBeforeAction);
+    }
 
     [When("Paperoni restarts while the AI request is still pending")]
     public async Task RestartWhileAiPendingAsync()
@@ -27,8 +32,14 @@ public sealed class RecoverySteps(DaemonScenario state)
     }
 
     [Then("the document is marked as incomplete")]
-    public Task DocumentMarkedIncompleteAsync() => state.WaitAsync("Incomplete");
+    public Task DocumentMarkedIncompleteAsync()
+    {
+        return state.WaitAsync("Incomplete");
+    }
 
     [Then("the uploaded photos are still preserved")]
-    public void UploadedPhotosPreserved() => Assert.True(state.Album.GetProperty("hasImages").GetBoolean());
+    public void UploadedPhotosPreserved()
+    {
+        Assert.True(state.Album.GetProperty("hasImages").GetBoolean());
+    }
 }

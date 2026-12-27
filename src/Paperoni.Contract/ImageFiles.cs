@@ -26,13 +26,16 @@ public static class FileHelpers
         return images;
     }
 
-    public static bool IsSafeFileName(string? name) =>
-        !string.IsNullOrWhiteSpace(name) && Path.GetFileName(name) == name && !name.Contains('\\');
+    public static bool IsSafeFileName(string? name)
+    {
+        return !string.IsNullOrWhiteSpace(name) && Path.GetFileName(name) == name && !name.Contains('\\');
+    }
 
     public static bool IsImageFile(string path)
     {
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        return ext is FileExtensions.Png or FileExtensions.Jpg or FileExtensions.Jpeg or FileExtensions.Gif or FileExtensions.Webp;
+        return ext is FileExtensions.Png or FileExtensions.Jpg or FileExtensions.Jpeg or FileExtensions.Gif
+            or FileExtensions.Webp;
     }
 
     public static string GetMediaType(string pathOrExtension)

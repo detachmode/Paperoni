@@ -35,7 +35,8 @@ public static class DependencyInjection
         services.AddImageProcessingSettings(configuration);
         services.TryAddSingleton<PdfThumbnailRenderer>();
 
-        services.AddValidatorsFromAssemblyContaining<AlbumWebServer>(ServiceLifetime.Singleton, includeInternalTypes: true);
+        services.AddValidatorsFromAssemblyContaining<AlbumWebServer>(ServiceLifetime.Singleton,
+            includeInternalTypes: true);
 
         services.AddSingleton<ScannerEndpoints>();
         services.AddSingleton<AlbumsEndpoints>();

@@ -16,11 +16,6 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
     private const int ImageHeaderSampleBytes = 12;
     private const string MetadataFieldName = "metadata";
 
-    private sealed record ParsedUpload(
-        string Caption,
-        bool KeepOriginal,
-        IReadOnlyList<UploadedPageInput> Pages);
-
     public void Map(WebApplication app)
     {
         app.MapPost("/albums", UploadAsync);
@@ -56,7 +51,8 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
         };
     }
 
-    private async Task<(ParsedUpload? Upload, IResult? Error)> ReadAndParseUploadAsync(HttpRequest request, CancellationToken ct)
+    private async Task<(ParsedUpload? Upload, IResult? Error)> ReadAndParseUploadAsync(HttpRequest request,
+        CancellationToken ct)
     {
         var raw = await ReadMultipartAsync(request, ct);
         if (raw is null)
@@ -99,11 +95,11 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
         IFormCollection form;
         try
         {
-            form = await request.ReadFormAsync(new FormOptions
-            {
-                MultipartBodyLengthLimit = UploadLimits.MaxImageBytes,
-                ValueCountLimit = int.MaxValue
-            }, ct);
+            form = await request.ReadFormAsync(
+                new FormOptions
+                {
+                    MultipartBodyLengthLimit = UploadLimits.MaxImageBytes, ValueCountLimit = int.MaxValue
+                }, ct);
         }
         catch (InvalidDataException)
         {
@@ -165,9 +161,14 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
         int read;
         await using (var stream = file.OpenReadStream())
         {
-            read = await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, throwOnEndOfStream: false, ct);
+            read = await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, false, ct);
         }
 
         return FileHelpers.DetectImageExtension(read == headerBuffer.Length ? headerBuffer : headerBuffer[..read]);
     }
+
+    private sealed record ParsedUpload(
+        string Caption,
+        bool KeepOriginal,
+        IReadOnlyList<UploadedPageInput> Pages);
 }

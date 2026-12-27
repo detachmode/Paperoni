@@ -5,17 +5,6 @@ namespace Paperoni.IntegrationTests;
 
 public class BrowserTests(ITestOutputHelper output)
 {
-    private sealed class BrowserFactAttribute : FactAttribute
-    {
-        public BrowserFactAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PAPERONI_BROWSER_CLIENT")))
-            {
-                Skip = "Set PAPERONI_BROWSER_CLIENT to the absolute path of src/Paperoni.Web/Client to run Chromium.";
-            }
-        }
-    }
-
     [BrowserFact]
     public async Task BrowserUsesEmbeddedClientAndRealAlbumApi()
     {
@@ -44,8 +33,9 @@ public class BrowserTests(ITestOutputHelper output)
         {
             if (!browser.HasExited)
             {
-                browser.Kill(entireProcessTree: true);
+                browser.Kill(true);
             }
+
             output.WriteLine(await stdout);
             output.WriteLine(await stderr);
         }
@@ -53,5 +43,16 @@ public class BrowserTests(ITestOutputHelper output)
         Assert.Equal(0, browser.ExitCode);
         Assert.Equal(2, app.Ai.Requests.Count);
         Assert.Empty(Directory.GetFiles(app.Published));
+    }
+
+    private sealed class BrowserFactAttribute : FactAttribute
+    {
+        public BrowserFactAttribute()
+        {
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PAPERONI_BROWSER_CLIENT")))
+            {
+                Skip = "Set PAPERONI_BROWSER_CLIENT to the absolute path of src/Paperoni.Web/Client to run Chromium.";
+            }
+        }
     }
 }

@@ -8,21 +8,27 @@ public sealed record WorkItem(int MessageId, bool IsRetry);
 
 public class AlbumQueue
 {
+    private readonly ConcurrentDictionary<int, AlbumStatus> _active = new();
     private readonly Channel<WorkItem> _channel;
     private readonly ILogger<AlbumQueue> _logger;
     private int _pendingCount;
-    private readonly ConcurrentDictionary<int, AlbumStatus> _active = new();
-
-    public AlbumStatus? Status(int id) => _active.TryGetValue(id, out var status) ? status : null;
-
-    public void Complete(int id) => _active.TryRemove(id, out _);
-
-    public int PendingCount => _pendingCount;
 
     public AlbumQueue(ILogger<AlbumQueue> logger)
     {
         _channel = Channel.CreateUnbounded<WorkItem>();
         _logger = logger;
+    }
+
+    public int PendingCount => _pendingCount;
+
+    public AlbumStatus? Status(int id)
+    {
+        return _active.TryGetValue(id, out var status) ? status : null;
+    }
+
+    public void Complete(int id)
+    {
+        _active.TryRemove(id, out _);
     }
 
     public int Enqueue(WorkItem item)
@@ -39,7 +45,9 @@ public class AlbumQueue
             Complete(item.MessageId);
             throw new InvalidOperationException($"Failed to enqueue album {item.MessageId}");
         }
-        _logger.LogInformation("📥 Enqueued album {AlbumId} (retry: {IsRetry}), depth: {Depth}", item.MessageId, item.IsRetry, depth);
+
+        _logger.LogInformation("📥 Enqueued album {AlbumId} (retry: {IsRetry}), depth: {Depth}", item.MessageId,
+            item.IsRetry, depth);
         return depth;
     }
 
@@ -51,5 +59,4 @@ public class AlbumQueue
         _logger.LogInformation("📥 Dequeued album {AlbumId}, depth: {Depth}", item.MessageId, depth);
         return item;
     }
-
 }

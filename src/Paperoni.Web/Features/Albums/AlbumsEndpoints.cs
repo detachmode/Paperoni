@@ -14,7 +14,8 @@ internal sealed class AlbumsEndpoints(
     public void Map(WebApplication app)
     {
         app.MapGet("/albums", async (CancellationToken ct) => Results.Ok(await catalog.ListAsync(ct)));
-        app.MapGet("/albums/search", async (string? q, CancellationToken ct) => Results.Ok(await catalog.SearchAsync(q, ct)));
+        app.MapGet("/albums/search",
+            async (string? q, CancellationToken ct) => Results.Ok(await catalog.SearchAsync(q, ct)));
         app.MapDelete("/albums/{id:int}", DeleteAsync);
     }
 
@@ -24,7 +25,10 @@ internal sealed class AlbumsEndpoints(
         {
             return await writer.DeleteAsync(id, ct) switch
             {
-                DeleteAlbumResult.Busy => Results.Conflict(new { code = ApiErrorCodes.Busy, error = "Album is currently processing." }),
+                DeleteAlbumResult.Busy => Results.Conflict(new
+                {
+                    code = ApiErrorCodes.Busy, error = "Album is currently processing."
+                }),
                 DeleteAlbumResult.NotFound => Results.NotFound(),
                 _ => Results.NoContent()
             };

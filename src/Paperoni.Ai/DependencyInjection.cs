@@ -57,16 +57,16 @@ public static class DependencyInjection
             return settings;
         });
         collection.AddChatClient(sp =>
-            {
-                var aiSettings = sp.GetRequiredService<AiSettings>();
-                var endpoint = new Uri(aiSettings.Endpoint!);
-                var client = CreateOpenAiChatClient(
-                    endpoint,
-                    aiSettings.Model!,
-                    aiSettings.ApiKey,
-                    aiSettings.TimeoutSeconds);
-                return WrapWithUsageTracking(sp, client, endpoint, aiSettings.Model!, aiSettings.ApiKey, "album");
-            });
+        {
+            var aiSettings = sp.GetRequiredService<AiSettings>();
+            var endpoint = new Uri(aiSettings.Endpoint!);
+            var client = CreateOpenAiChatClient(
+                endpoint,
+                aiSettings.Model!,
+                aiSettings.ApiKey,
+                aiSettings.TimeoutSeconds);
+            return WrapWithUsageTracking(sp, client, endpoint, aiSettings.Model!, aiSettings.ApiKey, "album");
+        });
 
         collection.AddSingleton<IPipelineService, PipelineService>();
         return collection;
@@ -124,11 +124,7 @@ public static class DependencyInjection
 
         return new OpenAIClient(
                 new ApiKeyCredential(credentialKey),
-                new OpenAIClientOptions
-                {
-                    Endpoint = endpoint,
-                    NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds)
-                })
+                new OpenAIClientOptions { Endpoint = endpoint, NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds) })
             .GetChatClient(model)
             .AsIChatClient();
     }

@@ -1,7 +1,9 @@
 using System.Text.Json;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.CodeAnalysis.Scripting;
 using Microsoft.Extensions.Logging;
+using Paperoni.Contract;
 
 namespace Paperoni.Ai;
 
@@ -12,6 +14,53 @@ public interface IScriptLoader
 
 public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
 {
+    private static readonly string[] s_excludedAssemblyPrefixes =
+    [
+        "Microsoft.CodeAnalysis",
+        "OpenCvSharp",
+        "QuestPDF",
+        "Telegram.Bot",
+        "OpenTelemetry",
+        "Serilog",
+        "OpenAI",
+        "UglyToad.PdfPig",
+        "SkiaSharp",
+        "FluentValidation"
+    ];
+
+    private static ScriptOptions ScriptOptions
+    {
+        get
+        {
+            if (field != null)
+            {
+                return field;
+            }
+
+            var assemblyPaths = AppDomain.CurrentDomain.GetAssemblies()
+#pragma warning disable IL3000
+                .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
+                .Where(a =>
+                {
+                    var name = a.GetName().Name;
+                    return name is null || !s_excludedAssemblyPrefixes.Any(prefix =>
+                        name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+                })
+                .Select(a => a.Location)
+#pragma warning restore IL3000
+                .Distinct()
+                .ToArray();
+
+            var scriptOptions = ScriptOptions.Default
+                .WithImports("System", "System.Collections.Generic", "System.Linq", "System.ComponentModel",
+                    "Microsoft.Extensions.Logging")
+                .WithReferences(assemblyPaths);
+            field = scriptOptions;
+
+            return field;
+        }
+    }
+
     public async Task<PipelineScript> LoadAsync(string scriptPath, ScriptGlobals? globals = null)
     {
         globals ??= new ScriptGlobals([], DateTime.Now);
@@ -29,14 +78,15 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
         var scriptContent = originalContent;
         var scriptLineToSourceLine = Enumerable.Range(1, originalLines.Count).ToArray();
 
-        if (Path.GetExtension(scriptPath).Equals(Paperoni.Contract.FileExtensions.Markdown, StringComparison.OrdinalIgnoreCase))
+        if (Path.GetExtension(scriptPath).Equals(FileExtensions.Markdown, StringComparison.OrdinalIgnoreCase))
         {
             var extraction = ExtractScriptFromMarkdown(originalContent);
             scriptContent = extraction.ScriptContent;
             scriptLineToSourceLine = extraction.ScriptLineToSourceLine;
         }
 
-        var wrappedScript = $"{scriptContent}{Environment.NewLine}((System.Delegate)GetFilename, (System.Delegate)Format)";
+        var wrappedScript =
+            $"{scriptContent}{Environment.NewLine}((System.Delegate)GetFilename, (System.Delegate)Format)";
 
         ScriptState<(Delegate GetFilename, Delegate Format)> scriptState;
         try
@@ -93,7 +143,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
             }
             else
             {
-                var json = JsonSerializer.Serialize(log, new JsonSerializerOptions { WriteIndented = true, });
+                var json = JsonSerializer.Serialize(log, new JsonSerializerOptions { WriteIndented = true });
                 scriptLogger.LogInformation(json);
             }
         }
@@ -129,7 +179,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
     }
 
     private static string FormatDiagnostics(
-        IEnumerable<Microsoft.CodeAnalysis.Diagnostic> diagnostics,
+        IEnumerable<Diagnostic> diagnostics,
         IReadOnlyList<string> sourceLines,
         IReadOnlyList<int> scriptLineToSourceLine)
     {
@@ -171,55 +221,6 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
             .ToList();
     }
 
-    private sealed record MarkdownExtractionResult(string ScriptContent, int[] ScriptLineToSourceLine);
-
-    private static readonly string[] s_excludedAssemblyPrefixes =
-    [
-        "Microsoft.CodeAnalysis",
-        "OpenCvSharp",
-        "QuestPDF",
-        "Telegram.Bot",
-        "OpenTelemetry",
-        "Serilog",
-        "OpenAI",
-        "UglyToad.PdfPig",
-        "SkiaSharp",
-        "FluentValidation"
-    ];
-
-    private static ScriptOptions ScriptOptions
-    {
-        get
-        {
-            if (field != null)
-            {
-                return field;
-            }
-
-            var assemblyPaths = AppDomain.CurrentDomain.GetAssemblies()
-#pragma warning disable IL3000
-                .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-                .Where(a =>
-                {
-                    var name = a.GetName().Name;
-                    return name is null || !s_excludedAssemblyPrefixes.Any(prefix =>
-                        name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-                })
-                .Select(a => a.Location)
-#pragma warning restore IL3000
-                .Distinct()
-                .ToArray();
-
-            var scriptOptions = ScriptOptions.Default
-                .WithImports("System", "System.Collections.Generic", "System.Linq", "System.ComponentModel",
-                    "Microsoft.Extensions.Logging")
-                .WithReferences(assemblyPaths);
-            field = scriptOptions;
-
-            return field;
-        }
-    }
-
     private static void FailIfNull(object o, string message)
     {
         if (o == null)
@@ -232,4 +233,6 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
     {
         return state.Variables.FirstOrDefault(v => v.Name == name)?.Value;
     }
+
+    private sealed record MarkdownExtractionResult(string ScriptContent, int[] ScriptLineToSourceLine);
 }

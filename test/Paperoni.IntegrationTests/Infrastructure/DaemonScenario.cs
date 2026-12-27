@@ -10,7 +10,10 @@ public sealed class DaemonScenario
     internal JsonElement Album { get; private set; }
     internal string Url => $"/albums/{Id}";
 
-    internal async Task WaitAsync(string status) => Album = await App.WaitForStatusAsync(Id, status);
+    internal async Task WaitAsync(string status)
+    {
+        Album = await App.WaitForStatusAsync(Id, status);
+    }
 
     internal async Task PublishAsync(string title, string markdownBody = "Order details")
     {

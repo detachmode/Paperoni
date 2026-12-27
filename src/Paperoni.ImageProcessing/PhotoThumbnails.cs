@@ -15,14 +15,14 @@ public static class PhotoThumbnails
                 return thumbPath;
             }
 
-            using var src = Cv2.ImRead(sourcePath, ImreadModes.Color);
+            using var src = Cv2.ImRead(sourcePath);
             if (src.Empty())
             {
                 return null;
             }
 
             var longest = Math.Max(src.Width, src.Height);
-            Mat target = src;
+            var target = src;
             Mat? resized = null;
             if (longest > maxSide)
             {
@@ -51,7 +51,7 @@ public static class PhotoThumbnails
                         return null;
                     }
 
-                    File.Move(tempPath, thumbPath, overwrite: true);
+                    File.Move(tempPath, thumbPath, true);
                     return thumbPath;
                 }
                 finally

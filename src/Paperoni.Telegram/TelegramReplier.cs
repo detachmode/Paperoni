@@ -25,9 +25,9 @@ public class TelegramReplier(
         RegexOptions.Compiled);
 
     private static readonly JsonSerializerOptions s_jsonOptions = new() { WriteIndented = true };
+    private readonly Dictionary<int, AlbumStatusCard> _albumStatuses = new();
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly Dictionary<int, AlbumStatusCard> _albumStatuses = new();
     private DashboardMetadata? _cached;
 
     private string MetadataPath => Path.Combine(workingDirectory.BasePath, "Metadata.json");
@@ -104,7 +104,7 @@ public class TelegramReplier(
                 return;
             }
 
-            var card = GetStatusCard(albumId, reset: IsStartStage(stage));
+            var card = GetStatusCard(albumId, IsStartStage(stage));
             card.Apply(stage, queueDepth);
             try
             {
@@ -201,7 +201,7 @@ public class TelegramReplier(
                 [InlineKeyboardButton.WithCallbackData("✖️ Close", TelegramCallbacks.CloseDiagnostic)]
             ]);
 
-            var sent = await bot.SendMessage(chatId, $"<pre>{encoded}</pre>", parseMode: ParseMode.Html,
+            var sent = await bot.SendMessage(chatId, $"<pre>{encoded}</pre>", ParseMode.Html,
                 replyMarkup: markup);
             dm.DiagnosticMessageId = sent.MessageId;
             dm.ChatId = chatId;
@@ -241,89 +241,19 @@ public class TelegramReplier(
         return card;
     }
 
-    private static bool IsStartStage(string stage) =>
-        stage.StartsWith("🤖 AI is reading", StringComparison.Ordinal);
-
-    private static InlineKeyboardMarkup BuildAlbumMarkup(int albumId) => new([
-        [
-            InlineKeyboardButton.WithCallbackData("🔄 Retry", $"retry:{albumId}"),
-            InlineKeyboardButton.WithCallbackData("📋 Logs", $"logs:{albumId}")
-        ]
-    ]);
-
-    private sealed class AlbumStatusCard(int albumId)
+    private static bool IsStartStage(string stage)
     {
-        private readonly DateTime _startedAt = DateTime.Now;
-        private string _current = "";
-        private string _summary = "⬜";
-        private string _pdf = "⬜";
-        private string _publish = "⬜";
-        private int _queueDepth;
+        return stage.StartsWith("🤖 AI is reading", StringComparison.Ordinal);
+    }
 
-        public void Apply(string stage, int queueDepth)
-        {
-            _queueDepth = queueDepth;
-            _current = FormatStage(stage);
-
-            if (stage.StartsWith("🤖", StringComparison.Ordinal))
-            {
-                _summary = "⏳";
-            }
-            else if (stage.StartsWith("📄", StringComparison.Ordinal) || stage.StartsWith("✂️", StringComparison.Ordinal))
-            {
-                _summary = "✅";
-                _pdf = "⏳";
-            }
-            else if (stage.StartsWith("📤", StringComparison.Ordinal))
-            {
-                _summary = "✅";
-                _pdf = "✅";
-                _publish = "⏳";
-            }
-            else if (stage.StartsWith("❌", StringComparison.Ordinal))
-            {
-                _current = stage;
-            }
-        }
-
-        public string Render()
-        {
-            var elapsed = DateTime.Now - _startedAt;
-            var lines = new List<string>
-            {
-                _current,
-                $"Album {albumId} • {FormatDuration(elapsed)}",
-                "",
-                "✅ Downloaded",
-                $"{_summary} AI summary",
-                $"{_pdf} PDF",
-                $"{_publish} Publish"
-            };
-
-            if (_queueDepth > 0)
-            {
-                lines.Add($"Queue: {_queueDepth} pending");
-            }
-
-            return string.Join("\n", lines);
-        }
-
-        private static string FormatStage(string stage) => stage switch
-        {
-            var s when s.StartsWith("📄", StringComparison.Ordinal) || s.StartsWith("✂️", StringComparison.Ordinal) => "📄 Creating PDF..",
-            var s when s.StartsWith("📤", StringComparison.Ordinal) => "📤 Publishing files..",
-            _ => stage.Replace(" ..", "..", StringComparison.Ordinal)
-        };
-
-        private static string FormatDuration(TimeSpan duration)
-        {
-            if (duration.TotalMinutes >= 1)
-            {
-                return $"{(int)duration.TotalMinutes}m {duration.Seconds}s";
-            }
-
-            return $"{duration.Seconds}s";
-        }
+    private static InlineKeyboardMarkup BuildAlbumMarkup(int albumId)
+    {
+        return new InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton.WithCallbackData("🔄 Retry", $"retry:{albumId}"),
+                InlineKeyboardButton.WithCallbackData("📋 Logs", $"logs:{albumId}")
+            ]
+        ]);
     }
 
     private async Task SaveMetadata(DashboardMetadata dm)
@@ -384,5 +314,85 @@ public class TelegramReplier(
         }
 
         return null;
+    }
+
+    private sealed class AlbumStatusCard(int albumId)
+    {
+        private readonly DateTime _startedAt = DateTime.Now;
+        private string _current = "";
+        private string _pdf = "⬜";
+        private string _publish = "⬜";
+        private int _queueDepth;
+        private string _summary = "⬜";
+
+        public void Apply(string stage, int queueDepth)
+        {
+            _queueDepth = queueDepth;
+            _current = FormatStage(stage);
+
+            if (stage.StartsWith("🤖", StringComparison.Ordinal))
+            {
+                _summary = "⏳";
+            }
+            else if (stage.StartsWith("📄", StringComparison.Ordinal) ||
+                     stage.StartsWith("✂️", StringComparison.Ordinal))
+            {
+                _summary = "✅";
+                _pdf = "⏳";
+            }
+            else if (stage.StartsWith("📤", StringComparison.Ordinal))
+            {
+                _summary = "✅";
+                _pdf = "✅";
+                _publish = "⏳";
+            }
+            else if (stage.StartsWith("❌", StringComparison.Ordinal))
+            {
+                _current = stage;
+            }
+        }
+
+        public string Render()
+        {
+            var elapsed = DateTime.Now - _startedAt;
+            var lines = new List<string>
+            {
+                _current,
+                $"Album {albumId} • {FormatDuration(elapsed)}",
+                "",
+                "✅ Downloaded",
+                $"{_summary} AI summary",
+                $"{_pdf} PDF",
+                $"{_publish} Publish"
+            };
+
+            if (_queueDepth > 0)
+            {
+                lines.Add($"Queue: {_queueDepth} pending");
+            }
+
+            return string.Join("\n", lines);
+        }
+
+        private static string FormatStage(string stage)
+        {
+            return stage switch
+            {
+                var s when s.StartsWith("📄", StringComparison.Ordinal) || s.StartsWith("✂️", StringComparison.Ordinal)
+                    => "📄 Creating PDF..",
+                var s when s.StartsWith("📤", StringComparison.Ordinal) => "📤 Publishing files..",
+                _ => stage.Replace(" ..", "..", StringComparison.Ordinal)
+            };
+        }
+
+        private static string FormatDuration(TimeSpan duration)
+        {
+            if (duration.TotalMinutes >= 1)
+            {
+                return $"{(int)duration.TotalMinutes}m {duration.Seconds}s";
+            }
+
+            return $"{duration.Seconds}s";
+        }
     }
 }

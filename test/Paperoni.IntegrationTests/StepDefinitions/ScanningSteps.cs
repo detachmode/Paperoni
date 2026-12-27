@@ -9,7 +9,10 @@ namespace Paperoni.IntegrationTests.StepDefinitions;
 public sealed class ScanningSteps(DaemonScenario daemon, WebFixture web)
 {
     [When("I upload a 2-page document")]
-    public async Task UploadTwoPagesDaemonAsync() => daemon.Id = await daemon.App.UploadAsync("red.png", "blue.png");
+    public async Task UploadTwoPagesDaemonAsync()
+    {
+        daemon.Id = await daemon.App.UploadAsync("red.png", "blue.png");
+    }
 
     [Then("only 1 page was sent to the AI")]
     public void SinglePageSentToAi()

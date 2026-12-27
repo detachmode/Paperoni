@@ -10,8 +10,15 @@ public sealed class WebHostingTests : IAsyncLifetime
 {
     private readonly WebFixture _web = new();
 
-    public Task InitializeAsync() => _web.InitializeAsync();
-    public Task DisposeAsync() => _web.StopAsync();
+    public Task InitializeAsync()
+    {
+        return _web.InitializeAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        return _web.StopAsync();
+    }
 
     [Fact]
     public async Task DashboardHtmlIsUncachedAndReferencesVersionedAssets()

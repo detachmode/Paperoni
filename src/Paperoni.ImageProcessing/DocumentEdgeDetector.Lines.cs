@@ -8,11 +8,11 @@ internal static partial class DocumentEdgeDetector
     // block or a shadow even when all four sides are straight.
     private sealed class PageEvidence
     {
-        private readonly byte[] _light;
-        private readonly int _width;
         private readonly int _height;
         private readonly Point[] _ink;
+        private readonly byte[] _light;
         private readonly LineSegmentPoint[] _segments;
+        private readonly int _width;
 
         public PageEvidence(Mat light)
         {
@@ -40,8 +40,9 @@ internal static partial class DocumentEdgeDetector
                 Cv2.Threshold(tangent, direction, 36, 255, ThresholdTypes.BinaryInv);
                 Cv2.BitwiseAnd(edges, direction, direction);
                 segments.AddRange(Cv2.HoughLinesP(direction, 1, Math.PI / 360, Math.Max(24, length / 12),
-                    minLineLength: length * 0.14, maxLineGap: 8));
+                    length * 0.14, 8));
             }
+
             _segments = segments.ToArray();
 
             // Small dark marks on locally bright paper approximate printed characters.
@@ -57,9 +58,6 @@ internal static partial class DocumentEdgeDetector
             _ink = words.Where(a => words.Any(b => Math.Abs(b.Y - a.Y) < 6 && Math.Abs(b.X - a.X) is > 30 and < 150))
                 .ToArray();
         }
-
-        // Represent both orientations as a slope and an offset at the image centre.
-        private readonly record struct Side(double Slope, double Offset, double Length);
 
         private Side[] Sides(bool vertical, bool far)
         {
@@ -113,6 +111,7 @@ internal static partial class DocumentEdgeDetector
                     a = new Point2f(a.Y, a.X);
                     b = new Point2f(b.Y, b.X);
                 }
+
                 var support = vertical == far ? Support(a, b, out _) : Support(b, a, out _);
                 return s.Length * (0.25 + support);
             }).Take(9).ToArray();
@@ -133,11 +132,14 @@ internal static partial class DocumentEdgeDetector
             var bottom = Sides(false, true);
             Point2f[]? best = null;
             var score = 0.0;
-            static IEnumerable<(Side, Side)> Pairs(Side[] near, Side[] far) =>
-                from first in near
-                from second in far
-                where Math.Abs(first.Slope - second.Slope) <= 0.35
-                select (first, second);
+
+            static IEnumerable<(Side, Side)> Pairs(Side[] near, Side[] far)
+            {
+                return from first in near
+                    from second in far
+                    where Math.Abs(first.Slope - second.Slope) <= 0.35
+                    select (first, second);
+            }
 
             var vertical = Pairs(left, right);
             var horizontal = Pairs(top, bottom).ToArray();
@@ -210,6 +212,7 @@ internal static partial class DocumentEdgeDetector
                 {
                     return 0;
                 }
+
                 support += edge / 4;
                 weakest = Math.Min(weakest, edge);
             }
@@ -236,7 +239,7 @@ internal static partial class DocumentEdgeDetector
             }
 
             var score = 0.40 * support + 0.15 * weakest + 0.20 * retained +
-                   0.15 * Math.Max(0, 1 - deviation / 22) + 0.10 * Math.Min(area / 0.5, 1);
+                        0.15 * Math.Max(0, 1 - deviation / 22) + 0.10 * Math.Min(area / 0.5, 1);
             return 0.94 * score + 0.06 * AspectPlausibility(ComputeDestSize(quad));
         }
 
@@ -251,6 +254,7 @@ internal static partial class DocumentEdgeDetector
                     return false;
                 }
             }
+
             return true;
         }
 
@@ -274,7 +278,12 @@ internal static partial class DocumentEdgeDetector
                 }
 
                 validSamples++;
-                int Light(int offset) => _light[(int)Math.Round(y + ny * offset) * _width + (int)Math.Round(x + nx * offset)];
+
+                int Light(int offset)
+                {
+                    return _light[(int)Math.Round(y + ny * offset) * _width + (int)Math.Round(x + nx * offset)];
+                }
+
                 var paper = (Light(8) + Light(5)) * 0.5;
                 var outside = (Light(-4) + Light(-8)) * 0.5;
                 contrast += paper - Light(-8);
@@ -290,5 +299,8 @@ internal static partial class DocumentEdgeDetector
             contrast /= validSamples;
             return sum / validSamples;
         }
+
+        // Represent both orientations as a slope and an offset at the image centre.
+        private readonly record struct Side(double Slope, double Offset, double Length);
     }
 }

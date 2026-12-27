@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Markdig;
+using Markdig.Parsers.Inlines;
 using Markdig.Syntax;
 
 namespace Paperoni.Web.Features.Preview;
@@ -12,8 +13,8 @@ internal static partial class MarkdownPreview
     private static MarkdownPipeline Build()
     {
         var builder = new MarkdownPipelineBuilder().DisableHtml().UsePipeTables();
-        builder.InlineParsers.RemoveAll(parser => parser is Markdig.Parsers.Inlines.LinkInlineParser
-            or Markdig.Parsers.Inlines.AutolinkInlineParser);
+        builder.InlineParsers.RemoveAll(parser => parser is LinkInlineParser
+            or AutolinkInlineParser);
         return builder.Build();
     }
 
@@ -39,10 +40,12 @@ internal static partial class MarkdownPreview
                 {
                     text = text[2..].TrimStart();
                 }
+
                 var delimiter = match.Groups[2].Value;
                 return match.Groups[1].Value + delimiter + text + delimiter;
             });
         }
+
         return Markdown.ToHtml(reply, s_pipeline);
     }
 

@@ -132,7 +132,8 @@ internal sealed class PreviewEndpoints(
                 }
 
                 return request.Download
-                    ? Results.File(Encoding.UTF8.GetBytes(markdown), MediaTypes.Markdown, name + FileExtensions.Markdown)
+                    ? Results.File(Encoding.UTF8.GetBytes(markdown), MediaTypes.Markdown,
+                        name + FileExtensions.Markdown)
                     : Results.Ok(new { html = MarkdownPreview.Render(markdown), markdown });
 
             default:
@@ -140,8 +141,10 @@ internal sealed class PreviewEndpoints(
         }
     }
 
-    private async Task<IResult> RenderPdfThumbnailAsync(FileInfo pdf, CancellationToken ct) =>
-        await thumbnails.RenderFirstPageAsync(pdf, ct) is { } path
+    private async Task<IResult> RenderPdfThumbnailAsync(FileInfo pdf, CancellationToken ct)
+    {
+        return await thumbnails.RenderFirstPageAsync(pdf, ct) is { } path
             ? Results.File(path, MediaTypes.Jpeg)
             : Results.NotFound();
+    }
 }

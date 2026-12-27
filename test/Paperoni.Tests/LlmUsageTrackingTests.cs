@@ -8,29 +8,29 @@ public class LlmUsageTrackingTests
     public void ParsesNeuralWattAndOpenRouterModelsPricing()
     {
         const string json = """
-            {
-              "data": [
-                {
-                  "id": "deepseek-v4.1-flash",
-                  "metadata": {
-                    "pricing": {
-                      "input_per_million": 0.15,
-                      "output_per_million": 0.6,
-                      "cached_input_per_million": 0.015
-                    }
-                  }
-                },
-                {
-                  "id": "openai/gpt-4o-mini",
-                  "pricing": {
-                    "prompt": "0.00000015",
-                    "completion": "0.0000006",
-                    "input_cache_read": "0.000000075"
-                  }
-                }
-              ]
-            }
-            """;
+                            {
+                              "data": [
+                                {
+                                  "id": "deepseek-v4.1-flash",
+                                  "metadata": {
+                                    "pricing": {
+                                      "input_per_million": 0.15,
+                                      "output_per_million": 0.6,
+                                      "cached_input_per_million": 0.015
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "openai/gpt-4o-mini",
+                                  "pricing": {
+                                    "prompt": "0.00000015",
+                                    "completion": "0.0000006",
+                                    "input_cache_read": "0.000000075"
+                                  }
+                                }
+                              ]
+                            }
+                            """;
 
         var prices = LlmModelPricing.ParseModelsPricing(json);
 
@@ -64,17 +64,27 @@ public class LlmUsageTrackingTests
 
             var metrics = LlmUsageLedger.FormatPrometheus(tempDir);
 
-            Assert.Contains("homelab_llm_requests_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\",outcome=\"ok\"} 2", metrics);
-            Assert.Contains("homelab_llm_requests_total{app=\"paperoni\",pipeline=\"chat\",model=\"deepseek-v4.1-flash\",outcome=\"error\"} 1", metrics);
-            Assert.Contains("homelab_llm_tokens_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\",direction=\"input\"} 1500", metrics);
-            Assert.Contains("homelab_llm_tokens_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\",direction=\"output\"} 400", metrics);
-            Assert.Contains("homelab_llm_cost_usd_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\"} 0.000438", metrics);
+            Assert.Contains(
+                "homelab_llm_requests_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\",outcome=\"ok\"} 2",
+                metrics);
+            Assert.Contains(
+                "homelab_llm_requests_total{app=\"paperoni\",pipeline=\"chat\",model=\"deepseek-v4.1-flash\",outcome=\"error\"} 1",
+                metrics);
+            Assert.Contains(
+                "homelab_llm_tokens_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\",direction=\"input\"} 1500",
+                metrics);
+            Assert.Contains(
+                "homelab_llm_tokens_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\",direction=\"output\"} 400",
+                metrics);
+            Assert.Contains(
+                "homelab_llm_cost_usd_total{app=\"paperoni\",pipeline=\"album\",model=\"deepseek-v4.1-flash\"} 0.000438",
+                metrics);
         }
         finally
         {
             if (Directory.Exists(tempDir))
             {
-                Directory.Delete(tempDir, recursive: true);
+                Directory.Delete(tempDir, true);
             }
         }
     }

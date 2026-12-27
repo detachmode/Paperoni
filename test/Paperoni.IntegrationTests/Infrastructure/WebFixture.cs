@@ -20,20 +20,22 @@ namespace Paperoni.IntegrationTests.Infrastructure;
 
 public sealed class WebFixture
 {
+    private WebApplication _app = null!;
+    private AlbumProcessor? _processor;
     internal DirectoryInfo Root { get; } = Directory.CreateTempSubdirectory("paperoni-web-");
     internal FakeChatClient Ai { get; } = new();
     internal MutableTimeProvider Clock { get; } = new();
     internal HttpClient Client { get; } = new();
     internal ServiceProvider Services { get; private set; } = null!;
     internal string Output => Path.Combine(Root.FullName, "published");
-    private AlbumProcessor? _processor;
-    private WebApplication _app = null!;
 
     internal int AlbumId { get; set; }
     internal string AlbumUrl => $"/albums/{AlbumId}";
 
-    internal static Task<byte[]> ImageAsync(string file = "example-doc.png") =>
-        File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", file));
+    internal static Task<byte[]> ImageAsync(string file = "example-doc.png")
+    {
+        return File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", file));
+    }
 
     internal async Task UploadAsync(MultipartFormDataContent form)
     {
@@ -99,8 +101,10 @@ public sealed class WebFixture
         await _processor.StartAsync(default);
     }
 
-    internal Task RunCleanupAsync() =>
-        Services.GetServices<IHostedService>().OfType<WorkingDirectoryCleanup>().Single().RunCleanup();
+    internal Task RunCleanupAsync()
+    {
+        return Services.GetServices<IHostedService>().OfType<WorkingDirectoryCleanup>().Single().RunCleanup();
+    }
 
     internal async Task WaitForStatusAsync(int id, string expected)
     {

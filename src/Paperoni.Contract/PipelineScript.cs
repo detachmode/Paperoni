@@ -6,7 +6,7 @@ public record ScriptGlobals(List<string> UserInstructions, DateTime CurrentDate)
 {
     public ILogger Logger { get; set; } = null!;
     public Action<object> Log { get; set; } = null!;
-};
+}
 
 public sealed class PipelineScript
 {
@@ -76,7 +76,8 @@ public sealed class PipelineScript
         }
 
         var (line, sourceLine) = lineInfo.Value;
-        return $"Pipeline script execution error in {functionName} at line {line}:{Environment.NewLine}> {sourceLine}{Environment.NewLine}{ex.Message}";
+        return
+            $"Pipeline script execution error in {functionName} at line {line}:{Environment.NewLine}> {sourceLine}{Environment.NewLine}{ex.Message}";
     }
 
     private (int line, string sourceLine)? GetScriptLineInfo(Exception ex)
@@ -95,7 +96,8 @@ public sealed class PipelineScript
                 continue;
             }
 
-            if (!string.Equals(Path.GetFullPath(fileName), Path.GetFullPath(ScriptPath), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Path.GetFullPath(fileName), Path.GetFullPath(ScriptPath),
+                    StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -121,6 +123,11 @@ public sealed class PipelineScript
 
 public class InvalidPipelineScriptException : Exception
 {
-    public InvalidPipelineScriptException(string message) : base(message) { }
-    public InvalidPipelineScriptException(string message, Exception inner) : base(message, inner) { }
+    public InvalidPipelineScriptException(string message) : base(message)
+    {
+    }
+
+    public InvalidPipelineScriptException(string message, Exception inner) : base(message, inner)
+    {
+    }
 }

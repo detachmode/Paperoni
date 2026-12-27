@@ -22,7 +22,13 @@ public sealed class ActivityScope
         return this;
     }
 
-    internal void SetOk() => _activity?.SetStatus(ActivityStatusCode.Ok);
+    internal void SetOk()
+    {
+        _activity?.SetStatus(ActivityStatusCode.Ok);
+    }
 
-    internal void SetError(Exception exception) => _activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+    internal void SetError(Exception exception)
+    {
+        _activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+    }
 }

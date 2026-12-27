@@ -12,6 +12,7 @@ using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
+using Paperoni.Shared;
 using Reqnroll;
 using Serilog;
 using UglyToad.PdfPig;

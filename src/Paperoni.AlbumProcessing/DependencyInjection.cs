@@ -17,6 +17,11 @@ public static class DependencyInjection
         await services.GetRequiredService<IScriptLoader>()
             .LoadAsync(processingSettings.ScriptFilePath!, new ScriptGlobals([], DateTime.Now));
     }
+
+    public static IHostedService GetAlbumProcessor(this IServiceProvider services)
+    {
+        return services.GetServices<IHostedService>().OfType<AlbumProcessor>().Single();
+    }
     public static IServiceCollection AddAlbumProcessor(this IServiceCollection collection, IConfiguration configuration)
     {
         collection.AddAlbumWorkerServices(configuration);

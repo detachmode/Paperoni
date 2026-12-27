@@ -36,6 +36,14 @@ Handle interactive, latency-sensitive UX in the browser instead of adding server
 - Use TanStack Query for client-side caching and responsive UI state.
 - Reserve the backend for file storage/publishing, final high-quality image and A4 PDF processing, LLM calls, and optional Telegram ingestion.
 
+## Coding Guidelines
+
+### No `InternalsVisibleTo`
+
+- **Never use `InternalsVisibleTo`.** Tests must exercise modules exclusively through their public API.
+- **Design for testability at module boundaries.** If a behavior cannot be tested through a module's public surface, refine the module's public API (such as an interface, entrypoint, or DI extension method) or test it at the owning boundary (such as HTTP endpoints) rather than exposing internals.
+- **Keep the public surface minimal.** Do not mindlessly make implementation details (`*Endpoints`, validators, request DTOs, internal runners, or helpers) `public` just to unit-test them; keep them `internal` and verify their behavior through the public API.
+
 ## Repository Overview
 
 - `src/Paperoni` — Entrypoint, daemon host, worker subprocess dispatch, configuration, and `defaultPipeline.csx`.

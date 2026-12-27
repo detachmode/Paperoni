@@ -26,8 +26,6 @@ public static class FileExtensions
     public const string Webp = ".webp";
     public const string Pdf = ".pdf";
     public const string Markdown = ".md";
-    public const string FullMarker = ".full";
-    public const string CornersJson = ".corners.json";
     public const string CropDecisionJson = ".cropDecision.json";
     public const string JavaScript = ".js";
     public const string Css = ".css";

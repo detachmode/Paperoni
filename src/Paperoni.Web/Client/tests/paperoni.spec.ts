@@ -294,8 +294,9 @@ test('crop editor uses Auto crop label, submits first-image crop, and toggles ke
   const requestPromise = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/albums'))
   await page.locator('#generate').click()
   const bodyText = (await requestPromise).postData() || ''
-  expect(bodyText).toContain('name="corners0"')
-  expect(bodyText).toContain('name="keepOriginal"')
+  expect(bodyText).toContain('name="metadata"')
+  expect(bodyText).toContain('"keepOriginal":true')
+  expect(bodyText).toContain('"corners":[')
 })
 
 test('studio supports swiping and arrow keys between photos with no mobile overflow', async ({ page }) => {
@@ -343,4 +344,41 @@ test('studio supports swiping and arrow keys between photos with no mobile overf
 
   await page.locator('#camClose').click()
   await page.locator('#confirmDiscard').click()
+})
+
+test('redo restores saved full-page and manual corner selections', async ({ page }) => {
+  const savedCorners = [
+    { x: 0.15, y: 0.1 },
+    { x: 0.85, y: 0.1 },
+    { x: 0.85, y: 0.9 },
+    { x: 0.15, y: 0.9 },
+  ]
+  await page.unroute('**/albums')
+  await page.route('**/albums', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...album,
+          pages: 2,
+          photoCount: 2,
+          pageOptions: [{ full: true, corners: null }, { full: false, corners: savedCorners }],
+        },
+      ],
+    }),
+  )
+  await page.route('**/albums/-1', (r) =>
+    r.request().method() === 'PUT' ? r.fulfill({ status: 202, json: { id: -1 } }) : r.fallback(),
+  )
+
+  await page.reload()
+  await page.locator('.retry:visible').click()
+  await expect(page.locator('#camStrip .cam-thumb')).toHaveCount(2)
+  await expect(page.locator('#generate')).toBeEnabled()
+
+  const requestPromise = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/albums/-1'))
+  await page.locator('#generate').click()
+  const bodyText = (await requestPromise).postData() || ''
+  expect(bodyText).toContain('name="metadata"')
+  expect(bodyText).toContain('"full":true')
+  expect(bodyText).toContain(JSON.stringify(savedCorners))
 })

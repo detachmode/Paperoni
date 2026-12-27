@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Paperoni.Ai;
 using Paperoni.AlbumProcessing;
 using Paperoni.AlbumProcessing.Processing;
+using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
@@ -21,6 +22,7 @@ public sealed class WebFixture
 {
     internal DirectoryInfo Root { get; } = Directory.CreateTempSubdirectory("paperoni-web-");
     internal FakeChatClient Ai { get; } = new();
+    internal MutableTimeProvider Clock { get; } = new();
     internal HttpClient Client { get; } = new();
     internal ServiceProvider Services { get; private set; } = null!;
     internal string Output => Path.Combine(Root.FullName, "published");
@@ -48,6 +50,7 @@ public sealed class WebFixture
             ["PaperoniWorkingDirectory"] = Root.FullName,
             ["AlbumProcessing:MarkdownOutputPath"] = Output,
             ["AlbumProcessing:PdfOutputPath"] = Output,
+            ["AlbumProcessing:WorkingDirectoryRetentionDays"] = "7",
             ["Ai:ScriptFilePath"] = Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"),
             ["Ai:Endpoint"] = "http://localhost",
             ["Ai:Model"] = "fake",
@@ -63,6 +66,7 @@ public sealed class WebFixture
         services.AddPaperoniWorkingDirectory(config);
         services.AddAiService(config);
         services.AddSingleton<IChatClient>(Ai);
+        services.AddSingleton<TimeProvider>(Clock);
         services.AddSingleton<IAlbumNotifications, NoOpTelegramReplier>();
         services.AddImageProcessing(config);
         services.AddAlbumProcessor(config);
@@ -94,6 +98,9 @@ public sealed class WebFixture
         _processor = Services.GetServices<IHostedService>().OfType<AlbumProcessor>().Single();
         await _processor.StartAsync(default);
     }
+
+    internal Task RunCleanupAsync() =>
+        Services.GetServices<IHostedService>().OfType<WorkingDirectoryCleanup>().Single().RunCleanup();
 
     internal async Task WaitForStatusAsync(int id, string expected)
     {

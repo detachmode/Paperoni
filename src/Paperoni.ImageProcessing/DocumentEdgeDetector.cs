@@ -1,4 +1,5 @@
 using OpenCvSharp;
+using Paperoni.Contract;
 
 namespace Paperoni.ImageProcessing;
 

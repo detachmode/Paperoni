@@ -1,5 +1,5 @@
-using System.Text.Json;
 using OpenCvSharp;
+using Paperoni.Contract;
 
 namespace Paperoni.ImageProcessing;
 
@@ -20,21 +20,6 @@ public static class PageCorners
         {
             return new CropDetectionSet(null, null, []);
         }
-    }
-
-    public static bool IsValid(string json)
-    {
-        CropPoint[]? points;
-        try
-        {
-            points = JsonSerializer.Deserialize<CropPoint[]>(json, JsonSerializerOptions.Web);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        return IsValidCrop(points);
     }
 
     public static bool IsValidCrop(CropPoint[]? points)

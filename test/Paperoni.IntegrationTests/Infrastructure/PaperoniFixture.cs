@@ -6,30 +6,52 @@ using Xunit.Abstractions;
 
 namespace Paperoni.IntegrationTests.Infrastructure;
 
-internal sealed class PaperoniFixture(ITestOutputHelper output) : IAsyncDisposable
+internal sealed class PaperoniFixture : IAsyncDisposable
 {
+    private readonly ITestOutputHelper _output;
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("paperoni-integration-");
     private Process? _daemon;
+    private bool _aiStarted;
+
+    public PaperoniFixture(ITestOutputHelper output)
+    {
+        _output = output;
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"), Script);
+    }
+
+    public int AiTimeoutSeconds { get; set; } = 30;
+    public int AiMaxPages { get; set; } = 2;
     public FakeAiServer Ai { get; } = new();
     public HttpClient Client { get; } = new() { Timeout = TimeSpan.FromSeconds(10) };
     public string Work => Path.Combine(_root.FullName, "work");
     public string Published => Path.Combine(_root.FullName, "published");
     public string Script => Path.Combine(_root.FullName, "Pipeline.csx");
 
-    public async Task StartAsync(int aiTimeout = 30)
+    public Task StartAsync() => EnsureStartedAsync();
+
+    public async Task EnsureStartedAsync()
     {
-        await Ai.StartAsync();
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"), Script);
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        Client.BaseAddress = new Uri($"http://127.0.0.1:{port}");
-        Client.DefaultRequestHeaders.Add("X-Paperoni", "1");
-        await StartDaemonAsync(aiTimeout);
+        if (_daemon is not null)
+        {
+            return;
+        }
+
+        if (!_aiStarted)
+        {
+            await Ai.StartAsync();
+            _aiStarted = true;
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            Client.BaseAddress = new Uri($"http://127.0.0.1:{port}");
+            Client.DefaultRequestHeaders.Add("X-Paperoni", "1");
+        }
+
+        await StartDaemonAsync();
     }
 
-    private async Task StartDaemonAsync(int aiTimeout)
+    private async Task StartDaemonAsync()
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -67,9 +89,9 @@ internal sealed class PaperoniFixture(ITestOutputHelper output) : IAsyncDisposab
         env["Ai__ApiKey"] = "local-test";
         env["Ai__Model"] = "local-test";
         env["Ai__ScriptFilePath"] = Script;
-        env["Ai__TimeoutSeconds"] = aiTimeout.ToString();
+        env["Ai__TimeoutSeconds"] = AiTimeoutSeconds.ToString();
         env["Ai__MaxRetries"] = "1";
-        env["Ai__MaxPages"] = "1";
+        env["Ai__MaxPages"] = AiMaxPages.ToString();
 
         Assert.Equal("127.0.0.1", new Uri(env["Ai__Endpoint"]!).Host);
         _daemon = Process.Start(start)!;
@@ -95,18 +117,20 @@ internal sealed class PaperoniFixture(ITestOutputHelper output) : IAsyncDisposab
     {
         if (args.Data is not null)
         {
-            output.WriteLine(args.Data);
+            _output.WriteLine(args.Data);
         }
     }
 
     public async Task RestartAsync()
     {
         await StopDaemonAsync();
-        await StartDaemonAsync(30);
+        AiTimeoutSeconds = 30;
+        await StartDaemonAsync();
     }
 
     public async Task<int> UploadAsync(params string[] images)
     {
+        await EnsureStartedAsync();
         using var form = new MultipartFormDataContent();
         foreach (var image in images)
         {

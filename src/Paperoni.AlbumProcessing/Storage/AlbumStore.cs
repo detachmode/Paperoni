@@ -6,7 +6,8 @@ namespace Paperoni.AlbumProcessing.Storage;
 
 public sealed record AlbumSummary(object Id, DateTime Date, string? Name, string Caption, int Pages, AlbumStatus Status, bool HasPreview,
     string? Version, bool HasImages, long? PdfSize, int PhotoCount, AlbumStatusReport? Report,
-    bool Archived = false, bool HasPdf = true, bool HasMarkdown = true, bool KeepOriginal = false);
+    bool Archived = false, bool HasPdf = true, bool HasMarkdown = true, bool KeepOriginal = false,
+    IReadOnlyList<PageOptions?>? PageOptions = null);
 
 public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, AlbumProcessingSettings settings)
 {
@@ -33,6 +34,14 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
         var caption = string.Join("\n", metadata.Caption.Where(line => !string.IsNullOrWhiteSpace(line)));
         var photos = FileHelpers.AlbumPages(path, metadata);
         var report = AlbumStatusStore.ReadForStatus(path, status, isRetry: isReady);
+        IReadOnlyList<PageOptions?>? pageOptions = metadata.Pages.Count > 0
+            ? photos
+                .Select(photo => int.TryParse(Path.GetFileNameWithoutExtension(photo), out var pageId) &&
+                                 metadata.Pages.TryGetValue(pageId, out var opts)
+                    ? opts
+                    : null)
+                .ToArray()
+            : null;
 
         return new AlbumSummary(
             Id: id,
@@ -47,7 +56,8 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
             PdfSize: readyPdf?.Length,
             PhotoCount: photos.Count,
             Report: report,
-            KeepOriginal: metadata.KeepOriginal);
+            KeepOriginal: metadata.KeepOriginal,
+            PageOptions: pageOptions);
     }
 
     private FileInfo? FindReadyPdf(string albumPath, string? name, bool hasPublishedRecord)

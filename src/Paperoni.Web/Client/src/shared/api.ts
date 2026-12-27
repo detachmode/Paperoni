@@ -7,6 +7,10 @@ export interface Report {
   durationSeconds: number | null
   steps: { label: string; state: string; durationSeconds: number | null }[]
 }
+export interface AlbumPageOptions {
+  full?: boolean
+  corners?: { x: number; y: number }[] | null
+}
 export interface Album {
   id: number | string
   date: string
@@ -24,6 +28,7 @@ export interface Album {
   hasPdf: boolean
   hasMarkdown: boolean
   keepOriginal?: boolean
+  pageOptions?: (AlbumPageOptions | null)[] | null
 }
 export type CorrectionMode = 'AutoLevels' | 'ShadowNormalized' | 'None'
 export interface Config {

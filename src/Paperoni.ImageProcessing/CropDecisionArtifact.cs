@@ -1,3 +1,5 @@
+using Paperoni.Contract;
+
 namespace Paperoni.ImageProcessing;
 
 public sealed record CropDecisionArtifact
@@ -18,5 +20,3 @@ public sealed record OpenCvCropEvidence
     public required string Reason { get; init; }
     public CropPoint[]? Corners { get; init; }
 }
-
-public sealed record CropPoint(double X, double Y);

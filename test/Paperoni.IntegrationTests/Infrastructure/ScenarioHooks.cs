@@ -6,10 +6,12 @@ namespace Paperoni.IntegrationTests.Infrastructure;
 public sealed class DaemonHooks(DaemonScenario state, ITestOutputHelper output)
 {
     [BeforeScenario("daemon")]
-    public Task StartAsync(ScenarioContext context)
+    public void Prepare(ScenarioContext context)
     {
-        state.App = new PaperoniFixture(output);
-        return state.App.StartAsync(context.ScenarioInfo.Tags.Contains("timeout") ? 4 : 30);
+        state.App = new PaperoniFixture(output)
+        {
+            AiTimeoutSeconds = context.ScenarioInfo.Tags.Contains("timeout") ? 4 : 30
+        };
     }
 
     [AfterScenario("daemon")]

@@ -5,7 +5,7 @@
 </h1>
 
 <p align="center">
-  <strong>Turn phone photos of receipts, invoices, and letters into clean A4 PDFs and structured Markdown notes.</strong>
+  <strong>Turn phone photos of receipts, invoices, and letters into automatically named A4 PDFs and structured Markdown notes.</strong>
 </p>
 
 <p align="center">
@@ -37,14 +37,15 @@ Upload photos through the built-in web app or send them to the optional Telegram
 
 ## How the default pipeline works
 
-It generates a PDF that includes every scanned page.
+You never have to type a filename, date, or category yourself. Upload your photos and Paperoni handles the rest:
 
-The LLM reads the first 6 pages by default (adjust `Ai__MaxPages` depending on your model), tries to extract the date
-printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and
-generates 3–6 relevant tags.
-
-The LLM suggests a short title using the counterparty and a few keywords. Paperoni prefixes it with the document date
-and area to name both files. If the date is missing or in the future, Paperoni uses the current date for the filename.
+- **PDF assembly**: Straightens and combines every scanned page into a single A4 PDF.
+- **Metadata & note generation**: The LLM reads the first 6 pages by default (adjust `Ai__MaxPages` depending on your
+  model), extracts the document date, identifies the counterparty, assigns an area (such as Finance, Health, or
+  Insurance), generates 3–6 relevant tags, and writes a Markdown note with a concise summary and extracted key facts.
+- **Automatic filenames**: Using the counterparty and a few keywords, the LLM suggests a short title, and Paperoni
+  prefixes it with the document date and area to name both files automatically (falling back to today's date if the
+  document date is missing or in the future):
 
 ```text
 2025-06-05 Vehicles Smith Auto Repair Invoice.pdf
@@ -94,6 +95,8 @@ Vehicle repair invoice for an oil change and filter replacement at Smith Auto Re
 
 ## Highlights
 
+- **Zero manual naming**: Skip typing filenames, dates, or tags—Paperoni reads each document and automatically names
+  and organizes both the PDF and Markdown note.
 - **Browser scanner and library**: Drop JPEG or PNG photos or snap pages from your phone camera. Drag thumbnails to
   reorder pages, adjust detected crop corners or rotation, preview PDFs and Markdown side by side, and search across
   notes.

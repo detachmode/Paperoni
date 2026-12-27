@@ -7,15 +7,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj" />
-    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj" />
-    <ProjectReference Include="../Paperoni.Telegram/Paperoni.Telegram.csproj" />
-    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj" />
-    <ProjectReference Include="../Paperoni.Web/Paperoni.Web.csproj" />
+    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj"/>
+    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
+    <ProjectReference Include="../Paperoni.Telegram/Paperoni.Telegram.csproj"/>
+    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj"/>
+    <ProjectReference Include="../Paperoni.Web/Paperoni.Web.csproj"/>
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="defaultPipeline.csx" />
+    <None Remove="defaultPipeline.csx"/>
     <Content Include="defaultPipeline.csx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

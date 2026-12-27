@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': 'Corte automático',
     'editor.full': 'Inteira',
     'editor.tooSmall': 'A foto é muito pequena para recortar'
-  }
+}

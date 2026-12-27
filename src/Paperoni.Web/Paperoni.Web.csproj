@@ -1,27 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <Using Include="Microsoft.Extensions.Configuration" />
-    <Using Include="Microsoft.Extensions.DependencyInjection" />
-    <Using Include="Microsoft.Extensions.Hosting" />
-    <Using Include="Microsoft.Extensions.Logging" />
-    <InternalsVisibleTo Include="Paperoni.Tests" />
-    <InternalsVisibleTo Include="Paperoni.IntegrationTests" />
+    <Using Include="Microsoft.Extensions.Configuration"/>
+    <Using Include="Microsoft.Extensions.DependencyInjection"/>
+    <Using Include="Microsoft.Extensions.Hosting"/>
+    <Using Include="Microsoft.Extensions.Logging"/>
+    <InternalsVisibleTo Include="Paperoni.Tests"/>
+    <InternalsVisibleTo Include="Paperoni.IntegrationTests"/>
   </ItemGroup>
 
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Markdig" />
-    <EmbeddedResource Include="icon.svg" LogicalName="Paperoni.icon.svg" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <PackageReference Include="Markdig"/>
+    <EmbeddedResource Include="icon.svg" LogicalName="Paperoni.icon.svg"/>
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj" />
-    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj" />
-    <ProjectReference Include="../Paperoni.Ai/Paperoni.Ai.csproj" />
-    <ProjectReference Include="../Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj" />
-    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj" />
+    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj"/>
+    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
+    <ProjectReference Include="../Paperoni.Ai/Paperoni.Ai.csproj"/>
+    <ProjectReference Include="../Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj"/>
+    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj"/>
   </ItemGroup>
 
-  <Import Project="Build/Client.targets" />
+  <Import Project="Build/Client.targets"/>
 </Project>

@@ -405,14 +405,14 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
-    public async Task LoadAsync_WithGlobals_InjectsCaptionsAndCurrentDate()
+    public async Task LoadAsync_WithGlobals_InjectsUserInstructionsAndCurrentDate()
     {
         var script = """
             public record TestNote(string Title);
 
             var Schema = typeof(TestNote);
 
-            var Prompt = $"Analyse. Date: {CurrentDate:yyyy-MM-dd} Captions: {string.Join(" | ", Captions)}";
+            var Prompt = $"Analyse. Date: {CurrentDate:yyyy-MM-dd} Instructions: {string.Join(" | ", UserInstructions)}";
 
             string GetFilename(TestNote note) => note.Title;
 
@@ -423,10 +423,10 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
 
         try
         {
-            var globals = new ScriptGlobals(["caption1", "caption2"], new DateTime(2025, 6, 5));
+            var globals = new ScriptGlobals(["instruction1", "instruction2"], new DateTime(2025, 6, 5));
             var result = await _loader.LoadAsync(path, globals);
             Assert.Contains("2025-06-05", result.Prompt);
-            Assert.Contains("caption1 | caption2", result.Prompt);
+            Assert.Contains("instruction1 | instruction2", result.Prompt);
         }
         finally
         {

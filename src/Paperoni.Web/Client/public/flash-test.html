@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Paperoni Camera Flash Diagnostic</title>
+    <link rel="stylesheet" href="/flash-test.css" />
+  </head>
+  <body>
+    <h1>Camera Flash / Torch Diagnostic</h1>
+    <video id="vid" autoplay playsinline muted></video>
+    <div class="row">
+      <select id="camSelect" aria-label="Select camera">
+        <option value="">Default (facingMode: environment)</option>
+      </select>
+      <button type="button" id="btnStart" class="primary">Start Camera</button>
+      <button type="button" id="btnStop">Stop</button>
+    </div>
+    <div class="row">
+      <button type="button" id="btnTorchAdvOn">Torch ON (advanced)</button>
+      <button type="button" id="btnTorchAdvOff">Torch OFF (advanced)</button>
+      <button type="button" id="btnTorchTopOn">Torch ON (top-level)</button>
+      <button type="button" id="btnTakeFlash">takePhoto(flash)</button>
+      <button type="button" id="btnProbeAll">Probe All Lenses</button>
+    </div>
+    <pre id="log">Tap "Start Camera" or "Probe All Lenses" to inspect capabilities.</pre>
+    <script src="/flash-test.js" defer></script>
+  </body>
+</html>

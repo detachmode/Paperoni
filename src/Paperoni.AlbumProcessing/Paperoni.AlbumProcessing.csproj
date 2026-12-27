@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+    <InternalsVisibleTo Include="Paperoni.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj" />
+    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj" />
+    <ProjectReference Include="../Paperoni.Ai/Paperoni.Ai.csproj" />
+    <ProjectReference Include="../Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj" />
+  </ItemGroup>
+</Project>

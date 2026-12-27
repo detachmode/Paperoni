@@ -8,5 +8,5 @@
 *.snupkg
 CodeCoverage/
 **/node_modules/
-**/Web/dist/
-**/Web/test-results/
+**/Client/dist/
+**/Client/test-results/

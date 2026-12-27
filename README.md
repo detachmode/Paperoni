@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="src/Paperoni/icon.svg" width="96" height="96" alt="Paperoni icon">
+  <img src="src/Paperoni.Web/icon.svg" width="96" height="96" alt="Paperoni icon">
   <br>
   Paperoni
 </h1>
@@ -255,16 +255,23 @@ dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
 dotnet run --project src/Paperoni
 ```
 
+### Project layout
+
+- `Paperoni` starts the daemon or a worker and packages the configuration and pipeline script.
+- `Paperoni.AlbumProcessing` owns the album queue consumer, worker execution, storage, publishing, and document library.
+- `Paperoni.Web` hosts the optional HTTP server. Routes live under `Features/`, and `Build/Client.targets` builds and embeds the React app from `Client/`.
+- `Paperoni.Telegram` collects photos and implements the progress notifications defined in `Paperoni.Contract`.
+
 ### Frontend development
 
 With Paperoni running on port `5080`, start Vite in a second terminal (API requests proxy to Paperoni automatically):
 
 ```bash
-cd src/Paperoni/Web
+cd src/Paperoni.Web/Client
 npm run dev
 ```
 
-To run the Playwright browser tests from `src/Paperoni/Web`:
+To run the Playwright browser tests from `src/Paperoni.Web/Client`:
 
 ```bash
 npx playwright install chromium

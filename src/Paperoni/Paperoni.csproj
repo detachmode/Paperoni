@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Web/node_modules/**;Web/dist/**</DefaultItemExcludes>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -11,30 +10,12 @@
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
   </PropertyGroup>
 
-
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Markdig" />
-    <PackageReference Include="PdfPig" />
-    <EmbeddedResource Include="icon.svg" />
-    <WebSource Include="Web/src/**/*;Web/public/**/*;Web/index.html;Web/package*.json;Web/tsconfig.json;Web/vite.config.ts" />
-    <Content Remove="Web/**/*" />
-    <InternalsVisibleTo Include="Paperoni.Tests" />
-    <PackageReference Include="OpenTelemetry"/>
-    <PackageReference Include="OpenTelemetry.Exporter.Console"/>
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting"/>
-    <PackageReference Include="Serilog"/>
-    <PackageReference Include="Serilog.Sinks.Console"/>
-    <PackageReference Include="Serilog.Extensions.Hosting"/>
-    <PackageReference Include="Serilog.Sinks.File"/>
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\Paperoni.Contract\Paperoni.Contract.csproj"/>
-    <ProjectReference Include="..\Paperoni.Diagnostics\Paperoni.Diagnostics.csproj"/>
-    <ProjectReference Include="..\Paperoni.Ai\Paperoni.Ai.csproj"/>
-    <ProjectReference Include="..\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj"/>
-    <ProjectReference Include="..\Paperoni.Telegram\Paperoni.Telegram.csproj"/>
+    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj" />
+    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj" />
+    <ProjectReference Include="../Paperoni.Telegram/Paperoni.Telegram.csproj" />
+    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj" />
+    <ProjectReference Include="../Paperoni.Web/Paperoni.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,21 +26,4 @@
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
   </ItemGroup>
-
-  <Target Name="RestoreWeb" Inputs="Web/package.json;Web/package-lock.json" Outputs="Web/node_modules/.package-lock.json">
-    <Exec WorkingDirectory="Web" Command="npm ci --no-fund --no-audit" />
-  </Target>
-
-  <Target Name="BuildWeb" DependsOnTargets="RestoreWeb" Inputs="@(WebSource)" Outputs="Web/dist/index.html">
-    <Exec WorkingDirectory="Web" Command="npm run build" />
-  </Target>
-
-  <Target Name="EmbedWeb" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildWeb">
-    <ItemGroup>
-      <WebOutput Include="Web/dist/*.*" />
-      <EmbeddedResource Include="@(WebOutput)" LogicalName="Paperoni.Web.%(WebOutput.Filename)%(WebOutput.Extension)" WithCulture="false" />
-      <BundleOutput Include="Web/dist/assets/*.*" />
-      <EmbeddedResource Include="@(BundleOutput)" LogicalName="Paperoni.Assets.%(BundleOutput.Filename)%(BundleOutput.Extension)" WithCulture="false" />
-    </ItemGroup>
-  </Target>
 </Project>

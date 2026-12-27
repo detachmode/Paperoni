@@ -205,7 +205,7 @@ Install the .NET 10 SDK and Node.js 24 with npm. The .NET build runs `npm ci` wh
 Run Paperoni on the default port (5080). In another terminal, start Vite with hot reload.
 
 ```bash
-cd src/Paperoni/Web
+cd src/Paperoni.Web/Client
 npm run dev
 ```
 

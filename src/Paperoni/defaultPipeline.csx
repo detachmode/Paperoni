@@ -3,7 +3,7 @@ using System.Globalization;
 using Paperoni.Ai;
 
 public record AiResponse(
-    [property: Description("Title: YYYY-MM-DD Area Counterparty Tags")]
+    [property: Description("Counterparty followed by 2-4 descriptive keywords, without the date or area")]
     string Title,
 
     [property: Description("Lowercase tags, 3-6 items")]
@@ -21,7 +21,7 @@ public record AiResponse(
     [property: Description("Importance: high, medium, or low")]
     string Importance,
 
-    [property: Description("Area - one of: Finance, Housing, Health, Insurance, Work, Vehicles, Education, Travel, Shopping, Other")]
+    [property: Description("One area from the list in the prompt")]
     string Area,
 
     [property: Description("Total amount (gross/final) if mentioned, otherwise null")]
@@ -37,45 +37,28 @@ string[] ValidImportances = ["high", "medium", "low"];
 var Schema = typeof(AiResponse);
 
 var Prompt = $"""
-Analyse the following document (invoice, receipt, contract, letter, etc.) and extract the key data
-for personal record-keeping.
+Extract the document details for personal record-keeping. Leave missing optional fields null.
 
-## Extraction requirements
-
-### Rules
-- `Title`: Create a title following this pattern:
-  **Format:** `YYYY-MM-DD Area Counterparty Tag1 Tag2`
-  **Example:** `2025-06-05 Vehicles Smith Auto Repair Invoice`
-  **Components:**
-    - Document date in YYYY-MM-DD format (fall back to current date if none is visible)
-    - Chosen `Area` (from the list below)
-    - Name of `Counterparty` (company or person)
-    - 2-4 relevant tags (no hyphens, space-separated)
-      → Maximum 8-10 words total
-
-- `DocumentDate`: The date as shown on the document in `YYYY-MM-DD` format.
-  IMPORTANT! ONLY ADD IF A DATE IS VISIBLE ON THE DOCUMENT, OTHERWISE LEAVE NULL!
-- `Counterparty`: Contracting party / issuer / other party (company or person)
-- `Area`: One of the following: {string.Join(", ", ValidAreas)}
-- `Tags`: List of relevant lowercase tags (3-6 items, e.g. invoice, repair, paid, warranty)
+### Extraction rules
+- `Title`: Use the counterparty followed by 2-4 space-separated keywords, e.g. `Smith Auto Repair Invoice`.
+  Use at most 8 words. Paperoni adds the date and area, so omit both from the title.
+- `DocumentDate`: Use YYYY-MM-DD only when a date is visible on the document. Otherwise return null.
+- `Counterparty`: Identify the issuer, company or person.
+- `Area`: Choose one of {string.Join(", ", ValidAreas)}.
+- `Tags`: Choose 3-6 lowercase tags, e.g. invoice, repair, paid, warranty.
+- `Amount`: Use the gross total only, excluding any separate net or VAT breakdown.
 
 ### Importance rules
 - **high**: Amount > 400, or important contracts (lease, employment), or warranty/guarantee documents, or terminations/reminders
 - **medium**: Amount 100-400, or recurring documents (utility bills), or general letters with relevance
 - **low**: Amount < 100, or advertising, or purely informational documents without financial/contractual relevance
 
-### Other rules
-- Only capture the **gross/final amount** (no net/VAT breakdown)
-- Only use data that is actually present in the document
-- Leave missing optional fields as `null`
-- Always add an empty line before Markdown tables!
-
 ### Context
 Current date: {CurrentDate:yyyy-MM-dd HH:mm:ss}
 {(Captions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", Captions)}" : "")}
 
 ### MarkdownBody
-The MarkdownBody should have this layout:
+Leave a blank line before each Markdown table. Use this layout:
 
 # Summary
 Short and concise summary of the document. Approx. 50 words.
@@ -87,21 +70,20 @@ list the individual items as a table.
 
 """;
 
+string? GetArea(string? area) =>
+    ValidAreas.FirstOrDefault(name => name.Equals(area?.Trim(), StringComparison.OrdinalIgnoreCase));
+
 void Validate(AiResponse response, ValidationContext context)
 {
     context.Assert(!string.IsNullOrWhiteSpace(response.Title),
-        "Title must not be empty. Use the format: YYYY-MM-DD Area Counterparty Tags.");
+        "Title must contain the counterparty and keywords without the date or area.");
     context.Assert(!string.IsNullOrWhiteSpace(response.DocumentType),
         "DocumentType must not be empty.");
     context.Assert(!string.IsNullOrWhiteSpace(response.Counterparty),
         "Counterparty must not be empty. Use the issuer, company, person, or other party visible in the document.");
-    context.Assert(
-        !string.IsNullOrWhiteSpace(response.Importance) &&
-        ValidImportances.Contains(response.Importance.Trim(), StringComparer.OrdinalIgnoreCase),
+    context.Assert(ValidImportances.Contains(response.Importance?.Trim(), StringComparer.OrdinalIgnoreCase),
         $"Importance must be one of: {string.Join(", ", ValidImportances)}.");
-    context.Assert(
-        !string.IsNullOrWhiteSpace(response.Area) &&
-        ValidAreas.Contains(response.Area.Trim(), StringComparer.OrdinalIgnoreCase),
+    context.Assert(GetArea(response.Area) is not null,
         $"Area must be one of: {string.Join(", ", ValidAreas)}.");
     context.Assert(!string.IsNullOrWhiteSpace(response.MarkdownBody),
         "MarkdownBody must not be empty and must include the requested summary and key facts.");
@@ -121,29 +103,16 @@ void Validate(AiResponse response, ValidationContext context)
             "DocumentDate must be in YYYY-MM-DD format, or null when no date is visible.");
     }
 
-    if (response.Amount.HasValue)
-    {
-        context.Assert(response.Amount.Value >= 0,
-            "Amount must not be negative.");
-    }
-}
-
-string BuildFilename(AiResponse response)
-{
-    if (string.IsNullOrWhiteSpace(response.Title))
-    {
-        throw new InvalidOperationException("Title is empty — the LLM must provide a title.");
-    }
-
-    var safeTitle = MarkdownHelper.AutoFixDate(response.Title);
-    return MarkdownHelper.SanitizeFilename(safeTitle);
+    context.Assert(response.Amount is null or >= 0, "Amount must not be negative.");
 }
 
 string GetFilename(AiResponse response)
 {
-    Log("The AI returned following response:");
-    Log(response);
-    return BuildFilename(response);
+    var date = string.IsNullOrWhiteSpace(response.DocumentDate)
+        ? CurrentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        : response.DocumentDate.Trim();
+    var title = $"{date} {GetArea(response.Area)} {response.Title.Trim()}";
+    return MarkdownHelper.SanitizeFilename(MarkdownHelper.AutoFixDate(title, CurrentDate));
 }
 
 string YamlQuote(string value) =>
@@ -154,7 +123,6 @@ string OptionalField(string key, string? value) =>
 
 string Format(AiResponse response)
 {
-    var area = ValidAreas.First(a => a.Equals(response.Area.Trim(), StringComparison.OrdinalIgnoreCase));
     var tags = response.Tags
         .Select(tag => tag.Trim().ToLowerInvariant().Replace(' ', '-'))
         .Distinct()
@@ -165,12 +133,12 @@ string Format(AiResponse response)
 
     return $"""
 ---
-pdf: "[[{BuildFilename(response)}.pdf]]"
+pdf: "[[{GetFilename(response)}.pdf]]"
 counterparty: {YamlQuote(response.Counterparty)}
 document_type: {YamlQuote(response.DocumentType)}
 importance: {response.Importance.Trim().ToLowerInvariant()}{date}{amount}
 parent:
-  - "[[{area}]]"
+  - "[[{GetArea(response.Area)}]]"
 tags:
 {string.Join("\n", tags)}
 ---

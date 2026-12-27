@@ -702,33 +702,44 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("AiResponse", script.Schema.Name);
         Assert.NotNull(script.ValidateDelegate);
 
-        var valid = DeserializeToType(new Dictionary<string, object?>
+        var fields = new Dictionary<string, object?>
         {
-            ["Title"] = "2026-06-05 Vehicles Smith Auto Repair Invoice",
+            ["Title"] = "Smith Auto Repair Invoice",
             ["Tags"] = new[] { "invoice", "car repair", "paid" },
             ["DocumentType"] = "Invoice",
             ["Counterparty"] = "Smith: Auto & Co",
-            ["DocumentDate"] = "2026-06-05",
+            ["DocumentDate"] = "2025-03-12",
             ["Importance"] = "Medium",
-            ["Area"] = "vehicles",
+            ["Area"] = " vehicles ",
             ["Amount"] = 249.5m,
             ["MarkdownBody"] = "# Summary\nBrake pad replacement."
-        }!, script.Schema);
+        };
+        var valid = DeserializeToType(fields!, script.Schema);
 
         script.InvokeValidate(valid);
-        Assert.Equal("2026-06-05 Vehicles Smith Auto Repair Invoice", script.InvokeGetFilename(valid));
+        Assert.Equal("2025-03-12 Vehicles Smith Auto Repair Invoice", script.InvokeGetFilename(valid));
 
         var formatted = script.InvokeFormat(valid);
         Assert.Contains("counterparty: \"Smith: Auto & Co\"", formatted);
         Assert.Contains("importance: medium", formatted);
-        Assert.Contains("document_date: 2026-06-05", formatted);
+        Assert.Contains("document_date: 2025-03-12", formatted);
         Assert.Contains("amount: 249.50", formatted);
         Assert.Contains("  - \"[[Vehicles]]\"", formatted);
         Assert.Contains("  - \"car-repair\"", formatted);
 
+        fields["DocumentDate"] = null;
+        fields["Amount"] = null;
+        var undated = DeserializeToType(fields!, script.Schema);
+        script.InvokeValidate(undated);
+        var note = script.InvokeFormat(undated);
+        Assert.Equal("2026-06-05 Vehicles Smith Auto Repair Invoice", script.InvokeGetFilename(undated));
+        Assert.Contains("pdf: \"[[2026-06-05 Vehicles Smith Auto Repair Invoice.pdf]]\"", note);
+        Assert.DoesNotContain("document_date:", note);
+        Assert.DoesNotContain("amount:", note);
+
         var invalid = DeserializeToType(new Dictionary<string, object?>
         {
-            ["Title"] = "2026-06-05 Car Smith",
+            ["Title"] = "Smith Repair",
             ["Tags"] = new[] { "invoice", "repair", "paid" },
             ["DocumentType"] = "Invoice",
             ["Counterparty"] = "Smith",

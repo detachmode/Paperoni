@@ -38,7 +38,7 @@ Upload photos through the built-in web app or send them to the optional Telegram
 
 The LLM reads the date printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and generates 3–6 relevant tags.
 
-Paperoni uses this information to automatically name both generated files. If no document date is visible, it uses the current date for the filename.
+The LLM suggests a short title using the counterparty and a few keywords. Paperoni prefixes it with the document date and area to name both files. If the date is missing or in the future, Paperoni uses the current date for the filename.
 
 ```text
 2025-06-05 Vehicles Smith Auto Repair Invoice.pdf

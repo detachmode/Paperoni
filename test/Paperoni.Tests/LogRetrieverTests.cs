@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Paperoni.AlbumProcessing.Scripting;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Serilog;
+using Serilog.Extensions.Logging;
 
 namespace Paperoni.Tests;
 
@@ -104,5 +106,58 @@ public class LogRetrieverTests : IDisposable
 
         Assert.True(openBrace >= 0 && titleLine > openBrace && closeBrace > titleLine && completeLine > closeBrace,
             $"Multi-line log entry was scrambled:\n{content}");
+    }
+
+    [Fact]
+    public async Task PipelineScript_LogStatements_AreWrittenToAlbumLogAndRetrievedInOrder()
+    {
+        var (workingDirectory, retriever) = CreateRetriever();
+        var albumDir = workingDirectory.RequireWorkingDirectory(7);
+
+        var scriptPath = Path.Combine(_root.FullName, "loggingPipeline.csx");
+        await File.WriteAllTextAsync(scriptPath, """
+            record Doc(string Title, int Pages);
+            Type Schema = typeof(Doc);
+            string Prompt = "Extract";
+            string GetFilename(Doc doc)
+            {
+                Log("Running GetFilename");
+                Log(doc);
+                return doc.Title;
+            }
+            string Format(Doc doc) => doc.Title;
+            """);
+
+        using var serilogLogger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .Enrich.FromLogContext()
+            .WriteTo.Sink(new AlbumLogSink(workingDirectory))
+            .CreateLogger();
+        using var loggerFactory = new SerilogLoggerFactory(serilogLogger);
+
+        var loader = new ScriptLoader(loggerFactory);
+        var script = await loader.LoadAsync(scriptPath, new ScriptGlobals([], DateTime.UtcNow));
+        var doc = Activator.CreateInstance(script.Schema, "Invoice", 2)!;
+
+        var albumIdAccessor = new AlbumIdAccessor { Id = 7 };
+        try
+        {
+            var filename = script.InvokeGetFilename(doc);
+            Assert.Equal("Invoice", filename);
+        }
+        finally
+        {
+            albumIdAccessor.Id = null;
+        }
+
+        Assert.True(File.Exists(Path.Combine(albumDir, AlbumFiles.AlbumLog)));
+
+        var content = retriever.GetLogContent(7);
+        var stepIdx = content.IndexOf("Running GetFilename", StringComparison.Ordinal);
+        var titleIdx = content.IndexOf("\"Title\": \"Invoice\"", StringComparison.Ordinal);
+        var pagesIdx = content.IndexOf("\"Pages\": 2", StringComparison.Ordinal);
+
+        Assert.True(stepIdx >= 0 && titleIdx > stepIdx && pagesIdx > titleIdx,
+            $"Expected script Log() output in order:\n{content}");
     }
 }

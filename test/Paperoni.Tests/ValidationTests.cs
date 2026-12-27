@@ -8,104 +8,11 @@ using Paperoni.Web;
 using Paperoni.Web.Features.Chat;
 using Paperoni.Web.Features.Preview;
 using Paperoni.Web.Features.Scanner;
-using Paperoni.Web.Features.Upload;
 
 namespace Paperoni.Tests;
 
 public class ValidationTests
 {
-    private static readonly byte[] s_validPngHeader = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
-    private static readonly byte[] s_validJpegHeader = [255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1];
-    private static readonly byte[] s_invalidHeader = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-    private const string ValidCornersJson = """[{"x":0.1,"y":0.1},{"x":0.9,"y":0.1},{"x":0.9,"y":0.9},{"x":0.1,"y":0.9}]""";
-
-    [Fact]
-    public void UploadAlbumRequestValidator_AcceptsValidUpload()
-    {
-        var validator = new UploadAlbumRequestValidator();
-        var request = new UploadAlbumRequest(
-            Caption: "Invoice",
-            KeepOriginal: false,
-            SkipCrop: false,
-            Pages:
-            [
-                new UploadAlbumPage(() => Stream.Null, s_validPngHeader, false, ValidCornersJson, "90"),
-                new UploadAlbumPage(() => Stream.Null, s_validJpegHeader, true, "", "")
-            ]);
-
-        var result = validator.Validate(request);
-
-        Assert.True(result.IsValid);
-    }
-
-    [Fact]
-    public void UploadAlbumRequestValidator_RejectsEmptyPagesAndLongCaption()
-    {
-        var validator = new UploadAlbumRequestValidator();
-        var request = new UploadAlbumRequest(
-            Caption: new string('a', 2001),
-            KeepOriginal: false,
-            SkipCrop: false,
-            Pages: []);
-
-        var result = validator.Validate(request);
-
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(UploadAlbumRequest.Caption));
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(UploadAlbumRequest.Pages));
-    }
-
-    [Theory]
-    [InlineData("45")]
-    [InlineData("-90")]
-    [InlineData("abc")]
-    public void UploadAlbumRequestValidator_RejectsInvalidRotation(string rawRotation)
-    {
-        var validator = new UploadAlbumRequestValidator();
-        var request = new UploadAlbumRequest(
-            Caption: "",
-            KeepOriginal: false,
-            SkipCrop: false,
-            Pages: [new UploadAlbumPage(() => Stream.Null, s_validPngHeader, false, "", rawRotation)]);
-
-        var result = validator.Validate(request);
-
-        Assert.False(result.IsValid);
-    }
-
-    [Theory]
-    [InlineData("not-json")]
-    [InlineData("[]")]
-    [InlineData("""[{"x":-0.1,"y":0},{"x":1,"y":0},{"x":1,"y":1},{"x":0,"y":1}]""")]
-    public void UploadAlbumRequestValidator_RejectsInvalidCorners(string corners)
-    {
-        var validator = new UploadAlbumRequestValidator();
-        var request = new UploadAlbumRequest(
-            Caption: "",
-            KeepOriginal: false,
-            SkipCrop: false,
-            Pages: [new UploadAlbumPage(() => Stream.Null, s_validPngHeader, false, corners, "0")]);
-
-        var result = validator.Validate(request);
-
-        Assert.False(result.IsValid);
-    }
-
-    [Fact]
-    public void UploadAlbumRequestValidator_RejectsInvalidImageHeader()
-    {
-        var validator = new UploadAlbumRequestValidator();
-        var request = new UploadAlbumRequest(
-            Caption: "",
-            KeepOriginal: false,
-            SkipCrop: false,
-            Pages: [new UploadAlbumPage(() => Stream.Null, s_invalidHeader, false, "", "")]);
-
-        var result = validator.Validate(request);
-
-        Assert.False(result.IsValid);
-    }
-
     [Fact]
     public void ChatRequestValidator_AcceptsValidConversation()
     {
@@ -154,7 +61,7 @@ public class ValidationTests
         var validator = new DetectCornersRequestValidator();
 
         Assert.False(validator.Validate(new DetectCornersRequest([1, 2, 3])).IsValid);
-        Assert.True(validator.Validate(new DetectCornersRequest(s_validPngHeader)).IsValid);
+        Assert.True(validator.Validate(new DetectCornersRequest([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])).IsValid);
     }
 
     [Theory]

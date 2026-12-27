@@ -11,12 +11,6 @@ Feature: Album upload
     When I upload a photo with keep original enabled
     Then the saved metadata and the dashboard both report keep original
 
-  Scenario: Only right-angle rotations are accepted
-    When I upload a photo rotated by 45 degrees
-    Then the rotation is rejected
-    When I upload a photo rotated by 90 degrees
-    Then the saved photo is rotated
-
   Scenario Outline: Invalid crop selections leave no trace
     When I submit a photo with <selection> corners
     Then the upload is rejected without queuing or retaining photos
@@ -27,3 +21,13 @@ Feature: Album upload
       | empty             |
       | self-intersecting |
       | out-of-bounds     |
+
+  Scenario Outline: Invalid upload payloads leave no trace
+    When I submit an invalid upload with <reason>
+    Then the upload is rejected without queuing or retaining photos
+
+    Examples:
+      | reason              |
+      | no photos           |
+      | an oversize caption |
+      | an invalid image    |

@@ -14,7 +14,6 @@ public static class WorkerEntrypoint
     public const string ProcessAlbumArg = "--process-album";
     public const string PendingArg = "--pending";
     public const string RetryArg = "--retry";
-    public const string SkipCropArg = "--skip-crop";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static async Task<int> RunValidateScriptAsync(string[] args)
@@ -43,7 +42,7 @@ public static class WorkerEntrypoint
     {
         if (!TryParseProcessAlbumArgs(args, out var item, out var pendingCount))
         {
-            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry] [--skip-crop]");
+            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry]");
             return 2;
         }
 
@@ -84,7 +83,6 @@ public static class WorkerEntrypoint
 
         int? albumId = null;
         var isRetry = false;
-        var skipCrop = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -101,9 +99,6 @@ public static class WorkerEntrypoint
                 case RetryArg:
                     isRetry = true;
                     break;
-                case SkipCropArg:
-                    skipCrop = true;
-                    break;
             }
         }
 
@@ -112,7 +107,7 @@ public static class WorkerEntrypoint
             return false;
         }
 
-        item = new WorkItem(albumId.Value, isRetry, skipCrop);
+        item = new WorkItem(albumId.Value, isRetry);
         return true;
     }
 }

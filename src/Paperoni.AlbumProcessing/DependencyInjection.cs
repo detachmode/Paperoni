@@ -61,6 +61,7 @@ public static class DependencyInjection
     private static IServiceCollection AddAlbumCatalogServices(this IServiceCollection collection)
     {
         collection.TryAddSingleton<AlbumStore>();
+        collection.TryAddSingleton<AlbumWriter>();
         collection.TryAddSingleton<PublishedLibrary>();
         collection.TryAddSingleton<AlbumCatalog>();
         return collection;

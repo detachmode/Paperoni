@@ -23,11 +23,6 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
             args.Add(WorkerEntrypoint.RetryArg);
         }
 
-        if (item.SkipCrop)
-        {
-            args.Add(WorkerEntrypoint.SkipCropArg);
-        }
-
         var exitCode = await RunSelfAsync(args, stoppingToken);
         if (exitCode != 0)
         {

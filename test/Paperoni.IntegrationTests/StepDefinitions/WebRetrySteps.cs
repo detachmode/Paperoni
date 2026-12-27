@@ -46,10 +46,12 @@ public sealed class WebRetrySteps(WebFixture web)
     [Then("a full-page retry queues the original Telegram album")]
     public async Task TelegramRetryAsync()
     {
-        Assert.Equal(HttpStatusCode.Accepted, (await web.Client.PostAsync("/albums/42/redo?skipCrop=true", null)).StatusCode);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "42.png");
+        Assert.Equal(HttpStatusCode.Accepted, (await web.Client.PutAsync("/albums/42", form)).StatusCode);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var item = await web.Services.GetRequiredService<AlbumQueue>().Dequeue(timeout.Token);
-        Assert.Equal(new WorkItem(42, true, SkipCrop: true), item);
+        Assert.Equal(new WorkItem(42, true), item);
     }
 
     [Given("a processed single-photo upload")]
@@ -64,22 +66,20 @@ public sealed class WebRetrySteps(WebFixture web)
         await web.WaitForStatusAsync(web.AlbumId, "Ready");
     }
 
-    [When("I replace it with 21 photos, rotate the first and change the caption")]
+    [When("I replace it with 21 photos and change the caption")]
     public async Task ReplaceAsync()
     {
-        var image = await WebFixture.ImageAsync();
+        var replacement = await WebFixture.ImageAsync("red.png");
         using var redoForm = new MultipartFormDataContent();
-        redoForm.Add(new ByteArrayContent(image), "files", "page1.png");
+        redoForm.Add(new ByteArrayContent(replacement), "files", "page1.png");
         var extra = await WebFixture.ImageAsync("blue.png");
         for (var page = 2; page <= 21; page++)
         {
             redoForm.Add(new ByteArrayContent(extra), "files", $"page{page}.png");
         }
 
-        redoForm.Add(new StringContent("on"), "skipCrop");
-        redoForm.Add(new StringContent("90"), "rotate0");
         redoForm.Add(new StringContent("Updated redo caption"), "caption");
-        using var redoResponse = await web.Client.PostAsync($"/albums/{web.AlbumId}/redo", redoForm);
+        using var redoResponse = await web.Client.PutAsync($"/albums/{web.AlbumId}", redoForm);
         Assert.Equal(HttpStatusCode.Accepted, redoResponse.StatusCode);
         await web.WaitForStatusAsync(web.AlbumId, "Ready");
     }
@@ -93,6 +93,6 @@ public sealed class WebRetrySteps(WebFixture web)
         Assert.Equal("Updated redo caption", updated.GetProperty("caption").GetString());
         Assert.Equal(21, updated.GetProperty("photoCount").GetInt32());
         Assert.Equal(2, web.Ai.LastImages.Length);
-        Assert.NotEqual(await WebFixture.ImageAsync(), web.Ai.LastImages[0].Data.ToArray());
+        Assert.Equal(await WebFixture.ImageAsync("red.png"), web.Ai.LastImages[0].Data.ToArray());
     }
 }

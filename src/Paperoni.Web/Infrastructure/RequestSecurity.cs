@@ -32,7 +32,7 @@ internal static class RequestSecurity
             headers.ContentSecurityPolicy = SecurityHeaders.ContentSecurityPolicyValue;
             headers[SecurityHeaders.CrossOriginResourcePolicyHeader] = SecurityHeaders.SameOriginValue;
             if (!allowedHosts.Contains(request.Host.Host) ||
-                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsDelete(request.Method)) &&
+                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method) || HttpMethods.IsDelete(request.Method)) &&
                  request.Headers[SecurityHeaders.PaperoniHeaderName] != SecurityHeaders.PaperoniHeaderValue))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;

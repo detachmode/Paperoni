@@ -145,9 +145,15 @@ public sealed class ScanningSteps(DaemonScenario daemon, WebFixture web)
     [Then("the processing logs report the document as ready")]
     public async Task ProcessingLogsReportReadyAsync()
     {
+        var albumLogPath = Path.Combine(web.Root.FullName, web.AlbumId.ToString(), AlbumFiles.AlbumLog);
+        Assert.True(File.Exists(albumLogPath), $"Expected per-album log file at {albumLogPath}");
+
         var logs = await web.Client.GetFromJsonAsync<JsonElement>(web.AlbumUrl + "/logs");
         Assert.Equal(web.AlbumId, logs.GetProperty("albumId").GetInt32());
         Assert.Equal("Ready", logs.GetProperty("status").GetString());
+        var logText = logs.GetProperty("logText").GetString();
+        Assert.NotNull(logText);
+        Assert.Contains("Processing started", logText);
     }
 
     [Then("the Markdown preview matches the downloaded note")]

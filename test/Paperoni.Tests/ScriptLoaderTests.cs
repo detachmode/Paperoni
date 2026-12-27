@@ -737,20 +737,25 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
         Assert.DoesNotContain("document_date:", note);
         Assert.DoesNotContain("amount:", note);
 
-        var invalid = DeserializeToType(new Dictionary<string, object?>
-        {
-            ["Title"] = "Smith Repair",
-            ["Tags"] = new[] { "invoice", "repair", "paid" },
-            ["DocumentType"] = "Invoice",
-            ["Counterparty"] = "Smith",
-            ["DocumentDate"] = "05/06/2026",
-            ["Importance"] = "urgent",
-            ["Area"] = "UnknownArea",
-            ["Amount"] = -1m,
-            ["MarkdownBody"] = "# Summary\nTest."
-        }!, script.Schema);
+        var schema = Microsoft.Extensions.AI.ChatResponseFormat.ForJsonSchema(script.Schema).Schema!.Value;
+        var importance = schema.GetProperty("properties").EnumerateObject()
+            .Single(p => p.Name.Equals("Importance", StringComparison.OrdinalIgnoreCase)).Value;
+        Assert.Equal(new[] { "high", "medium", "low" },
+            importance.GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
 
+        fields["Importance"] = "urgent";
+        Assert.Throws<System.Text.Json.JsonException>(() => DeserializeToType(fields!, script.Schema));
+        fields["Importance"] = 1;
+        Assert.Throws<System.Text.Json.JsonException>(() => DeserializeToType(fields!, script.Schema));
+        fields.Remove("Importance");
+        Assert.Throws<System.Text.Json.JsonException>(() => DeserializeToType(fields!, script.Schema));
+
+        fields["Importance"] = "low";
+        fields["DocumentDate"] = "05/06/2026";
+        fields["Area"] = "UnknownArea";
+        fields["Amount"] = -1m;
+        var invalid = DeserializeToType(fields!, script.Schema);
         var ex = Assert.Throws<ValidationException>(() => script.InvokeValidate(invalid));
-        Assert.Equal(4, ex.Failures.Count);
+        Assert.Equal(3, ex.Failures.Count);
     }
 }

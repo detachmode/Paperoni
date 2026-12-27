@@ -1,6 +1,13 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Paperoni.Ai;
+
+[JsonConverter(typeof(ImportanceConverter))]
+public enum Importance { high, medium, low }
+
+public sealed class ImportanceConverter()
+    : JsonStringEnumConverter<Importance>(allowIntegerValues: false);
 
 public record AiResponse(
     [property: Description("Counterparty followed by 2-4 descriptive keywords, without the date or area")]
@@ -18,8 +25,8 @@ public record AiResponse(
     [property: Description("Date as shown on the document in YYYY-MM-DD format, or null if not present")]
     string? DocumentDate,
 
-    [property: Description("Importance: high, medium, or low")]
-    string Importance,
+    [property: JsonRequired]
+    Importance Importance,
 
     [property: Description("One area from the list in the prompt")]
     string Area,
@@ -32,7 +39,6 @@ public record AiResponse(
 );
 
 string[] ValidAreas = ["Finance", "Housing", "Health", "Insurance", "Work", "Vehicles", "Education", "Travel", "Shopping", "Other"];
-string[] ValidImportances = ["high", "medium", "low"];
 
 var Schema = typeof(AiResponse);
 
@@ -81,8 +87,6 @@ void Validate(AiResponse response, ValidationContext context)
         "DocumentType must not be empty.");
     context.Assert(!string.IsNullOrWhiteSpace(response.Counterparty),
         "Counterparty must not be empty. Use the issuer, company, person, or other party visible in the document.");
-    context.Assert(ValidImportances.Contains(response.Importance?.Trim(), StringComparer.OrdinalIgnoreCase),
-        $"Importance must be one of: {string.Join(", ", ValidImportances)}.");
     context.Assert(GetArea(response.Area) is not null,
         $"Area must be one of: {string.Join(", ", ValidAreas)}.");
     context.Assert(!string.IsNullOrWhiteSpace(response.MarkdownBody),
@@ -136,7 +140,7 @@ string Format(AiResponse response)
 pdf: "[[{GetFilename(response)}.pdf]]"
 counterparty: {YamlQuote(response.Counterparty)}
 document_type: {YamlQuote(response.DocumentType)}
-importance: {response.Importance.Trim().ToLowerInvariant()}{date}{amount}
+importance: {response.Importance}{date}{amount}
 parent:
   - "[[{GetArea(response.Area)}]]"
 tags:

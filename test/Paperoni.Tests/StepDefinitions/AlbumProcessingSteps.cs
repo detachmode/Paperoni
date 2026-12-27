@@ -230,11 +230,21 @@ public class AlbumProcessingSteps
         _servicesStarted = true;
     }
 
+    private async Task WaitForQueueIdleAsync(CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (_queue?.Status(_activeMessageId) is not null && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10, ct);
+        }
+    }
+
     [Then("the album is processed")]
     public async Task ThenAlbumIsProcessed()
     {
         await GivenPipelineStarted();
         await _telegram.WaitForCompletionAsync(_cts!.Token);
+        await WaitForQueueIdleAsync(_cts!.Token);
 
         var workDir = Path.Combine(_tempBase, TestMessageId.ToString());
         var content = await File.ReadAllTextAsync(Path.Combine(workDir, "aiResponse.json"));
@@ -245,6 +255,7 @@ public class AlbumProcessingSteps
     public async Task ThenAlbumFinishesProcessing()
     {
         await _telegram.WaitForCompletionAsync(_cts!.Token);
+        await WaitForQueueIdleAsync(_cts!.Token);
 
         _tracerProvider?.ForceFlush();
 

@@ -4,20 +4,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Paperoni.Contract;
 
-public sealed record WorkItem(int MessageId, bool IsRetry, bool ForceLlmCrop = false, bool SkipCrop = false);
-
 public class AlbumQueue
 {
+    private readonly ConcurrentDictionary<int, AlbumStatus> _active = new();
     private readonly Channel<WorkItem> _channel;
     private readonly ILogger<AlbumQueue> _logger;
     private int _pendingCount;
-    private readonly ConcurrentDictionary<int, string> _active = new();
-
-    public string? Status(int id) => _active.GetValueOrDefault(id);
-
-    public void Complete(int id) => _active.TryRemove(id, out _);
-
-    public int PendingCount => _pendingCount;
 
     public AlbumQueue(ILogger<AlbumQueue> logger)
     {
@@ -25,9 +17,21 @@ public class AlbumQueue
         _logger = logger;
     }
 
+    public int PendingCount => _pendingCount;
+
+    public AlbumStatus? Status(int id)
+    {
+        return _active.TryGetValue(id, out var status) ? status : null;
+    }
+
+    public void Complete(int id)
+    {
+        _active.TryRemove(id, out _);
+    }
+
     public int Enqueue(WorkItem item)
     {
-        if (!_active.TryAdd(item.MessageId, "Queued"))
+        if (!_active.TryAdd(item.MessageId, AlbumStatus.Queued))
         {
             return -1;
         }
@@ -39,17 +43,18 @@ public class AlbumQueue
             Complete(item.MessageId);
             throw new InvalidOperationException($"Failed to enqueue album {item.MessageId}");
         }
-        _logger.LogInformation("📥 Enqueued album {AlbumId} (retry: {IsRetry}), depth: {Depth}", item.MessageId, item.IsRetry, depth);
+
+        _logger.LogInformation("📥 Enqueued album {AlbumId} (retry: {IsRetry}), depth: {Depth}", item.MessageId,
+            item.IsRetry, depth);
         return depth;
     }
 
     public async Task<WorkItem> Dequeue(CancellationToken ct = default)
     {
         var item = await _channel.Reader.ReadAsync(ct);
-        _active[item.MessageId] = "Processing";
+        _active[item.MessageId] = AlbumStatus.Processing;
         var depth = Interlocked.Decrement(ref _pendingCount);
         _logger.LogInformation("📥 Dequeued album {AlbumId}, depth: {Depth}", item.MessageId, depth);
         return item;
     }
-
 }

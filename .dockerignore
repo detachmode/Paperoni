@@ -7,3 +7,6 @@
 *.nupkg
 *.snupkg
 CodeCoverage/
+**/node_modules/
+**/Client/dist/
+**/Client/test-results/

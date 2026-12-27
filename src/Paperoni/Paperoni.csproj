@@ -2,39 +2,20 @@
 
   <PropertyGroup>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <UserSecretsId>f46bd5ea-c451-4188-af48-e0576a06a351</UserSecretsId>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
   </PropertyGroup>
 
-
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Markdig" />
-    <EmbeddedResource Include="Web/*.*;icon.svg" />
-    <InternalsVisibleTo Include="Paperoni.Tests" />
-    <PackageReference Include="OpenTelemetry"/>
-    <PackageReference Include="OpenTelemetry.Exporter.Console"/>
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting"/>
-    <PackageReference Include="Serilog"/>
-    <PackageReference Include="Serilog.Sinks.Console"/>
-    <PackageReference Include="Serilog.Extensions.Hosting"/>
-    <PackageReference Include="Serilog.Sinks.File"/>
+    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj"/>
+    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
+    <ProjectReference Include="../Paperoni.Telegram/Paperoni.Telegram.csproj"/>
+    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj"/>
+    <ProjectReference Include="../Paperoni.Web/Paperoni.Web.csproj"/>
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Paperoni.Contract\Paperoni.Contract.csproj"/>
-    <ProjectReference Include="..\Paperoni.Diagnostics\Paperoni.Diagnostics.csproj"/>
-    <ProjectReference Include="..\Paperoni.Ai\Paperoni.Ai.csproj"/>
-    <ProjectReference Include="..\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj"/>
-    <ProjectReference Include="..\Paperoni.Telegram\Paperoni.Telegram.csproj"/>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Remove="defaultPipeline.csx" />
+    <None Remove="defaultPipeline.csx"/>
     <Content Include="defaultPipeline.csx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

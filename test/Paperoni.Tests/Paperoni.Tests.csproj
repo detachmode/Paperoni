@@ -1,45 +1,42 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="Microsoft.Extensions.Configuration" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="Microsoft.Extensions.Logging" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="Moq" />
-    <PackageReference Include="Reqnroll" />
-    <PackageReference Include="Reqnroll.xUnit" />
-    <PackageReference Include="PdfPig" />
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector"/>
+    <PackageReference Include="Microsoft.Extensions.Configuration"/>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection"/>
+    <PackageReference Include="Microsoft.Extensions.Logging"/>
+    <PackageReference Include="Microsoft.NET.Test.Sdk"/>
+    <PackageReference Include="Reqnroll"/>
+    <PackageReference Include="Reqnroll.xUnit"/>
+    <PackageReference Include="PdfPig"/>
+    <PackageReference Include="xunit"/>
+    <PackageReference Include="xunit.runner.visualstudio"/>
   </ItemGroup>
 
   <ItemGroup>
-    <Using Include="Xunit" />
+    <Using Include="Xunit"/>
+    <Compile Include="../Shared/FakeChatClient.cs" Link="Shared/FakeChatClient.cs"/>
+    <Using Include="Paperoni.AlbumProcessing"/>
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
-    <PackageReference Include="Microsoft.Extensions.AI" />
-    <ProjectReference Include="..\..\src\Paperoni.Ai\Paperoni.Ai.csproj" />
-    <ProjectReference Include="..\..\src\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj" />
-    <ProjectReference Include="..\..\src\Paperoni.Telegram\Paperoni.Telegram.csproj" />
-    <ProjectReference Include="..\..\src\Paperoni\Paperoni.csproj" />
+    <PackageReference Include="Microsoft.Extensions.AI"/>
+    <ProjectReference Include="..\..\src\Paperoni.Ai\Paperoni.Ai.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.Pdf\Paperoni.Pdf.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.Telegram\Paperoni.Telegram.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni\Paperoni.csproj"/>
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\Paperoni.Ai.Tests\Images\*.png" Link="Images\%(Filename)%(Extension)">
+    <None Include="..\Images\*.png" Link="Images\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="TestPipeline.csx" Link="TestPipeline.csx">
+    <None Include="../Shared/TestPipeline.csx" Link="TestPipeline.csx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

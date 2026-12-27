@@ -1,15 +1,15 @@
 # Paperoni
 
-Paperoni is a background service that ingests photo albums from Telegram, produces AI-written Markdown summaries and document-corrected PDFs, and publishes them to a configurable output directory.
+Paperoni is a self-hosted service that ingests photo albums from the built-in web app or optional Telegram bot, produces AI-written Markdown summaries and document-corrected PDFs, and publishes them to configurable output directories.
 
 ## Language
 
 **Album**:
-A set of photos sent together as a Telegram media group, collected with a 2-second debounce, and processed as a single unit.
+A set of photos uploaded via the web app or sent together as a Telegram media group (collected with a 2-second debounce), and processed as a single unit.
 _Avoid_: Message group, batch
 
 **AlbumId**:
-The Telegram message ID of the first photo in an album. Used as the primary key throughout the pipeline — keys the working directory, reply message, span tags, and trace log routing.
+The primary key throughout the pipeline — positive Telegram message ID of the first photo for Telegram albums, or a negative random integer for web uploads. Keys the working directory, reply message, span tags, and trace log routing.
 _Avoid_: msgId, MessageId
 
 **Photo**:
@@ -20,7 +20,7 @@ _Avoid_: Image (prefer Photo when it comes from Telegram specifically; Image is 
 A per-message folder on disk (`{DownloadBasePath}/{messageId}/`) where downloaded photos, metadata JSON, AI response, and the generated PDF live during processing.
 
 **Pipeline Script**:
-A C# script (`.csx`) that defines the schema, prompt, filename logic, and output format for the pipeline. Loaded fresh on every album processing cycle. Must define four conventions: `Schema` (Type), `Prompt` (string), `GetFilename` (method), and `Format` (method). Compile errors are sent to the user via Telegram.
+A C# script (`.csx`) that defines the schema, prompt, optional validation, filename logic, and output format for the pipeline. Loaded fresh on every album processing cycle. Must define four conventions: `Schema` (Type), `Prompt` (string), `GetFilename` (method), and `Format` (method), plus an optional `Validate` method.
 _Avoid_: Config file, template, extension
 
 **Pipeline Result**:
@@ -30,10 +30,10 @@ A JSON file (`PipelineResult.json`) persisted in the **Working Directory** conta
 The final A4 document combining all processed photos, one per page with 1cm margins. Generated via QuestPDF after the OpenCV correction pipeline.
 
 **Processed Image**:
-A photo that has passed through the OpenCV pipeline: optional document-detection + perspective warp, grayscale conversion, and histogram-based auto-levels, encoded as JPEG.
+A photo that has passed through the OpenCV pipeline: optional document-detection + perspective warp, and configurable correction (`AutoLevels`, `ShadowNormalized`, or `None`), encoded for PDF embedding.
 
 **Crop Detection Confidence**:
-A classification of how trustworthy an automatically detected document crop is for a **Photo**. Used to decide whether to accept the OpenCV crop or request an LLM crop.
+A classification of how trustworthy an automatically detected document crop is for a **Photo**. Used to decide whether to accept the OpenCV crop or keep the full page.
 _Avoid_: Maybe-crop, fuzzy quality score
 
 **NoCrop Outcome**:
@@ -41,11 +41,11 @@ A processing outcome where a **Photo** is not perspective-cropped and continues 
 _Avoid_: Failure (when processing still continues)
 
 **Cropping Mode**:
-A setting that controls whether perspective cropping is disabled, limited to OpenCV, automatically routed between OpenCV and LLM crop detection, or forced through LLM crop detection for a retry run.
+A setting that disables cropping, accepts high-confidence OpenCV crops, or uses any detected OpenCV outline.
 _Avoid_: Crop toggle, AI crop switch
 
 **Crop Decision Artifact**:
-A per-photo JSON record persisted in the **Working Directory** that captures crop routing evidence (OpenCV confidence metrics, LLM crop response, and final crop strategy).
+A per-photo JSON record persisted in the **Working Directory** that captures crop routing evidence (OpenCV confidence metrics and final crop strategy).
 _Avoid_: Temp debug dump
 
 **Telegram Replier**:
@@ -62,8 +62,7 @@ automatically set `Ok` on success and `Error` on exception.
 _Avoid_: Manual `Tracer.StartActivity<T>()` + `?.SetTag` + `?.SetStatus` pattern (use `TraceAsync` instead).
 
 **AlbumIdAccessor**:
-A singleton service that flows the current **AlbumId** through async context via `AsyncLocal<int?>`. Used by *
-*ActivityScope** to auto-tag all spans without manual wiring.
+A singleton service that flows the current **AlbumId** through async context via `AsyncLocal<int?>`. Used by **ActivityScope** to auto-tag all spans without manual wiring.
 _Avoid_: Passing `msgId` as a parameter to every trace call.
 
 ## Relationships

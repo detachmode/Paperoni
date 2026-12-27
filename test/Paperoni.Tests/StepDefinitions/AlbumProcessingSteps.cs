@@ -1,17 +1,19 @@
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.AI;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
-using Paperoni.Telegram;
+using Paperoni.Pdf;
+using Paperoni.Shared;
 using Reqnroll;
 using Serilog;
 using UglyToad.PdfPig;
@@ -25,18 +27,18 @@ public class AlbumProcessingSteps
     private const int TestMessageId = 42;
     private const int UnknownMessageId = 999;
     private readonly ITestOutputHelper _output;
+    private int _activeMessageId = TestMessageId;
     private CancellationTokenSource? _cts;
-    private string _outputDir = null!;
-    private string _scriptFilePath = null!;
-    private AlbumQueue _queue = null!;
     private FakeChatClient _fakeChatClient = null!;
+    private string _outputDir = null!;
+    private AlbumQueue _queue = null!;
+    private string _scriptFilePath = null!;
 
     private bool _servicesStarted;
     private ServiceProvider _sp = null!;
     private FakeTelegramReplier _telegram = null!;
     private string _tempBase = null!;
     private TracerProvider? _tracerProvider;
-    private int _activeMessageId = TestMessageId;
 
     public AlbumProcessingSteps(ITestOutputHelper output)
     {
@@ -53,7 +55,17 @@ public class AlbumProcessingSteps
         for (var i = 0; i < count - 1 && i < extraImages.Length; i++)
         {
             File.Copy(Path.Combine(assemblyDir, "Images", extraImages[i]),
-                Path.Combine(msgDir, $"{i + 2}.jpg"), overwrite: true);
+                Path.Combine(msgDir, $"{i + 2}.jpg"), true);
+        }
+    }
+
+    [Given("the album images are removed")]
+    public void GivenAlbumImagesAreRemoved()
+    {
+        var msgDir = Path.Combine(_tempBase, TestMessageId.ToString());
+        foreach (var file in Directory.GetFiles(msgDir).Where(FileHelpers.IsImageFile))
+        {
+            File.Delete(file);
         }
     }
 
@@ -105,10 +117,10 @@ public class AlbumProcessingSteps
 
         // Copy the test pipeline script
         var testScriptPath = Path.Combine(assemblyDir, "TestPipeline.csx");
-        File.Copy(testScriptPath, _scriptFilePath, overwrite: true);
+        File.Copy(testScriptPath, _scriptFilePath, true);
 
         File.Copy(Path.Combine(assemblyDir, "Images", "example-doc.png"),
-            Path.Combine(msgDir, "1.jpg"), overwrite: true);
+            Path.Combine(msgDir, "1.jpg"), true);
 
         var meta = new MetaData
         {
@@ -135,19 +147,13 @@ public class AlbumProcessingSteps
             .Build();
     }
 
-    [Given("the pipeline script is:")]
-    public async Task GivenPipelineScript(string script)
-    {
-        await File.WriteAllTextAsync(_scriptFilePath, script);
-    }
-
     [Given("the processing pipeline is built")]
     public void GivenPipelineIsBuilt()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Ai:ScriptFilePath"] = _scriptFilePath,
+                ["AlbumProcessing:ScriptFilePath"] = _scriptFilePath,
                 ["AlbumProcessing:TestMode"] = "true",
                 ["AlbumProcessing:TestModeOutputPath"] = _outputDir,
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
@@ -177,10 +183,11 @@ public class AlbumProcessingSteps
         services.AddSingleton(_queue);
         services.AddSingleton<WorkingDirectory>(_ => new WorkingDirectory { PaperoniWorkingDirectory = _tempBase });
         services.AddSingleton<AlbumIdAccessor>();
-        services.AddSingleton<ITelegramReplier>(_telegram);
+        services.AddSingleton<IAlbumNotifications>(_telegram);
         services.AddAiService(config);
         services.AddSingleton<IChatClient>(_fakeChatClient);
         services.AddImageProcessing(config);
+        services.AddPdf();
         services.AddAlbumProcessor(config);
         services.AddDiagnostics(config);
 
@@ -298,14 +305,6 @@ public class AlbumProcessingSteps
         Assert.True(File.Exists(pdfPath), $"Expected PDF at {pdfPath}");
     }
 
-    [Then("a PDF is created")]
-    public void ThenPdfCreated()
-    {
-        var workDir = Path.Combine(_tempBase, TestMessageId.ToString());
-        var pdfFiles = Directory.GetFiles(workDir, "*.pdf");
-        Assert.NotEmpty(pdfFiles);
-    }
-
     [Then("the PDF is published to the output directory")]
     public void ThenPdfPublishedToOutputDirectory()
     {
@@ -322,18 +321,6 @@ public class AlbumProcessingSteps
 
         using var pdf = PdfDocument.Open(pdfPath);
         Assert.Equal(expectedPages, pdf.NumberOfPages);
-    }
-
-    [Then("the diagnostic was shown for the album")]
-    public void ThenDiagnosticWasShownForTheAlbum()
-    {
-        Assert.Contains(TestMessageId, _telegram.DiagnosticAlbumIds);
-    }
-
-    [Then("the dashboard was deleted")]
-    public void ThenDashboardWasDeleted()
-    {
-        Assert.Equal(1, _telegram.DeleteDashboardCount);
     }
 
     [Then("the old published files were cleaned before re-publishing")]
@@ -367,7 +354,7 @@ public class AlbumProcessingSteps
 
         var traceLogPath = Path.Combine(_tempBase, TestMessageId.ToString(), "traces.log");
         var lines = File.ReadAllLines(traceLogPath);
-        var autoCorrectCount = lines.Count(l => l.Contains("PdfCreator.AutoCorrect"));
+        var autoCorrectCount = lines.Count(l => l.Contains("ImageProcessor.AutoCorrect"));
         Assert.Equal(expectedCount, autoCorrectCount);
     }
 
@@ -564,7 +551,7 @@ public class AlbumProcessingSteps
         var lines = File.ReadAllLines(traceLogPath);
         var joined = string.Join("\n", lines);
         Assert.Contains("AlbumProcessor.ExecuteAsync", joined);
-        Assert.Contains("PipelineService.RunAsync", joined);
+        Assert.Contains("AlbumAiPipeline.RunAsync", joined);
         Assert.Contains("PdfCreator.CreatePdf", joined);
     }
 

@@ -113,20 +113,9 @@ public sealed class TraceLogExporter(
     {
         for (var current = activity; current is not null; current = current.Parent)
         {
-            var value = current.GetTagItem("AlbumId");
-            if (value is int id)
+            if (current.GetTagItem("AlbumId") is int id)
             {
                 return id;
-            }
-
-            if (value is long longId && longId >= int.MinValue && longId <= int.MaxValue)
-            {
-                return (int)longId;
-            }
-
-            if (value is string text && int.TryParse(text, out var parsed))
-            {
-                return parsed;
             }
         }
 

@@ -1,0 +1,27 @@
+<Project>
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Client/node_modules/**;Client/dist/**;Client/test-results/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <WebSource Include="Client/src/**/*;Client/public/**/*;Client/index.html;Client/package*.json;Client/tsconfig.json;Client/vite.config.ts"/>
+    <None Remove="Client/**/*"/>
+  </ItemGroup>
+
+  <Target Name="RestoreWeb" Inputs="Client/package.json;Client/package-lock.json" Outputs="Client/node_modules/.package-lock.json">
+    <Exec WorkingDirectory="Client" Command="npm ci --no-fund --no-audit"/>
+  </Target>
+
+  <Target Name="BuildWeb" DependsOnTargets="RestoreWeb" Inputs="@(WebSource)" Outputs="Client/dist/index.html">
+    <Exec WorkingDirectory="Client" Command="npm run build"/>
+  </Target>
+
+  <Target Name="EmbedWeb" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildWeb">
+    <ItemGroup>
+      <WebOutput Include="Client/dist/*.*"/>
+      <EmbeddedResource Include="@(WebOutput)" LogicalName="Paperoni.Web.%(WebOutput.Filename)%(WebOutput.Extension)" WithCulture="false"/>
+      <BundleOutput Include="Client/dist/assets/*.*"/>
+      <EmbeddedResource Include="@(BundleOutput)" LogicalName="Paperoni.Assets.%(BundleOutput.Filename)%(BundleOutput.Extension)" WithCulture="false"/>
+    </ItemGroup>
+  </Target>
+</Project>

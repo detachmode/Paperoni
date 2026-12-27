@@ -22,7 +22,7 @@ internal sealed class TelegramPhotoAlbumCollector(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var me = await botClient.GetMe(cancellationToken: cancellationToken);
+        var me = await botClient.GetMe(cancellationToken);
         if (botClient is TelegramBotClient tgBot)
         {
             tgBot.OnMessage += HandleMessage;
@@ -41,6 +41,16 @@ internal sealed class TelegramPhotoAlbumCollector(
             tgBot.OnUpdate -= HandleUpdate;
         }
 
+        foreach (var (_, buffer) in _albums)
+        {
+            lock (buffer.SyncRoot)
+            {
+                buffer.Timer?.Dispose();
+                buffer.Timer = null;
+            }
+        }
+
+        _albums.Clear();
         return Task.CompletedTask;
     }
 
@@ -61,25 +71,47 @@ internal sealed class TelegramPhotoAlbumCollector(
 
         await botClient.AnswerCallbackQuery(query.Id);
 
-        if (data.StartsWith("retry:") && int.TryParse(data.AsSpan(6), out var retryId))
+        if (data.StartsWith(TelegramCallbacks.RetryPrefix, StringComparison.Ordinal) &&
+            int.TryParse(data.AsSpan(TelegramCallbacks.RetryPrefix.Length), out var retryId))
         {
+            if (queue.Status(retryId) is not null)
+            {
+                logger.LogInformation("Retry ignored for busy album {AlbumId}", retryId);
+                return;
+            }
+
+            var albumDir = workingDirectory.GetAlbumDirectory(retryId);
+            var existingMetadata = await workingDirectory.GetData<MetaData>(retryId);
+            if (FileHelpers.AlbumPages(albumDir, existingMetadata).Count == 0)
+            {
+                logger.LogWarning("Retry rejected for album {AlbumId}: no images found in working directory", retryId);
+                if (query.Message is { } missingMessage)
+                {
+                    await botClient.EditMessageText(missingMessage.Chat.Id, missingMessage.MessageId,
+                        $"❌ Cannot retry album {retryId}: original images are no longer available.");
+                }
+
+                return;
+            }
+
             if (query.Message is { } message)
             {
                 await botClient.EditMessageText(message.Chat.Id, message.MessageId, $"🔄 Retrying album {retryId} ..");
-                await EnsureRetryMetadata(retryId, message);
+                await EnsureRetryMetadata(retryId, message, existingMetadata);
             }
 
             queue.Enqueue(new WorkItem(retryId, true));
             logger.LogInformation("Retry requested for album {AlbumId}", retryId);
         }
-        else if (data == "close_diag")
+        else if (data == TelegramCallbacks.CloseDiagnostic)
         {
             if (query.Message is { } diagMsg)
             {
                 await botClient.DeleteMessage(diagMsg.Chat.Id, diagMsg.MessageId);
             }
         }
-        else if (data.StartsWith("logs:") && int.TryParse(data.AsSpan(5), out var logId))
+        else if (data.StartsWith(TelegramCallbacks.LogsPrefix, StringComparison.Ordinal) &&
+                 int.TryParse(data.AsSpan(TelegramCallbacks.LogsPrefix.Length), out var logId))
         {
             logger.LogInformation("Logs requested for album {AlbumId}", logId);
             try
@@ -98,13 +130,11 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
     }
 
-    private async Task EnsureRetryMetadata(int albumId, Message replyMessage)
+    private async Task EnsureRetryMetadata(int albumId, Message replyMessage, MetaData? existingMetadata)
     {
-        var metadata = await workingDirectory.GetData<MetaData>(albumId) ?? new MetaData
+        var metadata = existingMetadata ?? new MetaData
         {
-            MessageId = albumId,
-            Date = replyMessage.Date,
-            AlbumMessageIds = [albumId]
+            MessageId = albumId, Date = replyMessage.Date, AlbumMessageIds = [albumId]
         };
 
         metadata.ChatId = replyMessage.Chat.Id;
@@ -125,11 +155,11 @@ internal sealed class TelegramPhotoAlbumCollector(
 
     private async Task HandleCommand(Message message, string text)
     {
-        if (text == "/version")
+        if (text == TelegramCommands.Version)
         {
             await botClient.SendMessage(message.Chat.Id, CommandResponses.Version());
         }
-        else if (text == "/help")
+        else if (text == TelegramCommands.Help)
         {
             await botClient.SendMessage(message.Chat.Id, CommandResponses.Help());
         }
@@ -144,62 +174,49 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
 
         string? fileId = null;
-        string? fileUniqueId = null;
 
         if (message.Photo is { Length: > 0 } photoSizes)
         {
-            var bestPhoto = photoSizes[^1];
-            fileId = bestPhoto.FileId;
-            fileUniqueId = bestPhoto.FileUniqueId;
+            fileId = photoSizes[^1].FileId;
         }
         else if (message.Document is { } document)
         {
-            var isImage = false;
-            if (document.MimeType is { } mimeType && mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-            {
-                isImage = true;
-            }
-            else if (document.FileName is { } fileName)
-            {
-                var ext = Path.GetExtension(fileName);
-                if (ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".webp", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".tiff", StringComparison.OrdinalIgnoreCase) ||
-                    ext.Equals(".heic", StringComparison.OrdinalIgnoreCase))
-                {
-                    isImage = true;
-                }
-            }
+            var isImage = (document.MimeType is { } mimeType &&
+                           mimeType.StartsWith(MediaTypes.ImagePrefix, StringComparison.OrdinalIgnoreCase)) ||
+                          (document.FileName is { } fileName && FileHelpers.IsImageFile(fileName));
 
             if (isImage)
             {
                 fileId = document.FileId;
-                fileUniqueId = document.FileUniqueId;
             }
         }
 
-        if (fileId == null || fileUniqueId == null)
+        if (fileId == null)
         {
             return;
         }
 
         var file = new TelegramPhotoFile(
-            ChatId: message.Chat.Id,
-            MessageId: message.MessageId,
-            FileId: fileId,
-            FileUniqueId: fileUniqueId,
-            Caption: message.Caption,
-            Date: message.Date
+            message.Chat.Id,
+            message.MessageId,
+            fileId,
+            message.Caption,
+            message.Date
         );
 
         if (string.IsNullOrEmpty(message.MediaGroupId))
         {
             logger.LogInformation("Photo {MsgId} received (single)", message.MessageId);
 
-            var album = new Album { Photos = { [message.MessageId] = file } };
-            await DownloadAndEnqueue(album);
+            try
+            {
+                await DownloadAndEnqueue([file]);
+            }
+            catch (Exception e)
+            {
+                logger.DownloadError(e);
+            }
+
             return;
         }
 
@@ -217,11 +234,11 @@ internal sealed class TelegramPhotoAlbumCollector(
 
             buffer.Timer = new Timer(
 #pragma warning disable CS4014
-                callback: _ => Flush(key),
+                _ => Flush(key),
 #pragma warning restore CS4014
-                state: null,
-                dueTime: _debounceTime,
-                period: Timeout.InfiniteTimeSpan
+                null,
+                _debounceTime,
+                Timeout.InfiniteTimeSpan
             );
         }
     }
@@ -235,21 +252,23 @@ internal sealed class TelegramPhotoAlbumCollector(
                 return;
             }
 
+            List<TelegramPhotoFile> photos;
             lock (buffer.SyncRoot)
             {
                 buffer.Timer?.Dispose();
+                buffer.Timer = null;
+                photos = buffer.Photos.Values.ToList();
             }
 
-            if (buffer.Photos.Count == 0)
+            if (photos.Count == 0)
             {
                 return;
             }
 
-            var first = buffer.Photos.First().Value;
             logger.LogInformation("Flushing album {AlbumId} with {Count} photos",
-                first.MessageId, buffer.Photos.Count);
+                photos[0].MessageId, photos.Count);
 
-            await DownloadAndEnqueue(buffer);
+            await DownloadAndEnqueue(photos);
         }
         catch (Exception e)
         {
@@ -257,49 +276,49 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
     }
 
-    private async Task DownloadAndEnqueue(Album album)
+    private async Task DownloadAndEnqueue(List<TelegramPhotoFile> photos)
     {
-        var first = album.Photos.First().Value;
+        var first = photos[0];
         var msgId = first.MessageId;
         var chatId = first.ChatId;
 
         using var logScope = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = msgId });
 
         var downloadFolder = workingDirectory.RequireWorkingDirectory(msgId);
-        await SaveMetaData(album);
+        await SaveMetaData(photos);
 
-        await DownloadAlbumFiles(album, downloadFolder);
+        await DownloadAlbumFiles(photos, downloadFolder);
 
         var markup = new InlineKeyboardMarkup([
             [
-                InlineKeyboardButton.WithCallbackData("🔄 Retry", $"retry:{msgId}"),
-                InlineKeyboardButton.WithCallbackData("📋 Logs", $"logs:{msgId}")
+                InlineKeyboardButton.WithCallbackData("🔄 Retry", $"{TelegramCallbacks.RetryPrefix}{msgId}"),
+                InlineKeyboardButton.WithCallbackData("📋 Logs", $"{TelegramCallbacks.LogsPrefix}{msgId}")
             ]
         ]);
 
         var botReply = await botClient.SendMessage(chatId,
-            $"Downloaded album ({msgId}) with {album.Photos.Count} files — queued for processing ⏳️",
+            $"Downloaded album ({msgId}) with {photos.Count} files — queued for processing ⏳️",
             replyParameters: msgId,
             replyMarkup: markup);
 
-        await SaveMetaData(album, botReply.MessageId);
+        await SaveMetaData(photos, botReply.MessageId);
 
         queue.Enqueue(new WorkItem(msgId, false));
     }
 
-    private async Task DownloadAlbumFiles(Album album, string downloadFolder)
+    private async Task DownloadAlbumFiles(List<TelegramPhotoFile> photos, string downloadFolder)
     {
         await _semaphore.WaitAsync();
         try
         {
-            var albumId = album.Photos.First().Value.MessageId;
+            var albumId = photos[0].MessageId;
             var totalBytes = 0L;
-            foreach (var albumValue in album.Photos.Values)
+            foreach (var photo in photos)
             {
-                totalBytes += await DownloadFile(downloadFolder, albumValue.MessageId + ".jpg", albumValue.FileId);
+                totalBytes += await DownloadFile(downloadFolder, photo.MessageId, photo.FileId);
             }
 
-            logger.AlbumDownloaded(album.Photos.Count, albumId, totalBytes);
+            logger.AlbumDownloaded(photos.Count, albumId, totalBytes);
         }
         finally
         {
@@ -307,33 +326,59 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
     }
 
-    private async Task SaveMetaData(Album album, int? replyMessageId = null)
+    private async Task SaveMetaData(List<TelegramPhotoFile> photos, int? replyMessageId = null)
     {
-        var first = album.Photos.First().Value;
+        var first = photos[0];
         var metaData = new MetaData
         {
             Date = first.Date,
-            Caption = album.Photos.Values.Select(photo => photo.Caption).ToList(),
+            Caption = photos.Select(photo => photo.Caption).ToList(),
             MessageId = first.MessageId,
             ChatId = first.ChatId,
             ReplyMessageId = replyMessageId,
-            AlbumMessageIds = album.Photos.Values.Select(photo => photo.MessageId).ToList(),
+            AlbumMessageIds = photos.Select(photo => photo.MessageId).ToList()
         };
 
         await workingDirectory.WriteData(first.MessageId, metaData);
     }
 
-    private async Task<long> DownloadFile(string path, string name, string fileId)
+    private async Task<long> DownloadFile(string path, int messageId, string fileId)
     {
-        var filePath = Path.Combine(path, name);
-        await using (var stream = File.Create(filePath))
+        var tempPath = Path.Combine(path, $"{messageId}.{Guid.NewGuid():N}.tmp");
+        try
         {
             var tgFile = await botClient.GetFile(fileId);
-            await botClient.DownloadFile(tgFile, stream);
-        }
+            await using (var stream = File.Create(tempPath))
+            {
+                await botClient.DownloadFile(tgFile, stream);
+            }
 
-        var size = new FileInfo(filePath).Length;
-        logger.FileDownloaded(name, size);
-        return size;
+            var header = new byte[12];
+            int read;
+            await using (var stream = File.OpenRead(tempPath))
+            {
+                read = await stream.ReadAtLeastAsync(header, header.Length, false);
+            }
+
+            var extension = FileHelpers.DetectImageExtension(header.AsSpan(0, read))
+                            ?? (tgFile.FilePath is { } tgPath && FileHelpers.IsImageFile(tgPath)
+                                ? Path.GetExtension(tgPath).ToLowerInvariant()
+                                : FileExtensions.Jpg);
+
+            var name = messageId + extension;
+            var filePath = Path.Combine(path, name);
+            File.Move(tempPath, filePath, true);
+
+            var size = new FileInfo(filePath).Length;
+            logger.FileDownloaded(name, size);
+            return size;
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
     }
 }

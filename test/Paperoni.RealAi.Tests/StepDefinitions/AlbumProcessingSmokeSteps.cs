@@ -9,7 +9,7 @@ using Paperoni.Ai;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
-using Paperoni.Telegram;
+using Paperoni.Pdf;
 using Reqnroll;
 using Xunit.Abstractions;
 
@@ -22,8 +22,8 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
     private readonly ITestOutputHelper _output = output;
     private CancellationTokenSource? _cts;
     private string _outputDir = null!;
-    private string _scriptFilePath = null!;
     private AlbumQueue _queue = null!;
+    private string _scriptFilePath = null!;
 
     private bool _servicesStarted;
     private ServiceProvider _sp = null!;
@@ -44,7 +44,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
 
         var assemblyDir = Path.GetDirectoryName(typeof(AlbumProcessingSmokeSteps).Assembly.Location)!;
         File.Copy(Path.Combine(assemblyDir, "Images", "example-doc.png"),
-            Path.Combine(msgDir, "1.jpg"), overwrite: true);
+            Path.Combine(msgDir, $"{TestMessageId}.png"), true);
 
         var meta = new MetaData
         {
@@ -68,8 +68,8 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 new TraceLogExporter(
                     new WorkingDirectory { PaperoniWorkingDirectory = _tempBase },
                     _tempBase),
-                maxQueueSize: 2048,
-                scheduledDelayMilliseconds: 100))
+                2048,
+                100))
             .Build();
     }
 
@@ -90,10 +90,9 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 ["AlbumProcessing:TestModeOutputPath"] = _outputDir,
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
                 ["AlbumProcessing:PdfOutputPath"] = _outputDir,
-                ["Ai:ScriptFilePath"] = _scriptFilePath,
-                ["Ai:Endpoint"] = Environment.GetEnvironmentVariable("AI_ENDPOINT") ?? "http://localhost:2276",
-                ["Ai:Model"] = Environment.GetEnvironmentVariable("AI_MODEL") ?? "gemma-4-e4b",
+                ["AlbumProcessing:ScriptFilePath"] = _scriptFilePath
             })
+            .AddLiveAi(_tempBase)
             .Build();
 
         _output.WriteLine($"Test output directory: {_tempBase}");
@@ -103,9 +102,10 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         services.AddSingleton(_queue);
         services.AddSingleton<WorkingDirectory>(_ => new WorkingDirectory { PaperoniWorkingDirectory = _tempBase });
         services.AddSingleton<AlbumIdAccessor>();
-        services.AddSingleton<ITelegramReplier>(_telegram);
+        services.AddSingleton<IAlbumNotifications>(_telegram);
         services.AddAiService(config);
         services.AddImageProcessing(config);
+        services.AddPdf();
         services.AddAlbumProcessor(config);
         services.AddSingleton<IConfiguration>(config);
         services.AddLogging();
@@ -135,6 +135,11 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         }
 
         await _telegram.WaitForCompletionAsync(_cts!.Token);
+        // The success reply precedes completion of the outer AlbumProcessor trace.
+        while (_queue.Status(TestMessageId) is not null)
+        {
+            await Task.Delay(25, _cts.Token);
+        }
 
         var workDir = Path.Combine(_tempBase, TestMessageId.ToString());
         var content = await File.ReadAllTextAsync(Path.Combine(workDir, "aiResponse.json"));
@@ -185,7 +190,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         var joined = string.Join("\n", lines);
 
         Assert.Contains("AlbumProcessor.ExecuteAsync", joined);
-        Assert.Contains("PipelineService.RunAsync", joined);
+        Assert.Contains("AlbumAiPipeline.RunAsync", joined);
         Assert.Contains("PdfCreator.CreatePdf", joined);
         Assert.Contains("FilePublisher.PublishStringAsync", joined);
     }
@@ -193,11 +198,24 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
     [AfterScenario]
     public async Task Cleanup()
     {
-        _cts?.Cancel();
-        _tracerProvider?.Dispose();
-        if (_sp is IAsyncDisposable ad)
+        if (_servicesStarted)
         {
-            await ad.DisposeAsync();
+            foreach (var service in _sp.GetServices<IHostedService>().Reverse())
+            {
+                await service.StopAsync(default);
+            }
+        }
+
+        _cts?.Dispose();
+        _tracerProvider?.Dispose();
+        if (_sp is not null)
+        {
+            await _sp.DisposeAsync();
+        }
+
+        if (Directory.Exists(_tempBase))
+        {
+            Directory.Delete(_tempBase, true);
         }
     }
 }

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="QuestPDF"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Paperoni.Contract\Paperoni.Contract.csproj"/>
+    <ProjectReference Include="..\Paperoni.Diagnostics\Paperoni.Diagnostics.csproj"/>
+    <ProjectReference Include="..\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj"/>
+  </ItemGroup>
+
+</Project>

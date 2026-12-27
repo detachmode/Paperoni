@@ -1,5 +1,5 @@
-using System.Text.Json;
 using OpenCvSharp;
+using Paperoni.Contract;
 
 namespace Paperoni.ImageProcessing;
 
@@ -7,31 +7,23 @@ public static class PageCorners
 {
     public static CropPoint[]? Detect(byte[] image)
     {
+        return DetectPresets(image).Corners;
+    }
+
+    public static CropDetectionSet DetectPresets(byte[] image)
+    {
         try
         {
-            var result = PdfCreator.DetectOpenCvCrop(image, new CroppingOptions());
-            return result.Corners?.Select(point =>
-                new CropPoint((double)point.X / result.OriginalWidth, (double)point.Y / result.OriginalHeight))
-                .ToArray();
+            return DocumentEdgeDetector.DetectPresets(image);
         }
         catch (OpenCVException)
         {
-            return null;
+            return new CropDetectionSet(null, null, []);
         }
     }
 
-    public static bool IsValid(string json)
+    public static bool IsValidCrop(CropPoint[]? points)
     {
-        CropPoint[]? points;
-        try
-        {
-            points = JsonSerializer.Deserialize<CropPoint[]>(json, JsonSerializerOptions.Web);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
         if (points is not { Length: 4 } || points.Any(p => p is null || p.X is < 0 or > 1 || p.Y is < 0 or > 1))
         {
             return false;

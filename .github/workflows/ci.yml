@@ -29,11 +29,10 @@ jobs:
         run: |
           VERSION=$(grep -oP '<Version>\K[^<]+' Directory.Build.props)
           SHORT_SHA=${GITHUB_SHA::7}
-          PREV_VERSION=$(git show HEAD~1:Directory.Build.props 2>/dev/null | grep -oP '<Version>\K[^<]+' || echo "")
 
           echo "short_sha=$SHORT_SHA" >> $GITHUB_OUTPUT
 
-          if [ "$VERSION" != "$PREV_VERSION" ]; then
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
             echo "version=$VERSION" >> $GITHUB_OUTPUT
             echo "is_release=true" >> $GITHUB_OUTPUT
             MAJOR=$(echo "$VERSION" | cut -d. -f1)

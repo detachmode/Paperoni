@@ -20,7 +20,7 @@ internal static class SplashScreen
 
     public static void Render()
     {
-        var windowWidth = Math.Max(Console.WindowWidth, 0);
+        var windowWidth = GetWindowWidth();
         if (windowWidth < s_bannerWidth)
         {
             Console.WriteLine($"Paperoni v{VersionInfo.Version}");
@@ -56,6 +56,23 @@ internal static class SplashScreen
 
         Console.Write(AnsiReset);
         Console.WriteLine();
+    }
+
+    private static int GetWindowWidth()
+    {
+        if (Console.IsOutputRedirected)
+        {
+            return 0;
+        }
+
+        try
+        {
+            return Math.Max(Console.WindowWidth, 0);
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
     }
 
     private static string GradientAnsi(float t)

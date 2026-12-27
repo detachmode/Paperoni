@@ -1,10 +1,10 @@
 Feature: Browsing and searching the document library
-  As a user with a growing archive of scanned papers
-  I want to browse, search, and read both recent and archived documents
-  So that I can find any paper quickly even after temporary working files are cleaned up
+As a user with a growing archive of scanned papers
+I want to browse, search, and read both recent and archived documents
+So that I can find any paper quickly even after temporary working files are cleaned up
 
-  @daemon
-  Scenario: A published document remains searchable and downloadable after Paperoni restarts
+@daemon
+Scenario: A published document remains searchable and downloadable after Paperoni restarts
     Given I have a published document named "Receipt" containing "Reference ZX871"
     And I note its current PDF and Markdown downloads
     When Paperoni restarts
@@ -12,8 +12,8 @@ Feature: Browsing and searching the document library
     And searching the library for "Reference ZX871" finds only this document
     And both downloads remain unchanged
 
-  @web
-  Scenario: Old temporary working files are cleaned up and the document becomes archived
+@web
+Scenario: Old temporary working files are cleaned up and the document becomes archived
     Given working directory retention is 7 days
     And a retained letter with its published Markdown and PDF
     Then the library lists the letter once as a retained document
@@ -26,23 +26,23 @@ Feature: Browsing and searching the document library
     And the archived letter has no source photos
     And logs are no longer available for the archived letter
 
-  @web
-  Scenario: Archived documents report their page count from the published PDF
+@web
+Scenario: Archived documents report their page count from the published PDF
     Given an archived document with a 3-page PDF
     When I open the document library
     Then the archived document reports 3 pages
     And the archived document has no source photos
 
-  @web
-  Scenario: Searching the library matches multiple terms inside archived notes
+@web
+Scenario: Searching the library matches multiple terms inside archived notes
     Given an archived invoice containing "Hello my world" and an unrelated note
     When I search the library for "Hello world"
     Then only the archived invoice is returned
     When I search the library for "nonexistent-token-xyz"
     Then no documents match the search
 
-  @web
-  Scenario: A renamed note stays linked to its original PDF while unpaired files show available formats
+@web
+Scenario: A renamed note stays linked to its original PDF while unpaired files show available formats
     Given a renamed dated note linking to an old PDF alongside unpaired files
     When I open the document library
     Then the dated note opens the linked old PDF

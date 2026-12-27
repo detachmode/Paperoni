@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': '自动裁剪',
     'editor.full': '全图',
     'editor.tooSmall': '照片太小，无法裁剪'
-  }
+}

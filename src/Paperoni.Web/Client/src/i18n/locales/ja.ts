@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': '自動トリミング',
     'editor.full': '全体',
     'editor.tooSmall': '写真が小さすぎてトリミングできません'
-  }
+}

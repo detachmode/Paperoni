@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': 'Auto crop',
     'editor.full': 'Full',
     'editor.tooSmall': 'Photo is too small to crop'
-  }
+}

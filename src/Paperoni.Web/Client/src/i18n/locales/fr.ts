@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': 'Recadrage auto',
     'editor.full': 'Plein',
     'editor.tooSmall': 'La photo est trop petite pour être recadrée'
-  }
+}

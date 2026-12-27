@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': 'Ritaglio auto',
     'editor.full': 'Intera',
     'editor.tooSmall': 'La foto è troppo piccola per il ritaglio'
-  }
+}

@@ -231,4 +231,4 @@ export default {
     'editor.autoCrop': 'Auto-Zuschnitt',
     'editor.full': 'Voll',
     'editor.tooSmall': 'Foto ist zu klein zum Zuschneiden'
-  }
+}

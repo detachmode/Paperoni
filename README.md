@@ -80,6 +80,8 @@ Vehicle repair invoice for an oil change and filter replacement at Smith Auto Re
 
 You can customize the schema, prompt, validation rules, filename pattern, and Markdown layout in [`defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx). See [Pipeline script](#pipeline-script) for details.
 
+For a real-world example, see [my personal pipeline](examples/personalPipeline.csx). It generates German notes and uses the filenames in my Obsidian `Areas` folder to choose a parent note. The [setup guide](docs/guide.md#personal-pipeline-example) shows how to use it with your own vault.
+
 ## Highlights
 
 - **Browser scanner and library**: Drop up to 20 JPEG or PNG photos (30 MB total) or snap pages from your phone camera. Drag thumbnails to reorder pages, adjust detected crop corners or rotation, preview PDFs and Markdown side by side, and search across notes.

@@ -132,6 +132,23 @@ The C# pipeline script (`.csx`) controls how Paperoni extracts and formats each 
 The default script is [`src/Paperoni/defaultPipeline.csx`](../src/Paperoni/defaultPipeline.csx). To customize, copy it and point `Ai:ScriptFilePath` to your copy.
 The script is reloaded on every album, so changes take effect immediately. Also check the logs on startup to see if the script has compilation errors.
 
+### Personal pipeline example
+
+The [personal pipeline](../examples/personalPipeline.csx) uses a German prompt and generates notes with **Zusammenfassung** and **Wichtige Fakten** sections. It reads the filenames in an `Areas` folder to build the list of areas the LLM can choose from. For example, a match for `Auto.md` adds `Auto` to both output filenames and `[[Auto]]` to the note’s `parent` field. The model can leave the area blank.
+
+Put one note per area in `Areas`. The folder must exist when Paperoni loads the script. The prompt includes cleaned filenames from every file directly in that folder, so use names you’re comfortable sharing with your LLM provider. The script does not read the notes’ contents.
+
+For Docker Compose, save the script beside your Compose file and add these entries to the Paperoni service’s existing `volumes` list. Adjust the host path to your vault and leave `Ai__ScriptFilePath` at its default.
+
+```yaml
+- ./personalPipeline.csx:/app/defaultPipeline.csx:ro
+- ./vault/Areas:/app/Areas:ro
+```
+
+For a native install, set `Ai__ScriptFilePath` to the script’s path and place or symlink `Areas` in Paperoni’s working directory.
+
+### Script conventions
+
 Required script conventions:
 
 | Convention | Type | Description |

@@ -42,7 +42,12 @@ public sealed class SecurityAndAccessTests : IAsyncLifetime
     {
         Directory.CreateDirectory(_web.Output);
         var directory = _web.Services.GetRequiredService<WorkingDirectory>();
-        await directory.WriteData(77, new MetaData { MessageId = 77, ChatId = 1, AlbumMessageIds = [77] });
+        await directory.WriteData(77, new MetaData
+        {
+            AlbumId = 77,
+            PageIds = [77],
+            Telegram = new TelegramMetadata { ChatId = 1, MessageId = 77 }
+        });
         await directory.WriteData(77, new PublishedAlbum("Invoice", "# Invoice"));
 
         using var noHeader = new HttpClient { BaseAddress = _web.Client.BaseAddress };
@@ -78,7 +83,12 @@ public sealed class SecurityAndAccessTests : IAsyncLifetime
     public async Task MarkdownPreviewSanitizesScriptsExternalImagesAndLinks()
     {
         var directory = _web.Services.GetRequiredService<WorkingDirectory>();
-        await directory.WriteData(42, new MetaData { MessageId = 42, ChatId = 123, AlbumMessageIds = [42] });
+        await directory.WriteData(42, new MetaData
+        {
+            AlbumId = 42,
+            PageIds = [42],
+            Telegram = new TelegramMetadata { ChatId = 123, MessageId = 42 }
+        });
         await directory.WriteData(42, new PipelineResult("Letter", []));
         var path = directory.RequireWorkingDirectory(42);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"), Path.Combine(path, "42.png"));
@@ -106,7 +116,12 @@ public sealed class SecurityAndAccessTests : IAsyncLifetime
 
         Directory.CreateDirectory(_web.Output);
         var directory = _web.Services.GetRequiredService<WorkingDirectory>();
-        await directory.WriteData(88, new MetaData { MessageId = 88, ChatId = 1, AlbumMessageIds = [88] });
+        await directory.WriteData(88, new MetaData
+        {
+            AlbumId = 88,
+            PageIds = [88],
+            Telegram = new TelegramMetadata { ChatId = 1, MessageId = 88 }
+        });
         await directory.WriteData(88, new PublishedAlbum("Protected", "# Protected"));
         var working = directory.RequireWorkingDirectory(88);
         var mdPath = Path.Combine(_web.Output, "Protected.md");

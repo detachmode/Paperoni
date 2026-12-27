@@ -77,7 +77,7 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
 
     public async Task<int> PublishAsync(
         IReadOnlyList<UploadedPageInput> pages,
-        string caption,
+        string userInstruction,
         bool keepOriginal,
         CancellationToken ct)
     {
@@ -98,9 +98,9 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
         {
             var metadata = new MetaData
             {
-                MessageId = id,
+                AlbumId = id,
                 Date = DateTime.UtcNow,
-                Caption = [caption],
+                UserInstruction = string.IsNullOrWhiteSpace(userInstruction) ? null : userInstruction,
                 KeepOriginal = keepOriginal
             };
 
@@ -126,7 +126,7 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
     public async Task<ReplaceAlbumResult> ReplaceAsync(
         int id,
         IReadOnlyList<UploadedPageInput> pages,
-        string caption,
+        string userInstruction,
         bool keepOriginal,
         CancellationToken ct)
     {
@@ -164,12 +164,11 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
 
             var metadata = new MetaData
             {
-                MessageId = existingMeta.MessageId,
-                ChatId = existingMeta.ChatId,
-                ReplyMessageId = existingMeta.ReplyMessageId,
+                AlbumId = existingMeta.AlbumId != 0 ? existingMeta.AlbumId : id,
                 Date = existingMeta.Date,
-                Caption = [caption],
-                KeepOriginal = keepOriginal
+                UserInstruction = string.IsNullOrWhiteSpace(userInstruction) ? null : userInstruction,
+                KeepOriginal = keepOriginal,
+                Telegram = existingMeta.Telegram
             };
 
             await WritePagesAsync(pages, albumDir, metadata, ct);
@@ -215,7 +214,7 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
             await using var output = File.Create(targetPath);
             await stream.CopyToAsync(output, ct);
 
-            metadata.AlbumMessageIds.Add(page);
+            metadata.PageIds.Add(page);
         }
     }
 }

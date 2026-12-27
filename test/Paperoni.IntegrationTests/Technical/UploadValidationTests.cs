@@ -51,11 +51,11 @@ public sealed class UploadValidationTests : IAsyncLifetime
         switch (reason)
         {
             case "no-photos":
-                form.Add(new StringContent("""{"caption":"Caption without files"}"""), "metadata");
+                form.Add(new StringContent("""{"userInstruction":"Instruction without files"}"""), "metadata");
                 break;
             case "oversize-caption":
                 form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
-                form.Add(new StringContent(JsonSerializer.Serialize(new { caption = new string('a', 2001) })),
+                form.Add(new StringContent(JsonSerializer.Serialize(new { userInstruction = new string('a', 2001) })),
                     "metadata");
                 break;
             case "invalid-image":

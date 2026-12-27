@@ -17,7 +17,7 @@ export interface Album {
     id: number | string
     date: string
     name: string | null
-    caption: string
+    userInstruction: string
     pages: number
     status: 'Queued' | 'Processing' | 'Ready' | 'Failed' | 'Incomplete'
     hasPreview: boolean

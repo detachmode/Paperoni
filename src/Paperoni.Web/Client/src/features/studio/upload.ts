@@ -841,7 +841,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
         lastTrigger = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
         redoAlbumId = album.id
         keepOriginal = Boolean(album.keepOriginal)
-        captionInput.value = album.caption || ''
+        captionInput.value = album.userInstruction || ''
         showError()
         openStudio('review')
         lock(true)
@@ -911,9 +911,9 @@ export function setupUpload(onUploaded: () => Promise<void>) {
             )
 
             const body = new FormData()
-            const caption = captionInput.value.trim()
+            const userInstruction = captionInput.value.trim()
             const metadata = {
-                ...(caption ? {caption} : {}),
+                ...(userInstruction ? {userInstruction} : {}),
                 ...(keepOriginal ? {keepOriginal: true} : {}),
                 pages: pages.map((page) => {
                     if (page.full) return {full: true}

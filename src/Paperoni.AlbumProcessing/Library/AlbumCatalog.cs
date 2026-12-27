@@ -93,7 +93,7 @@ public sealed class AlbumCatalog(
                     markdown = library.ReadMarkdown(new FileInfo(mdPath));
                 }
 
-                var combined = string.Join('\n', album.Name ?? "", album.Caption, markdown ?? "");
+                var combined = string.Join('\n', album.Name ?? "", album.UserInstruction, markdown ?? "");
                 if (MatchesAll(combined, terms))
                 {
                     matches.Add(id);

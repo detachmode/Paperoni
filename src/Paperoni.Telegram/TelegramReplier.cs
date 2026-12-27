@@ -35,13 +35,13 @@ public class TelegramReplier(
     public async Task EditReply(int msgId, string text)
     {
         var metadata = await workingDirectory.RequireData<MetaData>(msgId);
-        if (metadata.ChatId == 0 || metadata.ReplyMessageId is not { } replyMessageId)
+        if (metadata.Telegram is not { ChatId: not 0, ReplyMessageId: { } replyMessageId } telegram)
         {
             return;
         }
 
         var markup = BuildAlbumMarkup(msgId);
-        await bot.EditMessageText(metadata.ChatId, replyMessageId, text, replyMarkup: markup);
+        await bot.EditMessageText(telegram.ChatId, replyMessageId, text, replyMarkup: markup);
     }
 
     public async Task ReplyError(int albumId, string errorMessage)
@@ -59,7 +59,7 @@ public class TelegramReplier(
         try
         {
             var metadata = await workingDirectory.RequireData<MetaData>(albumId);
-            chatId = metadata.ChatId;
+            chatId = metadata.Telegram?.ChatId ?? 0;
         }
         catch
         {
@@ -84,13 +84,13 @@ public class TelegramReplier(
     public async Task SetReaction(int albumMsgId, string emoji)
     {
         var metadata = await workingDirectory.RequireData<MetaData>(albumMsgId);
-        if (metadata.ChatId == 0)
+        if (metadata.Telegram is not { ChatId: not 0 } telegram)
         {
             return;
         }
 
-        var messageId = metadata.MessageId != 0 ? metadata.MessageId : albumMsgId;
-        await bot.SetMessageReaction(metadata.ChatId, messageId, [emoji]);
+        var messageId = telegram.MessageId != 0 ? telegram.MessageId : albumMsgId;
+        await bot.SetMessageReaction(telegram.ChatId, messageId, [emoji]);
     }
 
     public async Task UpdateDashboard(int albumId, string stage, int queueDepth)
@@ -99,8 +99,7 @@ public class TelegramReplier(
         try
         {
             var metadata = await workingDirectory.RequireData<MetaData>(albumId);
-            var replyMessageId = metadata.ReplyMessageId;
-            if (replyMessageId is null)
+            if (metadata.Telegram is not { ReplyMessageId: { } replyMessageId } telegram)
             {
                 return;
             }
@@ -109,7 +108,7 @@ public class TelegramReplier(
             card.Apply(stage, queueDepth);
             try
             {
-                await bot.EditMessageText(metadata.ChatId, replyMessageId.Value, card.Render(),
+                await bot.EditMessageText(telegram.ChatId, replyMessageId, card.Render(),
                     replyMarkup: BuildAlbumMarkup(albumId));
             }
             catch
@@ -143,7 +142,7 @@ public class TelegramReplier(
             try
             {
                 var albumMeta = await workingDirectory.RequireData<MetaData>(albumId);
-                chatId = albumMeta.ChatId;
+                chatId = albumMeta.Telegram?.ChatId ?? 0;
             }
             catch
             {

@@ -8,7 +8,7 @@ public sealed record AlbumSummary(
     object Id,
     DateTime Date,
     string? Name,
-    string Caption,
+    string UserInstruction,
     int Pages,
     AlbumStatus Status,
     bool HasPreview,
@@ -45,7 +45,7 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
         var status = ResolveStatus(queue.Status(id), hasFailedMarker, isReady);
 
         var hasPreview = File.Exists(Path.Combine(path, AlbumFiles.PreviewDirectory, "1" + FileExtensions.Jpg));
-        var caption = string.Join("\n", metadata.Caption.Where(line => !string.IsNullOrWhiteSpace(line)));
+        var userInstruction = metadata.UserInstruction ?? string.Empty;
         var photos = FileHelpers.AlbumPages(path, metadata);
         var report = AlbumStatusStore.ReadForStatus(path, status, isReady);
         IReadOnlyList<PageOptions?>? pageOptions = metadata.Pages.Count > 0
@@ -61,8 +61,8 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
             id,
             metadata.Date,
             name,
-            caption,
-            metadata.AlbumMessageIds.Count,
+            userInstruction,
+            metadata.PageIds.Count,
             status,
             hasPreview,
             readyPdf?.LastWriteTimeUtc.Ticks.ToString(),
@@ -72,7 +72,7 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
             report,
             KeepOriginal: metadata.KeepOriginal,
             PageOptions: pageOptions,
-            IsTelegram: metadata.ChatId != 0);
+            IsTelegram: metadata.Telegram is not null);
     }
 
     private FileInfo? FindReadyPdf(string albumPath, string? name, bool hasPublishedRecord)

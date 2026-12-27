@@ -56,7 +56,7 @@ public static class WorkerEntrypoint
         builder.Services.AddImageProcessing(builder.Configuration);
         builder.Services.AddPdf();
 
-        configureNotifications(builder.Services, builder.Configuration, item.MessageId);
+        configureNotifications(builder.Services, builder.Configuration, item.AlbumId);
         var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
         builder.Services.AddPaperoniTelemetry(workingDir);
 
@@ -66,8 +66,8 @@ public static class WorkerEntrypoint
         var logger = host.Services.GetRequiredService<ILogger<AlbumProcessor>>();
         var runner = host.Services.GetRequiredService<InProcessAlbumWorkRunner>();
 
-        albumIdAccessor.Id = item.MessageId;
-        using var logScope = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.MessageId });
+        albumIdAccessor.Id = item.AlbumId;
+        using var logScope = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.AlbumId });
 
         var success = await runner.RunAsync(item, () => pendingCount, CancellationToken.None);
 

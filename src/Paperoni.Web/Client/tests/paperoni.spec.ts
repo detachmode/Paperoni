@@ -4,7 +4,7 @@ import type {Album} from '../src/shared/api'
 const album: Album = {
     id: -1,
     name: 'Receipt',
-    caption: 'Groceries',
+    userInstruction: 'Groceries',
     date: '2026-04-15T12:10:00Z',
     pages: 1,
     photoCount: 1,

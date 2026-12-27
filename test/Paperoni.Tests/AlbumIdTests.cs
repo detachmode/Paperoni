@@ -61,23 +61,24 @@ public class AlbumIdTests : IDisposable
     }
 
     [Fact]
-    public async Task PublishAsync_ContinuesIncrementing_AfterLatestAlbumIsDeleted()
+    public async Task PublishAsync_ReusesLowestAvailableAfterAllDeleted_AndIncrementsPastMax()
     {
         var writer = CreateWriter(out _, out var queue);
 
         var first = await writer.PublishAsync(SinglePage(), "first", false, CancellationToken.None);
+        var second = await writer.PublishAsync(SinglePage(), "second", false, CancellationToken.None);
         Assert.Equal(1, first);
+        Assert.Equal(2, second);
 
         queue.Complete(first);
-        var deleteResult = await writer.DeleteAsync(first, CancellationToken.None);
-        Assert.Equal(DeleteAlbumResult.Deleted, deleteResult);
+        Assert.Equal(DeleteAlbumResult.Deleted, await writer.DeleteAsync(first, CancellationToken.None));
 
-        var second = await writer.PublishAsync(SinglePage(), "second", false, CancellationToken.None);
-        Assert.Equal(2, second);
+        var third = await writer.PublishAsync(SinglePage(), "third", false, CancellationToken.None);
+        Assert.Equal(3, third);
     }
 
     [Fact]
-    public async Task AlbumStore_ReadAsync_DistinguishesWebAndTelegramAlbumsByChatId()
+    public async Task AlbumStore_ReadAsync_DistinguishesWebAndTelegramAlbumsByTelegramMetadata()
     {
         var workingDirectory = new WorkingDirectory { PaperoniWorkingDirectory = _root.FullName };
         var queue = new AlbumQueue(NullLogger<AlbumQueue>.Instance);
@@ -91,9 +92,13 @@ public class AlbumIdTests : IDisposable
         Assert.Equal(2, telegramId);
         await workingDirectory.WriteData(telegramId, new MetaData
         {
-            MessageId = 9001,
-            ChatId = 453654424,
-            AlbumMessageIds = [9001]
+            AlbumId = telegramId,
+            PageIds = [9001],
+            Telegram = new TelegramMetadata
+            {
+                ChatId = 453654424,
+                MessageId = 9001
+            }
         });
 
         var webSummary = await store.ReadAsync(webId, CancellationToken.None);
@@ -101,6 +106,7 @@ public class AlbumIdTests : IDisposable
 
         Assert.NotNull(webSummary);
         Assert.False(webSummary.IsTelegram);
+        Assert.Equal("web", webSummary.UserInstruction);
 
         Assert.NotNull(telegramSummary);
         Assert.True(telegramSummary.IsTelegram);

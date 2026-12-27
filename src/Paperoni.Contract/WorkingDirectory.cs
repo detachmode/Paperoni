@@ -4,7 +4,6 @@ namespace Paperoni.Contract;
 
 public class WorkingDirectory
 {
-    private const string AlbumIdSequenceFile = ".next-album-id";
     private static readonly JsonSerializerOptions s_writeOptions = new() { WriteIndented = true };
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     public string? PaperoniWorkingDirectory { private get; init; }
@@ -14,9 +13,9 @@ public class WorkingDirectory
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".paperoni");
 
-    public string GetAlbumDirectory(int messageId)
+    public string GetAlbumDirectory(int albumId)
     {
-        return Path.Combine(BasePath, messageId.ToString());
+        return Path.Combine(BasePath, albumId.ToString());
     }
 
     public int AllocateAlbumId()
@@ -35,32 +34,7 @@ public class WorkingDirectory
                 }
             }
 
-            var sequencePath = Path.Combine(BasePath, AlbumIdSequenceFile);
-            var lastAllocated = 0;
-            if (File.Exists(sequencePath) &&
-                int.TryParse(File.ReadAllText(sequencePath).Trim(), out var persisted) &&
-                persisted > 0)
-            {
-                lastAllocated = persisted;
-            }
-
-            var nextId = Math.Max(maxExisting, lastAllocated) + 1;
-            var tempPath = sequencePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(tempPath, nextId.ToString());
-                File.Move(tempPath, sequencePath, true);
-            }
-            catch
-            {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
-
-                throw;
-            }
-
+            var nextId = maxExisting + 1;
             Directory.CreateDirectory(GetAlbumDirectory(nextId));
             return nextId;
         }

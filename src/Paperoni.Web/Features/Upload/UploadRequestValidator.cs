@@ -5,13 +5,13 @@ namespace Paperoni.Web.Features.Upload;
 
 internal sealed class UploadRequestValidator : AbstractValidator<RawUploadRequest>
 {
-    private const int MaxCaptionLength = 2000;
+    private const int MaxUserInstructionLength = 2000;
 
     public UploadRequestValidator()
     {
-        RuleFor(x => x.Caption)
-            .MaximumLength(MaxCaptionLength)
-            .WithMessage($"Caption must be at most {MaxCaptionLength} characters.");
+        RuleFor(x => x.UserInstruction)
+            .MaximumLength(MaxUserInstructionLength)
+            .WithMessage($"User instruction must be at most {MaxUserInstructionLength} characters.");
 
         RuleFor(x => x.Pages)
             .NotEmpty()

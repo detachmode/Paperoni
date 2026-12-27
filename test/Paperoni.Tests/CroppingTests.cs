@@ -46,7 +46,7 @@ public class CroppingTests
         var workingDirectory = new WorkingDirectory { PaperoniWorkingDirectory = tempBase };
         await workingDirectory.WriteData(albumId,
             new PipelineResult("Metadata Photo Filter", new Dictionary<string, object>()));
-        await workingDirectory.WriteData(albumId, new MetaData { MessageId = albumId, AlbumMessageIds = [1] });
+        await workingDirectory.WriteData(albumId, new MetaData { AlbumId = albumId, PageIds = [1] });
 
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Cropping:Mode"] = "Auto" })

@@ -13,7 +13,7 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
         var args = new List<string>
         {
             WorkerEntrypoint.ProcessAlbumArg,
-            item.MessageId.ToString(),
+            item.AlbumId.ToString(),
             WorkerEntrypoint.PendingArg,
             getPendingCount().ToString()
         };
@@ -27,7 +27,7 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
         if (exitCode != 0)
         {
             logger.LogWarning("Worker subprocess for album {AlbumId} exited with code {ExitCode}",
-                item.MessageId, exitCode);
+                item.AlbumId, exitCode);
             return false;
         }
 

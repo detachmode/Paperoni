@@ -13,10 +13,10 @@ public static class FileHelpers
             .Where(IsImageFile)
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (metadata?.AlbumMessageIds.Count > 0)
+        if (metadata?.PageIds.Count > 0)
         {
             var byId = images.ToLookup(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase);
-            var ordered = metadata.AlbumMessageIds.SelectMany(id => byId[id.ToString()]).ToList();
+            var ordered = metadata.PageIds.SelectMany(id => byId[id.ToString()]).ToList();
             if (ordered.Count > 0)
             {
                 return ordered;

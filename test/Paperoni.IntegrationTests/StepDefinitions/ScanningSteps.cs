@@ -96,7 +96,7 @@ public sealed class ScanningSteps(DaemonScenario daemon, WebFixture web)
         var image = await WebFixture.ImageAsync();
         form.Add(new ByteArrayContent(image), "files", "one.png");
         form.Add(new ByteArrayContent(image), "files", "two.png");
-        form.Add(new StringContent("""{"caption":"Two pages"}"""), "metadata");
+        form.Add(new StringContent("""{"userInstruction":"Two pages"}"""), "metadata");
         await web.UploadAsync(form);
     }
 

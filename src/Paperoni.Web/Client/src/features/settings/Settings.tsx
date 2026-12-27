@@ -56,6 +56,17 @@ export function Settings({ config }: { config?: Config }) {
           </dl>
         </section>
         <p className="settings-note">{t('settings.note')}</p>
+        {(config?.version || (config?.commitSha && config.commitSha !== 'unknown')) && (
+          <p className="settings-version">
+            <span>{config.version ? `Paperoni v${config.version}` : 'Paperoni'}</span>
+            {config.commitSha && config.commitSha !== 'unknown' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <code>{config.commitSha.slice(0, 7)}</code>
+              </>
+            )}
+          </p>
+        )}
       </div>
     </dialog>
   )

@@ -30,9 +30,22 @@
 
 ---
 
-Paperoni is a self-hosted document scanner and organizer. Drop photos of a document into the built-in browser app (or send them to an optional Telegram bot). Paperoni detects page edges locally with OpenCV, straightens and contrast-corrects each page into an A4 PDF, and sends the photos to any OpenAI-compatible vision model to generate a companion Markdown note.
+Paperoni is a self-hosted document scanner that turns photos of receipts, invoices, and letters into clean A4 PDFs and structured Markdown notes. **Paperoni requires a vision-capable LLM with an OpenAI-compatible API.**
 
-Everything is written as plain `.pdf` and `.md` files on disk. There is no proprietary database, so you can point the output folders directly at an Obsidian vault, a Syncthing share, or any normal directory.
+Upload photos through the built-in web app or send them to the optional Telegram bot. Paperoni detects page edges locally with OpenCV, straightens each page, and improves its contrast.
+
+## How the default pipeline works
+
+The LLM reads the date printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and generates 3–6 relevant tags.
+
+Paperoni uses this information to automatically name both generated files. If no document date is visible, it uses the current date for the filename.
+
+```text
+2025-06-05 Vehicles Smith Auto Repair Invoice.pdf
+2025-06-05 Vehicles Smith Auto Repair Invoice.md
+```
+
+Everything is written as plain `.pdf` and `.md` files on disk. There is no proprietary database, so you can point the output folders directly at an Obsidian vault.
 
 ## What comes out
 

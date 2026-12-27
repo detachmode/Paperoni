@@ -12,14 +12,15 @@ internal sealed class ConfigurationEndpoints(
 {
     public void Map(WebApplication app)
     {
-        app.MapGet("/config", () => Results.Ok(new
-        {
-            aiMaxPages = ai.MaxPages,
-            summaryModel = ai.EffectiveModel,
-            chatModel = ai.EffectiveChatModel,
-            correctionMode = imageProcessing.CorrectionMode.ToString(),
-            version = VersionInfo.Version,
-            commitSha = VersionInfo.CommitSha
-        }));
+        app.MapGet("/config",
+            () => Results.Ok(new
+            {
+                aiMaxPages = ai.MaxPages,
+                summaryModel = ai.EffectiveModel,
+                chatModel = ai.EffectiveChatModel,
+                correctionMode = imageProcessing.CorrectionMode.ToString(),
+                version = VersionInfo.Version,
+                commitSha = VersionInfo.CommitSha
+            }));
     }
 }

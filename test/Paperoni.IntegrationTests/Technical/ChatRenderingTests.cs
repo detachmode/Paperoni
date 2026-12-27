@@ -8,20 +8,29 @@ public sealed class ChatRenderingTests : IAsyncLifetime
 {
     private readonly WebFixture _web = new();
 
-    public Task InitializeAsync() => _web.InitializeAsync();
-    public Task DisposeAsync() => _web.StopAsync();
+    public Task InitializeAsync()
+    {
+        return _web.InitializeAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        return _web.StopAsync();
+    }
 
     /// <summary>
-    /// Citation markers like [[D1]] embedded in headings, lists, bold labels, tables, and
-    /// code must be stripped without breaking Markdown formatting or mangling literal
-    /// asterisks inside inline or fenced code.
+    ///     Citation markers like [[D1]] embedded in headings, lists, bold labels, tables, and
+    ///     code must be stripped without breaking Markdown formatting or mangling literal
+    ///     asterisks inside inline or fenced code.
     /// </summary>
     [Fact]
     public async Task FormattedReplyPreservesMarkdownStructuresWhileStrippingCitationMarkers()
     {
         Directory.CreateDirectory(_web.Output);
         await File.WriteAllTextAsync(Path.Combine(_web.Output, "Statement.md"), "Example");
-        _web.Ai.Responses = ["""
+        _web.Ai.Responses =
+        [
+            """
             ## Documents
 
             1. **[[D1]] – 22.06.2026:** First statement
@@ -35,12 +44,11 @@ public sealed class ChatRenderingTests : IAsyncLifetime
             ```
             ** literal **
             ```
-            """];
+            """
+        ];
 
-        using var response = await _web.Client.PostAsJsonAsync("/chat", new
-        {
-            messages = new[] { new { role = "user", content = "List statements" } }
-        });
+        using var response = await _web.Client.PostAsJsonAsync("/chat",
+            new { messages = new[] { new { role = "user", content = "List statements" } } });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var reply = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -57,20 +65,19 @@ public sealed class ChatRenderingTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Duplicate citation markers ([[D1]][[D1]]) must be deduplicated and hallucinated
-    /// document numbers ([[D999]]) must be ignored while stripping all raw markers.
+    ///     Duplicate citation markers ([[D1]][[D1]]) must be deduplicated and hallucinated
+    ///     document numbers ([[D999]]) must be ignored while stripping all raw markers.
     /// </summary>
     [Fact]
     public async Task RepeatedAndUnknownCitationMarkersAreDeduplicatedAndIgnored()
     {
         Directory.CreateDirectory(_web.Output);
-        await File.WriteAllTextAsync(Path.Combine(_web.Output, "2026-12-25 Invoice.md"), "# Invoice\nTotal due: 72.31 EUR");
+        await File.WriteAllTextAsync(Path.Combine(_web.Output, "2026-12-25 Invoice.md"),
+            "# Invoice\nTotal due: 72.31 EUR");
         _web.Ai.Responses = ["72.31 EUR [[D1]][[D1]][[D999]]"];
 
-        using var response = await _web.Client.PostAsJsonAsync("/chat", new
-        {
-            messages = new[] { new { role = "user", content = "What is the total?" } }
-        });
+        using var response = await _web.Client.PostAsJsonAsync("/chat",
+            new { messages = new[] { new { role = "user", content = "What is the total?" } } });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var reply = await response.Content.ReadFromJsonAsync<JsonElement>();

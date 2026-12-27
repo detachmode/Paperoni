@@ -14,7 +14,7 @@ internal static class PreviewFormatParsing
         format = default;
         return !string.IsNullOrWhiteSpace(value) &&
                !int.TryParse(value, out _) &&
-               Enum.TryParse(value, ignoreCase: true, out format) &&
+               Enum.TryParse(value, true, out format) &&
                Enum.IsDefined(format);
     }
 }

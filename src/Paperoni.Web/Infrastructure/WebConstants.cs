@@ -21,8 +21,10 @@ internal static class SecurityHeaders
     public const string SameOriginValue = "same-origin";
     public const string NoStoreValue = "no-store";
     public const string NoSniffValue = "nosniff";
+
     public const string ContentSecurityPolicyValue =
         "default-src 'self'; img-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
+
     public const string Localhost = "localhost";
     public const string LoopbackV4 = "127.0.0.1";
     public const string LoopbackV6 = "::1";

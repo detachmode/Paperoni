@@ -47,9 +47,10 @@ public sealed class AlbumCatalog(
                 continue;
             }
 
-            albums.Add(new AlbumSummary(doc.Id, doc.Date, doc.Name, "", library.ReadPageCount(doc.Pdf), AlbumStatus.Ready, false,
-                doc.Version, false, doc.Pdf?.Length, 0, null, Archived: true,
-                HasPdf: doc.Pdf is not null, HasMarkdown: doc.Markdown is not null));
+            albums.Add(new AlbumSummary(doc.Id, doc.Date, doc.Name, "", library.ReadPageCount(doc.Pdf),
+                AlbumStatus.Ready, false,
+                doc.Version, false, doc.Pdf?.Length, 0, null, true,
+                doc.Pdf is not null, doc.Markdown is not null));
         }
 
         return albums
@@ -60,7 +61,8 @@ public sealed class AlbumCatalog(
 
     public async Task<List<object>> SearchAsync(string? query, CancellationToken ct)
     {
-        var terms = (query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var terms = (query ?? "").Split((char[]?)null,
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (terms.Length == 0)
         {
             return [];
@@ -174,8 +176,10 @@ public sealed class AlbumCatalog(
             .ToList();
     }
 
-    public LibraryDocument? FindLibraryDocument(string key) =>
-        library.Scan().FirstOrDefault(d => d.Id == AlbumFiles.LibraryDocumentIdPrefix + key);
+    public LibraryDocument? FindLibraryDocument(string key)
+    {
+        return library.Scan().FirstOrDefault(d => d.Id == AlbumFiles.LibraryDocumentIdPrefix + key);
+    }
 
     private IEnumerable<int> EnumerateAlbumIds()
     {
@@ -193,9 +197,11 @@ public sealed class AlbumCatalog(
         }
     }
 
-    private static bool IsRetained(LibraryDocument doc, HashSet<string> retained) =>
-        retained.Contains(doc.Name.Normalize()) ||
-        (doc.Pdf is not null && retained.Contains(Path.GetFileNameWithoutExtension(doc.Pdf.Name).Normalize()));
+    private static bool IsRetained(LibraryDocument doc, HashSet<string> retained)
+    {
+        return retained.Contains(doc.Name.Normalize()) ||
+               (doc.Pdf is not null && retained.Contains(Path.GetFileNameWithoutExtension(doc.Pdf.Name).Normalize()));
+    }
 
     private static bool MatchesAll(string text, string[] terms)
     {

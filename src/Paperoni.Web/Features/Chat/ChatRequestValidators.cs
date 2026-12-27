@@ -23,16 +23,20 @@ internal sealed class ChatRequestValidator : AbstractValidator<ChatRequest>
             .WithMessage("Invalid chat message role.");
     }
 
-    private static bool HasNonEmptyUserMessage(ChatTurnRequest[]? messages) =>
-        messages is not null &&
-        messages.Any(m => !string.IsNullOrWhiteSpace(m?.Content) &&
-                          string.Equals(m.Role, ChatRoleNames.User, StringComparison.OrdinalIgnoreCase));
+    private static bool HasNonEmptyUserMessage(ChatTurnRequest[]? messages)
+    {
+        return messages is not null &&
+               messages.Any(m => !string.IsNullOrWhiteSpace(m?.Content) &&
+                                 string.Equals(m.Role, ChatRoleNames.User, StringComparison.OrdinalIgnoreCase));
+    }
 
-    private static bool HasValidRole(ChatTurnRequest? turn) =>
-        turn is null ||
-        string.IsNullOrWhiteSpace(turn.Content) ||
-        string.Equals(turn.Role, ChatRoleNames.User, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(turn.Role, ChatRoleNames.Assistant, StringComparison.OrdinalIgnoreCase);
+    private static bool HasValidRole(ChatTurnRequest? turn)
+    {
+        return turn is null ||
+               string.IsNullOrWhiteSpace(turn.Content) ||
+               string.Equals(turn.Role, ChatRoleNames.User, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(turn.Role, ChatRoleNames.Assistant, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 internal sealed class ChatDocumentRequestValidator : AbstractValidator<ChatDocumentRequest>

@@ -21,8 +21,8 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
     private readonly ITestOutputHelper _output = output;
     private CancellationTokenSource? _cts;
     private string _outputDir = null!;
-    private string _scriptFilePath = null!;
     private AlbumQueue _queue = null!;
+    private string _scriptFilePath = null!;
 
     private bool _servicesStarted;
     private ServiceProvider _sp = null!;
@@ -43,7 +43,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
 
         var assemblyDir = Path.GetDirectoryName(typeof(AlbumProcessingSmokeSteps).Assembly.Location)!;
         File.Copy(Path.Combine(assemblyDir, "Images", "example-doc.png"),
-            Path.Combine(msgDir, $"{TestMessageId}.png"), overwrite: true);
+            Path.Combine(msgDir, $"{TestMessageId}.png"), true);
 
         var meta = new MetaData
         {
@@ -67,8 +67,8 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 new TraceLogExporter(
                     new WorkingDirectory { PaperoniWorkingDirectory = _tempBase },
                     _tempBase),
-                maxQueueSize: 2048,
-                scheduledDelayMilliseconds: 100))
+                2048,
+                100))
             .Build();
     }
 
@@ -89,7 +89,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 ["AlbumProcessing:TestModeOutputPath"] = _outputDir,
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
                 ["AlbumProcessing:PdfOutputPath"] = _outputDir,
-                ["Ai:ScriptFilePath"] = _scriptFilePath,
+                ["Ai:ScriptFilePath"] = _scriptFilePath
             })
             .AddLiveAi(_tempBase)
             .Build();
@@ -203,15 +203,17 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 await service.StopAsync(default);
             }
         }
+
         _cts?.Dispose();
         _tracerProvider?.Dispose();
         if (_sp is not null)
         {
             await _sp.DisposeAsync();
         }
+
         if (Directory.Exists(_tempBase))
         {
-            Directory.Delete(_tempBase, recursive: true);
+            Directory.Delete(_tempBase, true);
         }
     }
 }

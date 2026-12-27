@@ -18,7 +18,7 @@ if (args.Contains(WorkerEntrypoint.ProcessAlbumArg))
     return await WorkerEntrypoint.RunProcessAlbumAsync(args, TelegramRegistration.AddWorkerNotifications);
 }
 
-Console.WriteLine($"Paperoni starting...");
+Console.WriteLine("Paperoni starting...");
 
 var lockFilePath = Path.Combine(Path.GetTempPath(), "Paperoni.lock");
 FileStream? lockFile;

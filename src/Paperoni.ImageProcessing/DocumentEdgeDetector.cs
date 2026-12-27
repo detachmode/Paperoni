@@ -20,13 +20,6 @@ internal static partial class DocumentEdgeDetector
     private const double MinimumAutomaticScore = 0.70;
     private const int TargetLongSide = 1000;
 
-    internal sealed record PresetResult(
-        string Id,
-        string Label,
-        Point2f[]? PixelCorners,
-        double Score,
-        double AreaRatio);
-
     internal static (int Width, int Height, List<PresetResult> Presets, PresetResult? Best) Analyze(byte[] imageData)
     {
         using var src = Cv2.ImDecode(imageData, ImreadModes.Color);
@@ -35,7 +28,7 @@ internal static partial class DocumentEdgeDetector
             return (0, 0, [], null);
         }
 
-        return Analyze(src, MinimumAutomaticScore);
+        return Analyze(src);
     }
 
     internal static (int Width, int Height, List<PresetResult> Presets, PresetResult? Best) Analyze(
@@ -101,7 +94,7 @@ internal static partial class DocumentEdgeDetector
 
         var items = presets.Select(p =>
         {
-            CropPoint[]? normalized = p.PixelCorners?.Select(pt => new CropPoint(
+            var normalized = p.PixelCorners?.Select(pt => new CropPoint(
                 Math.Clamp((double)pt.X / width, 0, 1),
                 Math.Clamp((double)pt.Y / height, 0, 1))).ToArray();
             var cropPct = p.PixelCorners is not null
@@ -135,7 +128,8 @@ internal static partial class DocumentEdgeDetector
 
         var scale = (double)TargetLongSide / maxSide;
         var resized = new Mat();
-        Cv2.Resize(src, resized, new Size(Math.Max(1, (int)Math.Round(src.Width * scale)), Math.Max(1, (int)Math.Round(src.Height * scale))),
+        Cv2.Resize(src, resized,
+            new Size(Math.Max(1, (int)Math.Round(src.Width * scale)), Math.Max(1, (int)Math.Round(src.Height * scale))),
             interpolation: InterpolationFlags.Area);
         return resized;
     }
@@ -152,6 +146,7 @@ internal static partial class DocumentEdgeDetector
                 return false;
             }
         }
+
         return true;
     }
 
@@ -163,6 +158,7 @@ internal static partial class DocumentEdgeDetector
             var j = (i + 1) % corners.Length;
             area += corners[i].X * corners[j].Y - corners[j].X * corners[i].Y;
         }
+
         return Math.Abs(area) / 2.0;
     }
 
@@ -179,6 +175,7 @@ internal static partial class DocumentEdgeDetector
         {
             return 0;
         }
+
         return Math.Acos(Math.Clamp(dot / (mag1 * mag2), -1, 1)) * 180 / Math.PI;
     }
 
@@ -195,4 +192,11 @@ internal static partial class DocumentEdgeDetector
         var dy = b.Y - a.Y;
         return Math.Sqrt(dx * dx + dy * dy);
     }
+
+    internal sealed record PresetResult(
+        string Id,
+        string Label,
+        Point2f[]? PixelCorners,
+        double Score,
+        double AreaRatio);
 }

@@ -26,7 +26,7 @@ public static class DependencyInjection
     public static IServiceCollection AddDaemonAlbumProcessor(this IServiceCollection collection,
         IConfiguration configuration)
     {
-        collection.AddAlbumProcessingSettings(configuration, logConfig: true);
+        collection.AddAlbumProcessingSettings(configuration, true);
         collection.AddAlbumCatalogServices();
         collection.AddSingleton<IAlbumWorkRunner, SubprocessAlbumWorkRunner>();
         collection.TryAddSingleton(TimeProvider.System);

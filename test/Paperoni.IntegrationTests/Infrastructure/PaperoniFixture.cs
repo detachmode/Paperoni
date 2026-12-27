@@ -10,8 +10,8 @@ internal sealed class PaperoniFixture : IAsyncDisposable
 {
     private readonly ITestOutputHelper _output;
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("paperoni-integration-");
-    private Process? _daemon;
     private bool _aiStarted;
+    private Process? _daemon;
 
     public PaperoniFixture(ITestOutputHelper output)
     {
@@ -27,7 +27,18 @@ internal sealed class PaperoniFixture : IAsyncDisposable
     public string Published => Path.Combine(_root.FullName, "published");
     public string Script => Path.Combine(_root.FullName, "Pipeline.csx");
 
-    public Task StartAsync() => EnsureStartedAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await StopDaemonAsync();
+        Client.Dispose();
+        await Ai.DisposeAsync();
+        _root.Delete(true);
+    }
+
+    public Task StartAsync()
+    {
+        return EnsureStartedAsync();
+    }
 
     public async Task EnsureStartedAsync()
     {
@@ -73,6 +84,7 @@ internal sealed class PaperoniFixture : IAsyncDisposable
                 env[name] = value;
             }
         }
+
         env["HOME"] = env["USERPROFILE"] = _root.FullName;
         env["HTTP_PROXY"] = env["HTTPS_PROXY"] = "http://127.0.0.1:1";
         env["NO_PROXY"] = "127.0.0.1";
@@ -137,6 +149,7 @@ internal sealed class PaperoniFixture : IAsyncDisposable
             var path = Path.Combine(AppContext.BaseDirectory, "Images", image);
             form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(path)), "files", image);
         }
+
         using var response = await Client.PostAsync("/albums", form);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
@@ -160,21 +173,22 @@ internal sealed class PaperoniFixture : IAsyncDisposable
     {
         JsonElement album = default;
         await WaitUntilAsync(async () =>
-        {
-            var albums = await Client.GetFromJsonAsync<JsonElement[]>("/albums");
-            album = albums!.SingleOrDefault(a => a.GetProperty("id").ToString() == id.ToString());
-            if (album.ValueKind == JsonValueKind.Undefined)
             {
-                return false;
-            }
+                var albums = await Client.GetFromJsonAsync<JsonElement[]>("/albums");
+                album = albums!.SingleOrDefault(a => a.GetProperty("id").ToString() == id.ToString());
+                if (album.ValueKind == JsonValueKind.Undefined)
+                {
+                    return false;
+                }
 
-            var status = album.GetProperty("status").GetString();
-            if (status == "Failed" && expected == "Ready")
-            {
-                Assert.Fail($"Processing failed: {album}");
-            }
-            return status == expected;
-        }, $"album {id} to reach {expected}");
+                var status = album.GetProperty("status").GetString();
+                if (status == "Failed" && expected == "Ready")
+                {
+                    Assert.Fail($"Processing failed: {album}");
+                }
+
+                return status == expected;
+            }, $"album {id} to reach {expected}");
         return album;
     }
 
@@ -187,12 +201,15 @@ internal sealed class PaperoniFixture : IAsyncDisposable
             {
                 Assert.Fail($"Daemon exited with code {_daemon.ExitCode} while waiting for {description}.");
             }
+
             if (await condition())
             {
                 return;
             }
+
             await Task.Delay(100);
         }
+
         Assert.Fail($"Timed out waiting for {description}. AI requests: {Ai.Requests.Count}");
     }
 
@@ -202,20 +219,14 @@ internal sealed class PaperoniFixture : IAsyncDisposable
         {
             return;
         }
+
         if (!_daemon.HasExited)
         {
-            _daemon.Kill(entireProcessTree: true);
+            _daemon.Kill(true);
         }
+
         await _daemon.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
         _daemon.Dispose();
         _daemon = null;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await StopDaemonAsync();
-        Client.Dispose();
-        await Ai.DisposeAsync();
-        _root.Delete(true);
     }
 }

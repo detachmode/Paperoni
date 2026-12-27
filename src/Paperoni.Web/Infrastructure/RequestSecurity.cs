@@ -10,17 +10,17 @@ internal static class RequestSecurity
     {
         var allowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            SecurityHeaders.Localhost,
-            SecurityHeaders.LoopbackV4,
-            SecurityHeaders.LoopbackV6
+            SecurityHeaders.Localhost, SecurityHeaders.LoopbackV4, SecurityHeaders.LoopbackV6
         };
         if (address is not null && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any))
         {
             allowedHosts.Add(address.ToString());
         }
+
         if (!string.IsNullOrWhiteSpace(settings.AllowedHosts))
         {
-            allowedHosts.UnionWith(settings.AllowedHosts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            allowedHosts.UnionWith(settings.AllowedHosts.Split(';',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
         app.Use(async (context, next) =>
@@ -38,7 +38,8 @@ internal static class RequestSecurity
             }
 
             if (!allowedHosts.Contains(request.Host.Host) ||
-                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method) || HttpMethods.IsDelete(request.Method)) &&
+                ((HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method) ||
+                  HttpMethods.IsDelete(request.Method)) &&
                  request.Headers[SecurityHeaders.PaperoniHeaderName] != SecurityHeaders.PaperoniHeaderValue))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;

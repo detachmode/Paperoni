@@ -10,9 +10,19 @@ public sealed record UploadedPageInput(
     bool Full,
     CropPoint[]? Corners);
 
-public enum DeleteAlbumResult { Deleted, Busy, NotFound }
+public enum DeleteAlbumResult
+{
+    Deleted,
+    Busy,
+    NotFound
+}
 
-public enum ReplaceAlbumResult { Accepted, Busy, NotFound }
+public enum ReplaceAlbumResult
+{
+    Accepted,
+    Busy,
+    NotFound
+}
 
 public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, AlbumStore store)
 {
@@ -88,17 +98,14 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
         {
             var metadata = new MetaData
             {
-                MessageId = id,
-                Date = DateTime.UtcNow,
-                Caption = [caption],
-                KeepOriginal = keepOriginal
+                MessageId = id, Date = DateTime.UtcNow, Caption = [caption], KeepOriginal = keepOriginal
             };
 
             await WritePagesAsync(pages, albumDir, metadata, ct);
 
             await File.WriteAllTextAsync(Path.Combine(albumDir, AlbumFiles.MetaDataJson),
                 JsonSerializer.Serialize(metadata, s_writeOptions), ct);
-            AlbumStatusStore.Write(albumDir, AlbumStatusStore.CreateQueued(isRetry: false));
+            AlbumStatusStore.Write(albumDir, AlbumStatusStore.CreateQueued(false));
             queue.Enqueue(new WorkItem(id, false));
             return id;
         }
@@ -164,7 +171,7 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
 
             await WritePagesAsync(pages, albumDir, metadata, ct);
             await directory.WriteData(id, metadata, ct);
-            AlbumStatusStore.Write(albumDir, AlbumStatusStore.CreateQueued(isRetry: true));
+            AlbumStatusStore.Write(albumDir, AlbumStatusStore.CreateQueued(true));
 
             return queue.Enqueue(new WorkItem(id, true)) >= 0
                 ? ReplaceAlbumResult.Accepted
@@ -191,8 +198,8 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
     {
         var name = Path.GetFileName(filePath);
         return FileHelpers.IsImageFile(filePath) ||
-            name.EndsWith(FileExtensions.CropDecisionJson, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, AlbumFiles.FailedMarker, StringComparison.OrdinalIgnoreCase);
+               name.EndsWith(FileExtensions.CropDecisionJson, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(name, AlbumFiles.FailedMarker, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task WritePagesAsync(

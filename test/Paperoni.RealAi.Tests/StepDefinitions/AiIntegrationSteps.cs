@@ -10,12 +10,12 @@ namespace Paperoni.RealAi.Tests.StepDefinitions;
 [Binding]
 public class AiIntegrationSteps
 {
-    private readonly ServiceProvider _services;
-    private readonly IPipelineService _pipelineService;
-    private readonly string _tempDir;
-    private readonly string _scriptPath;
     private readonly int _albumId = 1;
     private readonly ITestOutputHelper _output;
+    private readonly IPipelineService _pipelineService;
+    private readonly string _scriptPath;
+    private readonly ServiceProvider _services;
+    private readonly string _tempDir;
     private string? _answer;
 
     public AiIntegrationSteps(ITestOutputHelper output)
@@ -29,10 +29,7 @@ public class AiIntegrationSteps
         File.WriteAllText(_scriptPath, @"will be filled via steps later");
 
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Ai:ScriptFilePath"] = _scriptPath,
-            })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:ScriptFilePath"] = _scriptPath })
             .AddLiveAi(_tempDir)
             .Build();
 
@@ -94,7 +91,7 @@ public class AiIntegrationSteps
     public async Task Cleanup()
     {
         await _services.DisposeAsync();
-        Directory.Delete(_tempDir, recursive: true);
+        Directory.Delete(_tempDir, true);
     }
 
     private async Task WriteScript(string question)

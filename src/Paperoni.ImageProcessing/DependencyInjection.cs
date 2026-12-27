@@ -8,7 +8,8 @@ namespace Paperoni.ImageProcessing;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddImageProcessingSettings(this IServiceCollection services, IConfiguration? configuration = null)
+    public static IServiceCollection AddImageProcessingSettings(this IServiceCollection services,
+        IConfiguration? configuration = null)
     {
         var cropping = services.AddOptions<CroppingOptions>();
         var processing = services.AddOptions<ImageProcessingOptions>();
@@ -30,7 +31,8 @@ public static class DependencyInjection
         return services;
     }
 
-    public static IServiceCollection AddImageProcessing(this IServiceCollection services, IConfiguration? configuration = null)
+    public static IServiceCollection AddImageProcessing(this IServiceCollection services,
+        IConfiguration? configuration = null)
     {
         services.AddImageProcessingSettings(configuration);
         services.AddSingleton<IPdfCreator, PdfCreator>();

@@ -23,7 +23,10 @@ public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : IAlbumNot
         return Task.CompletedTask;
     }
 
-    public Task SetReaction(int albumMsgId, string emoji) => Task.CompletedTask;
+    public Task SetReaction(int albumMsgId, string emoji)
+    {
+        return Task.CompletedTask;
+    }
 
     public Task UpdateDashboard(int albumId, string stage, int queueDepth)
     {
@@ -31,6 +34,8 @@ public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : IAlbumNot
         return Task.CompletedTask;
     }
 
-    public Task WaitForCompletionAsync(CancellationToken ct = default, int timeoutSeconds = 60) =>
-        _done.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds), ct).WaitAsync(ct);
+    public Task WaitForCompletionAsync(CancellationToken ct = default, int timeoutSeconds = 60)
+    {
+        return _done.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds), ct).WaitAsync(ct);
+    }
 }

@@ -9,5 +9,8 @@ public sealed class AlbumIdAccessor
         set => s_current.Value = value;
     }
 
-    public static int? GetCurrentId() => s_current.Value;
+    public static int? GetCurrentId()
+    {
+        return s_current.Value;
+    }
 }

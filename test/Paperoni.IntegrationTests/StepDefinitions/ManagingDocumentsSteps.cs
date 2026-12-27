@@ -12,18 +12,21 @@ namespace Paperoni.IntegrationTests.StepDefinitions;
 [Binding]
 public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web)
 {
-    private TaskCompletionSource? _releaseAi;
     private HttpStatusCode[] _concurrentRetryResults = [];
     private HttpStatusCode _deleteStatus;
+    private JsonElement _fetchedAlbum;
     private string _previousMarkdown = "";
     private byte[] _previousPdf = [];
-    private string _retainedWorkingDir = "";
+    private TaskCompletionSource? _releaseAi;
     private string _retainedMdPath = "";
     private string _retainedPdfPath = "";
-    private JsonElement _fetchedAlbum;
+    private string _retainedWorkingDir = "";
 
     [Given("the AI will take a moment before titling the revision {string}")]
-    public void HoldAiReply(string title) => _releaseAi = daemon.App.Ai.HoldReply(title);
+    public void HoldAiReply(string title)
+    {
+        _releaseAi = daemon.App.Ai.HoldReply(title);
+    }
 
     [When("I trigger two retries at the same time")]
     public async Task TriggerConcurrentRetriesAsync()
@@ -43,10 +46,16 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     }
 
     [Then("one retry is accepted")]
-    public void OneRetryAccepted() => Assert.Contains(HttpStatusCode.Accepted, _concurrentRetryResults);
+    public void OneRetryAccepted()
+    {
+        Assert.Contains(HttpStatusCode.Accepted, _concurrentRetryResults);
+    }
 
     [Then("the second retry is rejected as a conflict")]
-    public void SecondRetryConflicts() => Assert.Contains(HttpStatusCode.Conflict, _concurrentRetryResults);
+    public void SecondRetryConflicts()
+    {
+        Assert.Contains(HttpStatusCode.Conflict, _concurrentRetryResults);
+    }
 
     [Then("deleting the document is refused while reprocessing is in progress")]
     public async Task DeletionRefusedWhileProcessingAsync()
@@ -57,11 +66,16 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     }
 
     [When("the AI finishes responding")]
-    public void ReleaseAiReply() => _releaseAi!.SetResult();
+    public void ReleaseAiReply()
+    {
+        _releaseAi!.SetResult();
+    }
 
     [Then("only one retry was sent to the AI")]
-    public void OnlyOneRetrySentToAi() =>
+    public void OnlyOneRetrySentToAi()
+    {
         Assert.Equal(1, daemon.App.Ai.Requests.Count - daemon.AiRequestsBeforeAction);
+    }
 
     [Then("the old published files for {string} are removed")]
     public void OldPublishedFilesRemoved(string title)
@@ -86,7 +100,10 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     }
 
     [Given("the AI will fail on the next request")]
-    public void AiWillFail() => web.Ai.ShouldThrow = true;
+    public void AiWillFail()
+    {
+        web.Ai.ShouldThrow = true;
+    }
 
     [When("I retry the processed document")]
     public async Task RetryProcessedDocumentAsync()
@@ -97,7 +114,10 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     }
 
     [Then("the processed document is marked as failed")]
-    public Task ProcessedDocumentFailedAsync() => web.WaitForStatusAsync(web.AlbumId, "Failed");
+    public Task ProcessedDocumentFailedAsync()
+    {
+        return web.WaitForStatusAsync(web.AlbumId, "Failed");
+    }
 
     [Then("the previously published PDF remains downloadable")]
     public async Task PreviousPdfPreservedAsync()
@@ -217,12 +237,14 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
         Assert.Equal(ParseCorners(cornersTable), corners);
     }
 
-    private static CropPoint[] ParseCorners(Table table) =>
-        table.Rows
+    private static CropPoint[] ParseCorners(Table table)
+    {
+        return table.Rows
             .Select(r => new CropPoint(
                 double.Parse(r["x"], CultureInfo.InvariantCulture),
                 double.Parse(r["y"], CultureInfo.InvariantCulture)))
             .ToArray();
+    }
 
     [Given("a retained Telegram document named {string}")]
     public async Task RetainedTelegramDocumentAsync(string name)
@@ -263,16 +285,22 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     }
 
     [Then("the working directory is removed")]
-    public void DaemonWorkingDirectoryRemoved() =>
+    public void DaemonWorkingDirectoryRemoved()
+    {
         Assert.False(Directory.Exists(Path.Combine(daemon.App.Work, daemon.Id.ToString())));
+    }
 
     [Then("no published files remain")]
-    public void DaemonPublishedFilesRemoved() =>
+    public void DaemonPublishedFilesRemoved()
+    {
         Assert.Empty(Directory.GetFiles(daemon.App.Published));
+    }
 
     [Then("the library is empty")]
-    public async Task DaemonLibraryIsEmptyAsync() =>
+    public async Task DaemonLibraryIsEmptyAsync()
+    {
         Assert.Empty((await daemon.App.Client.GetFromJsonAsync<object[]>("/albums"))!);
+    }
 
     [Given("a retained document {string} with published Markdown and PDF")]
     public async Task RetainedDocumentWithFormatsAsync(string name)
@@ -297,10 +325,16 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     }
 
     [Then("the published Markdown is removed")]
-    public void RetainedMarkdownRemoved() => Assert.False(File.Exists(_retainedMdPath));
+    public void RetainedMarkdownRemoved()
+    {
+        Assert.False(File.Exists(_retainedMdPath));
+    }
 
     [Then("the published PDF is removed")]
-    public void RetainedPdfRemoved() => Assert.False(File.Exists(_retainedPdfPath));
+    public void RetainedPdfRemoved()
+    {
+        Assert.False(File.Exists(_retainedPdfPath));
+    }
 
     [Then("the working copy is removed")]
     public async Task RetainedWorkingCopyRemovedAsync()

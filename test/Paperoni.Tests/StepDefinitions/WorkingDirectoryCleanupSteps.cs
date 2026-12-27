@@ -8,10 +8,10 @@ namespace Paperoni.Tests.StepDefinitions;
 [Binding]
 public class WorkingDirectoryCleanupSteps
 {
+    private WorkingDirectoryCleanup _cleanup = null!;
+    private AlbumProcessingSettings _settings = null!;
     private string _tempBase = null!;
     private WorkingDirectory _workingDirectory = null!;
-    private AlbumProcessingSettings _settings = null!;
-    private WorkingDirectoryCleanup _cleanup = null!;
 
     [Given(@"the working directory contains album ""(.*)"" last modified (.*) days ago")]
     public void GivenAlbumDirectoryWithAge(int albumId, int daysAgo)
@@ -42,9 +42,7 @@ public class WorkingDirectoryCleanupSteps
     {
         _settings = new AlbumProcessingSettings
         {
-            WorkingDirectoryRetentionDays = days,
-            MarkdownOutputPath = "/tmp",
-            PdfOutputPath = "/tmp",
+            WorkingDirectoryRetentionDays = days, MarkdownOutputPath = "/tmp", PdfOutputPath = "/tmp"
         };
 
         _cleanup = new WorkingDirectoryCleanup(
@@ -85,7 +83,7 @@ public class WorkingDirectoryCleanupSteps
     {
         if (_tempBase != null && Directory.Exists(_tempBase))
         {
-            Directory.Delete(_tempBase, recursive: true);
+            Directory.Delete(_tempBase, true);
         }
     }
 }

@@ -8,21 +8,29 @@ namespace Paperoni.AlbumProcessing.Library;
 
 public sealed record LibraryDocument(string Name, FileInfo? Pdf, FileInfo? Markdown)
 {
-    public string Id => AlbumFiles.LibraryDocumentIdPrefix + Base64Url.EncodeToString(Encoding.UTF8.GetBytes(Name.Normalize()));
+    public string Id => AlbumFiles.LibraryDocumentIdPrefix +
+                        Base64Url.EncodeToString(Encoding.UTF8.GetBytes(Name.Normalize()));
+
     public string Version => $"{Pdf?.LastWriteTimeUtc.Ticks}-{Markdown?.LastWriteTimeUtc.Ticks}";
 
     public DateTime Date => Name.Length >= 10 &&
-        DateTime.TryParseExact(Name[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date
-            : (Markdown ?? Pdf!).LastWriteTimeUtc;
+                            DateTime.TryParseExact(Name[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                                DateTimeStyles.None, out var date)
+        ? date
+        : (Markdown ?? Pdf!).LastWriteTimeUtc;
 }
 
 public sealed class PublishedLibrary(AlbumProcessingSettings settings)
 {
     private readonly Lock _gate = new();
+
+    private readonly Dictionary<string, (DateTime Updated, long Size, string Content)> _markdownCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Dictionary<string, (DateTime Updated, long Size, int Pages)> _pageCountCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private readonly Dictionary<string, (DateTime Updated, long Size, string? Pdf)> _references = [];
-    private readonly Dictionary<string, (DateTime Updated, long Size, string Content)> _markdownCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (DateTime Updated, long Size, int Pages)> _pageCountCache = new(StringComparer.OrdinalIgnoreCase);
 
     public int ReadPageCount(FileInfo? file)
     {
@@ -48,6 +56,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             {
                 _pageCountCache[file.FullName] = (file.LastWriteTimeUtc, file.Length, pages);
             }
+
             return pages;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -60,6 +69,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             {
                 _pageCountCache[file.FullName] = (file.LastWriteTimeUtc, file.Length, 0);
             }
+
             return 0;
         }
     }
@@ -87,6 +97,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             {
                 _markdownCache[file.FullName] = (file.LastWriteTimeUtc, file.Length, content);
             }
+
             return content;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -141,6 +152,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             {
                 pdfs.Remove(reference, out pdf);
             }
+
             documents.Add(new LibraryDocument(Path.GetFileNameWithoutExtension(note.Name), pdf, note));
         }
 
@@ -148,6 +160,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
         {
             documents.Add(new LibraryDocument(Path.GetFileNameWithoutExtension(pdf.Name), pdf, null));
         }
+
         return documents;
     }
 
@@ -167,6 +180,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
                 files.TryAdd(Path.GetFileNameWithoutExtension(file.Name).Normalize(), file);
             }
         }
+
         return files;
     }
 
@@ -205,6 +219,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
                         {
                             reference = Path.GetFileNameWithoutExtension(value).Normalize();
                         }
+
                         break;
                     }
                 }
@@ -219,6 +234,7 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
         {
             _references[key] = (note.LastWriteTimeUtc, note.Length, reference);
         }
+
         return reference;
     }
 }

@@ -5,28 +5,55 @@ namespace Paperoni.IntegrationTests.StepDefinitions;
 [Binding]
 public sealed class SharedDaemonSteps(DaemonScenario state)
 {
-    private byte[] _savedPdf = [];
     private string _savedMarkdown = "";
+    private byte[] _savedPdf = [];
 
-    private string PublishedPath(string filename) => Path.Combine(state.App.Published, filename);
     private string Title => state.Album.GetProperty("name").GetString()!;
-    private Task<byte[]> DownloadPdfAsync() => state.App.Client.GetByteArrayAsync(state.Url + "/pdf");
-    private Task<string> DownloadMarkdownAsync() => state.App.Client.GetStringAsync(state.Url + "/md?download=true");
+
+    private string PublishedPath(string filename)
+    {
+        return Path.Combine(state.App.Published, filename);
+    }
+
+    private Task<byte[]> DownloadPdfAsync()
+    {
+        return state.App.Client.GetByteArrayAsync(state.Url + "/pdf");
+    }
+
+    private Task<string> DownloadMarkdownAsync()
+    {
+        return state.App.Client.GetStringAsync(state.Url + "/md?download=true");
+    }
 
     [Given("the AI page limit is {int}")]
-    public void SetAiPageLimit(int maxPages) => state.App.AiMaxPages = maxPages;
+    public void SetAiPageLimit(int maxPages)
+    {
+        state.App.AiMaxPages = maxPages;
+    }
 
     [Given("the AI extracts title {string} and text {string}")]
-    public void ConfigureAiTitleAndText(string title, string text) => state.App.Ai.Reply(title, text);
+    public void ConfigureAiTitleAndText(string title, string text)
+    {
+        state.App.Ai.Reply(title, text);
+    }
 
     [When("the AI recovers and titles the document {string}")]
-    public void AiRecoversWithTitle(string title) => state.App.Ai.Reply(title);
+    public void AiRecoversWithTitle(string title)
+    {
+        state.App.Ai.Reply(title);
+    }
 
     [Given("I have a published document named {string}")]
-    public Task PublishDocumentAsync(string title) => state.PublishAsync(title);
+    public Task PublishDocumentAsync(string title)
+    {
+        return state.PublishAsync(title);
+    }
 
     [Given("I have a published document named {string} containing {string}")]
-    public Task PublishDocumentWithTextAsync(string title, string text) => state.PublishAsync(title, text);
+    public Task PublishDocumentWithTextAsync(string title, string text)
+    {
+        return state.PublishAsync(title, text);
+    }
 
     [Given("I note its current PDF and Markdown downloads")]
     public async Task SaveDownloadsAsync()
@@ -36,7 +63,10 @@ public sealed class SharedDaemonSteps(DaemonScenario state)
     }
 
     [When("I scan a photo")]
-    public async Task ScanPhotoAsync() => state.Id = await state.App.UploadAsync("red.png");
+    public async Task ScanPhotoAsync()
+    {
+        state.Id = await state.App.UploadAsync("red.png");
+    }
 
     [When("I retry the document")]
     public Task RetryDocumentAsync()
@@ -46,7 +76,10 @@ public sealed class SharedDaemonSteps(DaemonScenario state)
     }
 
     [When("Paperoni restarts")]
-    public Task RestartPaperoniAsync() => state.App.RestartAsync();
+    public Task RestartPaperoniAsync()
+    {
+        return state.App.RestartAsync();
+    }
 
     [Then("the document becomes ready as {string}")]
     public async Task DocumentReadyAsync(string title)
@@ -94,5 +127,8 @@ public sealed class SharedDaemonSteps(DaemonScenario state)
     }
 
     [Then("exactly one PDF is published")]
-    public void SinglePdfPublished() => Assert.Single(Directory.GetFiles(state.App.Published, "*.pdf"));
+    public void SinglePdfPublished()
+    {
+        Assert.Single(Directory.GetFiles(state.App.Published, "*.pdf"));
+    }
 }

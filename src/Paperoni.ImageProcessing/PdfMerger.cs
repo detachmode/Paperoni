@@ -36,7 +36,7 @@ internal static class PdfMerger
             var path = Path.Combine(previewDirectory, $"{++page}.jpg");
             var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllBytes(tempPath, bytes);
-            File.Move(tempPath, path, overwrite: true);
+            File.Move(tempPath, path, true);
         }
 
         foreach (var existing in Directory.EnumerateFiles(previewDirectory, "*.jpg"))

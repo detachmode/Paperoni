@@ -23,7 +23,8 @@ public sealed class FilePublisher(
             scope.SetTag("dest", destPath);
             scope.SetTag("sizeKb", content.Length / 1024);
 
-            logger.FilePublished(MarkdownTypeLabel, filename + FileExtensions.Markdown, destPath, content.Length / 1024);
+            logger.FilePublished(MarkdownTypeLabel, filename + FileExtensions.Markdown, destPath,
+                content.Length / 1024);
         });
     }
 
@@ -40,7 +41,7 @@ public sealed class FilePublisher(
 
             Directory.CreateDirectory(outputPath);
             var destPath = Path.Combine(outputPath, $"{filename}{FileExtensions.Pdf}");
-            File.Copy(sourcePath, destPath, overwrite: true);
+            File.Copy(sourcePath, destPath, true);
 
             var fileInfo = new FileInfo(sourcePath);
             scope.SetTag("dest", destPath);

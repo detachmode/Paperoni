@@ -10,8 +10,8 @@ namespace Paperoni.IntegrationTests.StepDefinitions;
 [Binding]
 public sealed class ChatSteps(WebFixture web)
 {
-    private JsonElement _reply;
     private string? _citedDocumentName;
+    private JsonElement _reply;
     private string? _toolResult;
 
     [Given("a scanned invoice {string} with a total of {string}")]
@@ -25,10 +25,8 @@ public sealed class ChatSteps(WebFixture web)
     [When("I ask the assistant {string}")]
     public async Task AskAssistantAsync(string question)
     {
-        using var response = await web.Client.PostAsJsonAsync("/chat", new
-        {
-            messages = new[] { new { role = "user", content = question } }
-        });
+        using var response = await web.Client.PostAsJsonAsync("/chat",
+            new { messages = new[] { new { role = "user", content = question } } });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         _reply = await response.Content.ReadFromJsonAsync<JsonElement>();
     }
@@ -51,7 +49,8 @@ public sealed class ChatSteps(WebFixture web)
     [Then("opening the cited document returns its rendered HTML preview")]
     public async Task CitedDocumentReturnsHtmlAsync()
     {
-        var note = await web.Client.GetFromJsonAsync<JsonElement>("/chat/document?name=" + Uri.EscapeDataString(_citedDocumentName!));
+        var note = await web.Client.GetFromJsonAsync<JsonElement>("/chat/document?name=" +
+                                                                  Uri.EscapeDataString(_citedDocumentName!));
         Assert.Equal(_citedDocumentName, note.GetProperty("name").GetString());
         Assert.Contains("<h1>", note.GetProperty("html").GetString());
         Assert.Contains("72.31 EUR", note.GetProperty("html").GetString());
@@ -60,7 +59,8 @@ public sealed class ChatSteps(WebFixture web)
     [Then("opening the cited document returns its Markdown source")]
     public async Task CitedDocumentReturnsMarkdownAsync()
     {
-        var note = await web.Client.GetFromJsonAsync<JsonElement>("/chat/document?name=" + Uri.EscapeDataString(_citedDocumentName!));
+        var note = await web.Client.GetFromJsonAsync<JsonElement>("/chat/document?name=" +
+                                                                  Uri.EscapeDataString(_citedDocumentName!));
         Assert.Contains("72.31 EUR", note.GetProperty("markdown").GetString());
     }
 
@@ -83,7 +83,10 @@ public sealed class ChatSteps(WebFixture web)
     }
 
     [Then("the reply has no document citations")]
-    public void NoDocumentCitations() => Assert.Empty(_reply.GetProperty("sources").EnumerateArray());
+    public void NoDocumentCitations()
+    {
+        Assert.Empty(_reply.GetProperty("sources").EnumerateArray());
+    }
 
     [Given("an archive containing a poppyseed cake recipe {string} with {string} and {int} newer invoices")]
     public async Task OlderRecipeWithNewerInvoicesAsync(string recipeName, string ingredient, int newerInvoiceCount)
@@ -111,12 +114,14 @@ public sealed class ChatSteps(WebFixture web)
             if (toolMsg is null)
             {
                 return new ChatResponse(new ChatMessage(ChatRole.Assistant, [
-                    new FunctionCallContent("call-1", "read_document", new Dictionary<string, object?> { ["documentNumber"] = recipeNumber })
+                    new FunctionCallContent("call-1", "read_document",
+                        new Dictionary<string, object?> { ["documentNumber"] = recipeNumber })
                 ]));
             }
 
             _toolResult = toolMsg.Contents.OfType<FunctionResultContent>().FirstOrDefault()?.Result?.ToString();
-            return new ChatResponse(new ChatMessage(ChatRole.Assistant, $"Du brauchst {ingredient} und 500g Quark. [[D{recipeNumber}]]"));
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                $"Du brauchst {ingredient} und 500g Quark. [[D{recipeNumber}]]"));
         };
     }
 
@@ -128,5 +133,8 @@ public sealed class ChatSteps(WebFixture web)
     }
 
     [Then("the answer mentions {string}")]
-    public void AnswerMentions(string text) => Assert.Contains(text, _reply.GetProperty("reply").GetString());
+    public void AnswerMentions(string text)
+    {
+        Assert.Contains(text, _reply.GetProperty("reply").GetString());
+    }
 }

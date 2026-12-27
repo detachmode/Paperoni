@@ -22,7 +22,8 @@ public static class Telemetry
             config
                 .Enrich.FromLogContext()
                 .WriteTo.Console(
-                    outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u3}] [AlbumId={AlbumId}] {Message:lj}{NewLine}{Exception}")
+                    outputTemplate:
+                    "[{Timestamp:HH:mm:ss}] [{Level:u3}] [AlbumId={AlbumId}] {Message:lj}{NewLine}{Exception}")
                 .WriteTo.File(
                     Path.Combine(logDir, "paperoni.log"),
                     rollingInterval: RollingInterval.Day,
@@ -38,7 +39,7 @@ public static class Telemetry
                 .AddSource(ActivityExtensions.Tracer.Name)
                 .AddProcessor(new BatchActivityExportProcessor(
                     new TraceLogExporter(workingDir, workingDir.BasePath),
-                    maxQueueSize: 2048,
-                    scheduledDelayMilliseconds: 5000)));
+                    2048,
+                    5000)));
     }
 }

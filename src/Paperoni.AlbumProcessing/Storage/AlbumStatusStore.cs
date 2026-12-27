@@ -10,10 +10,10 @@ namespace Paperoni.AlbumProcessing.Storage;
 public enum AlbumStage
 {
     Queued,
+
     [JsonStringEnumMemberName("AI summary")]
     AiSummary,
-    [JsonStringEnumMemberName("PDF")]
-    Pdf,
+    [JsonStringEnumMemberName("PDF")] Pdf,
     Publish,
     Done,
     Failed
@@ -22,27 +22,19 @@ public enum AlbumStage
 [JsonConverter(typeof(JsonStringEnumConverter<AlbumStepId>))]
 public enum AlbumStepId
 {
-    [JsonStringEnumMemberName("upload")]
-    Upload,
-    [JsonStringEnumMemberName("ai")]
-    Ai,
-    [JsonStringEnumMemberName("pdf")]
-    Pdf,
-    [JsonStringEnumMemberName("publish")]
-    Publish
+    [JsonStringEnumMemberName("upload")] Upload,
+    [JsonStringEnumMemberName("ai")] Ai,
+    [JsonStringEnumMemberName("pdf")] Pdf,
+    [JsonStringEnumMemberName("publish")] Publish
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AlbumStepState>))]
 public enum AlbumStepState
 {
-    [JsonStringEnumMemberName("pending")]
-    Pending,
-    [JsonStringEnumMemberName("running")]
-    Running,
-    [JsonStringEnumMemberName("done")]
-    Done,
-    [JsonStringEnumMemberName("failed")]
-    Failed
+    [JsonStringEnumMemberName("pending")] Pending,
+    [JsonStringEnumMemberName("running")] Running,
+    [JsonStringEnumMemberName("done")] Done,
+    [JsonStringEnumMemberName("failed")] Failed
 }
 
 internal static class AlbumStepLabels
@@ -53,7 +45,11 @@ internal static class AlbumStepLabels
     public const string Publish = "Publish";
 }
 
-public sealed record AlbumStepStatus(AlbumStepId Id, string Label, AlbumStepState State, double? DurationSeconds = null);
+public sealed record AlbumStepStatus(
+    AlbumStepId Id,
+    string Label,
+    AlbumStepState State,
+    double? DurationSeconds = null);
 
 public sealed record AlbumStatusReport(
     AlbumStage Stage,
@@ -74,21 +70,22 @@ internal static partial class AlbumStatusStore
     [GeneratedRegex(@"\s*\.{2,}")]
     private static partial Regex TrailingDotsRegex();
 
-    public static AlbumStatusReport CreateQueued(bool isRetry) =>
-        new(
-            Stage: AlbumStage.Queued,
-            Message: isRetry ? "Queued for redo..." : "Queued for processing...",
-            StartedAtUtc: DateTime.UtcNow,
-            CompletedAtUtc: null,
-            DurationSeconds: null,
-            Error: null,
-            Steps:
+    public static AlbumStatusReport CreateQueued(bool isRetry)
+    {
+        return new AlbumStatusReport(
+            AlbumStage.Queued,
+            isRetry ? "Queued for redo..." : "Queued for processing...",
+            DateTime.UtcNow,
+            null,
+            null,
+            null,
             [
                 new AlbumStepStatus(AlbumStepId.Upload, AlbumStepLabels.Uploaded, AlbumStepState.Done),
                 new AlbumStepStatus(AlbumStepId.Ai, AlbumStepLabels.AiSummary, AlbumStepState.Pending),
                 new AlbumStepStatus(AlbumStepId.Pdf, AlbumStepLabels.Pdf, AlbumStepState.Pending),
                 new AlbumStepStatus(AlbumStepId.Publish, AlbumStepLabels.Publish, AlbumStepState.Pending)
             ]);
+    }
 
     public static void Write(string albumDir, AlbumStatusReport report)
     {
@@ -105,7 +102,7 @@ internal static partial class AlbumStatusStore
             try
             {
                 File.WriteAllText(temp, json);
-                File.Move(temp, target, overwrite: true);
+                File.Move(temp, target, true);
             }
             finally
             {

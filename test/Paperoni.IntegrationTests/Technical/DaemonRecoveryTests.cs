@@ -8,13 +8,24 @@ public sealed class DaemonRecoveryTests(ITestOutputHelper output) : IAsyncLifeti
 {
     private readonly PaperoniFixture _app = new(output);
 
-    public Task InitializeAsync() => Task.CompletedTask;
-    public ValueTask DisposeAsync() => _app.DisposeAsync();
-    Task IAsyncLifetime.DisposeAsync() => DisposeAsync().AsTask();
+    public Task InitializeAsync()
+    {
+        return Task.CompletedTask;
+    }
+
+    Task IAsyncLifetime.DisposeAsync()
+    {
+        return DisposeAsync().AsTask();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        return _app.DisposeAsync();
+    }
 
     /// <summary>
-    /// When the LLM returns non-JSON output, the revision loop must send the malformed
-    /// assistant reply back with a user correction prompt so the model can self-correct.
+    ///     When the LLM returns non-JSON output, the revision loop must send the malformed
+    ///     assistant reply back with a user correction prompt so the model can self-correct.
     /// </summary>
     [Fact]
     public async Task MalformedAiOutputTriggersRevisionWithPreviousResponse()
@@ -36,9 +47,9 @@ public sealed class DaemonRecoveryTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     /// <summary>
-    /// If publishing the PDF fails after Markdown was already written (simulated by a
-    /// directory colliding with the target PDF path), retrying once the obstruction is
-    /// cleared must publish both files without leaving duplicate Markdown.
+    ///     If publishing the PDF fails after Markdown was already written (simulated by a
+    ///     directory colliding with the target PDF path), retrying once the obstruction is
+    ///     cleared must publish both files without leaving duplicate Markdown.
     /// </summary>
     [Fact]
     public async Task PartialPublishFailureIsRepairedOnRetry()
@@ -73,9 +84,9 @@ public sealed class DaemonRecoveryTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     /// <summary>
-    /// If the isolated worker subprocess crashes mid-job (simulated by Environment.Exit
-    /// inside the pipeline script), the daemon must mark the album as failed rather than
-    /// hanging, and a subsequent retry must succeed once the script is restored.
+    ///     If the isolated worker subprocess crashes mid-job (simulated by Environment.Exit
+    ///     inside the pipeline script), the daemon must mark the album as failed rather than
+    ///     hanging, and a subsequent retry must succeed once the script is restored.
     /// </summary>
     [Fact]
     public async Task WorkerSubprocessCrashIsReportedAsFailedAndCanBeRetried()

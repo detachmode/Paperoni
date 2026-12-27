@@ -13,8 +13,10 @@ public class WorkingDirectory
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".paperoni");
 
-    public string GetAlbumDirectory(int messageId) =>
-        Path.Combine(BasePath, messageId.ToString());
+    public string GetAlbumDirectory(int messageId)
+    {
+        return Path.Combine(BasePath, messageId.ToString());
+    }
 
     public string RequireWorkingDirectory(int messageId)
     {
@@ -36,7 +38,7 @@ public class WorkingDirectory
             try
             {
                 await File.WriteAllTextAsync(tempPath, json, stoppingToken);
-                File.Move(tempPath, path, overwrite: true);
+                File.Move(tempPath, path, true);
             }
             catch
             {
@@ -54,9 +56,11 @@ public class WorkingDirectory
         }
     }
 
-    public async Task<T> RequireData<T>(int messageId, CancellationToken stoppingToken = default) where T : class =>
-        await GetData<T>(messageId, stoppingToken) ??
-        throw new ArgumentException("Didn't find json for data of " + typeof(T).Name);
+    public async Task<T> RequireData<T>(int messageId, CancellationToken stoppingToken = default) where T : class
+    {
+        return await GetData<T>(messageId, stoppingToken) ??
+               throw new ArgumentException("Didn't find json for data of " + typeof(T).Name);
+    }
 
     public async Task<T?> GetData<T>(int messageId, CancellationToken stoppingToken = default) where T : class
     {
@@ -84,7 +88,7 @@ public class WorkingDirectory
         var path = GetAlbumDirectory(messageId);
         if (Directory.Exists(path))
         {
-            Directory.Delete(path, recursive: true);
+            Directory.Delete(path, true);
         }
     }
 }

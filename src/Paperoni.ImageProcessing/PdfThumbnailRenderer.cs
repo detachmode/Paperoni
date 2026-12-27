@@ -42,7 +42,20 @@ public sealed class PdfThumbnailRenderer(WorkingDirectory directory, ILogger<Pdf
             using var process = Process.Start(new ProcessStartInfo("pdftoppm")
             {
                 UseShellExecute = false,
-                ArgumentList = { "-q", "-f", "1", "-l", "1", "-singlefile", "-scale-to", "720", "-jpeg", pdf.FullName, prefix }
+                ArgumentList =
+                {
+                    "-q",
+                    "-f",
+                    "1",
+                    "-l",
+                    "1",
+                    "-singlefile",
+                    "-scale-to",
+                    "720",
+                    "-jpeg",
+                    pdf.FullName,
+                    prefix
+                }
             });
             if (process is null)
             {
@@ -69,7 +82,7 @@ public sealed class PdfThumbnailRenderer(WorkingDirectory directory, ILogger<Pdf
             }
 
             File.SetLastWriteTimeUtc(temp, updated);
-            File.Move(temp, path, overwrite: true);
+            File.Move(temp, path, true);
             return path;
         }
         catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException)
@@ -87,6 +100,8 @@ public sealed class PdfThumbnailRenderer(WorkingDirectory directory, ILogger<Pdf
         }
     }
 
-    private static bool IsFreshCache(string path, DateTime updatedUtc) =>
-        File.Exists(path) && Math.Abs((File.GetLastWriteTimeUtc(path) - updatedUtc).TotalSeconds) < 1;
+    private static bool IsFreshCache(string path, DateTime updatedUtc)
+    {
+        return File.Exists(path) && Math.Abs((File.GetLastWriteTimeUtc(path) - updatedUtc).TotalSeconds) < 1;
+    }
 }

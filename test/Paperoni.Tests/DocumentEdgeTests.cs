@@ -14,7 +14,7 @@ public class DocumentEdgeTests
         Cv2.Line(photo, new Point(100, 500), new Point(700, 505), Scalar.All(170), 6);
         Cv2.Rectangle(photo, new Point(0, 320), new Point(160, 410), new Scalar(90, 130, 180), -1);
 
-        var result = PageCorners.DetectPresets(photo.ToBytes(".png"));
+        var result = PageCorners.DetectPresets(photo.ToBytes());
         var lines = Assert.Single(result.Presets);
         Assert.Equal("lines", result.BestPreset);
         Assert.True(lines.Recommended);
@@ -28,7 +28,7 @@ public class DocumentEdgeTests
         using var photo = new Mat(1000, 800, MatType.CV_8UC3, Scalar.All(180));
         Cv2.Rectangle(photo, new Point(100, 75), new Point(700, 925), Scalar.All(245), -1);
         Cv2.Rectangle(photo, new Point(200, 200), new Point(600, 770), Scalar.All(10), 3);
-        AssertPage(PageCorners.Detect(photo.ToBytes(".png")));
+        AssertPage(PageCorners.Detect(photo.ToBytes()));
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class DocumentEdgeTests
         using var photo = new Mat(1000, 800, MatType.CV_8UC3, Scalar.All(45));
         Point[] page = [new(260, 100), new(540, 100), new(740, 900), new(60, 900)];
         Cv2.FillConvexPoly(photo, page, Scalar.All(245));
-        var result = PageCorners.DetectPresets(photo.ToBytes(".png"));
+        var result = PageCorners.DetectPresets(photo.ToBytes());
         Assert.Null(result.Corners);
         Assert.False(Assert.Single(result.Presets).Recommended);
     }
@@ -47,7 +47,7 @@ public class DocumentEdgeTests
     {
         using var photo = new Mat(1000, 800, MatType.CV_8UC3, Scalar.All(145));
         Cv2.Rectangle(photo, new Point(100, 200), new Point(700, 925), Scalar.All(245), -1);
-        Assert.NotNull(PageCorners.Detect(photo.ToBytes(".png")));
+        Assert.NotNull(PageCorners.Detect(photo.ToBytes()));
         for (var y = 30; y < 180; y += 25)
         {
             for (var x = 120; x < 680; x += 10)
@@ -56,7 +56,7 @@ public class DocumentEdgeTests
             }
         }
 
-        Assert.Null(PageCorners.Detect(photo.ToBytes(".png")));
+        Assert.Null(PageCorners.Detect(photo.ToBytes()));
     }
 
     private static void AssertPage(CropPoint[]? corners)

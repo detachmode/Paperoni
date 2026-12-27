@@ -40,7 +40,10 @@ public static class LlmModelPricing
     private const string CacheFileName = "llm-pricing-cache.json";
     private static readonly TimeSpan s_cacheTtl = TimeSpan.FromHours(24);
     private static readonly HttpClient s_http = new() { Timeout = TimeSpan.FromSeconds(5) };
-    private static readonly ConcurrentDictionary<string, (DateTimeOffset FetchedUtc, Dictionary<string, ModelPricing> Prices)> s_memoryCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly
+        ConcurrentDictionary<string, (DateTimeOffset FetchedUtc, Dictionary<string, ModelPricing> Prices)>
+        s_memoryCache = new(StringComparer.OrdinalIgnoreCase);
 
     public static async Task<ModelPricing> GetPricingAsync(
         Uri endpoint,
@@ -142,7 +145,8 @@ public static class LlmModelPricing
         return el.ValueKind switch
         {
             JsonValueKind.Number => el.TryGetDouble(out value),
-            JsonValueKind.String => double.TryParse(el.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out value),
+            JsonValueKind.String => double.TryParse(el.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture,
+                out value),
             _ => false
         };
     }
@@ -200,17 +204,17 @@ public static class LlmModelPricing
         {
             if (!File.Exists(path))
             {
-                return new(StringComparer.OrdinalIgnoreCase);
+                return new Dictionary<string, PricingCacheEntry>(StringComparer.OrdinalIgnoreCase);
             }
 
             var data = JsonSerializer.Deserialize<Dictionary<string, PricingCacheEntry>>(File.ReadAllText(path));
             return data is null
-                ? new(StringComparer.OrdinalIgnoreCase)
-                : new(data, StringComparer.OrdinalIgnoreCase);
+                ? new Dictionary<string, PricingCacheEntry>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, PricingCacheEntry>(data, StringComparer.OrdinalIgnoreCase);
         }
         catch
         {
-            return new(StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, PricingCacheEntry>(StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -234,8 +238,10 @@ public static class LlmUsageLedger
 {
     public const string FileName = "llm-usage.jsonl";
 
-    public static string GetLedgerPath(string workingDirBasePath) =>
-        Path.Combine(workingDirBasePath, FileName);
+    public static string GetLedgerPath(string workingDirBasePath)
+    {
+        return Path.Combine(workingDirBasePath, FileName);
+    }
 
     public static void Append(
         string workingDirBasePath,
@@ -259,7 +265,8 @@ public static class LlmUsageLedger
                 Math.Max(0, cachedInputTokens),
                 Math.Max(0, outputTokens),
                 Math.Max(0, costUsd));
-            File.AppendAllText(GetLedgerPath(workingDirBasePath), JsonSerializer.Serialize(record) + Environment.NewLine, Encoding.UTF8);
+            File.AppendAllText(GetLedgerPath(workingDirBasePath),
+                JsonSerializer.Serialize(record) + Environment.NewLine, Encoding.UTF8);
         }
         catch
         {
@@ -271,7 +278,8 @@ public static class LlmUsageLedger
     {
         const string appName = "paperoni";
         var requests = new Dictionary<(string Pipeline, string Model, string Outcome), long>();
-        var usage = new Dictionary<(string Pipeline, string Model), (long InputTokens, long OutputTokens, double CostUsd)>();
+        var usage =
+            new Dictionary<(string Pipeline, string Model), (long InputTokens, long OutputTokens, double CostUsd)>();
 
         var path = GetLedgerPath(workingDirBasePath);
         if (File.Exists(path))
@@ -288,8 +296,15 @@ public static class LlmUsageLedger
                     }
 
                     LlmUsageRecord? rec;
-                    try { rec = JsonSerializer.Deserialize<LlmUsageRecord>(line); }
-                    catch { continue; }
+                    try
+                    {
+                        rec = JsonSerializer.Deserialize<LlmUsageRecord>(line);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
                     if (rec is null)
                     {
                         continue;
@@ -300,7 +315,8 @@ public static class LlmUsageLedger
 
                     var uKey = (rec.Pipeline, rec.Model);
                     var cur = usage.GetValueOrDefault(uKey);
-                    usage[uKey] = (cur.InputTokens + rec.InputTokens, cur.OutputTokens + rec.OutputTokens, cur.CostUsd + rec.CostUsd);
+                    usage[uKey] = (cur.InputTokens + rec.InputTokens, cur.OutputTokens + rec.OutputTokens,
+                        cur.CostUsd + rec.CostUsd);
                 }
             }
             catch
@@ -330,11 +346,13 @@ public static class LlmUsageLedger
             sb.Append("homelab_llm_tokens_total{app=\"").Append(appName)
                 .Append("\",pipeline=\"").Append(p)
                 .Append("\",model=\"").Append(m)
-                .Append("\",direction=\"input\"} ").AppendLine(totals.InputTokens.ToString(CultureInfo.InvariantCulture));
+                .Append("\",direction=\"input\"} ")
+                .AppendLine(totals.InputTokens.ToString(CultureInfo.InvariantCulture));
             sb.Append("homelab_llm_tokens_total{app=\"").Append(appName)
                 .Append("\",pipeline=\"").Append(p)
                 .Append("\",model=\"").Append(m)
-                .Append("\",direction=\"output\"} ").AppendLine(totals.OutputTokens.ToString(CultureInfo.InvariantCulture));
+                .Append("\",direction=\"output\"} ")
+                .AppendLine(totals.OutputTokens.ToString(CultureInfo.InvariantCulture));
         }
 
         sb.AppendLine("# HELP homelab_llm_cost_usd_total Cumulative LLM API cost in USD.");
@@ -350,11 +368,15 @@ public static class LlmUsageLedger
         return sb.ToString();
     }
 
-    private static string NormalizeLabel(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? "unknown" : value.Trim();
+    private static string NormalizeLabel(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "unknown" : value.Trim();
+    }
 
-    private static string EscapeLabel(string value) =>
-        value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n");
+    private static string EscapeLabel(string value)
+    {
+        return value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n");
+    }
 }
 
 internal sealed class UsageTrackingChatClient(

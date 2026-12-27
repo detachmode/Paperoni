@@ -42,7 +42,8 @@ public static class WorkerEntrypoint
     {
         if (!TryParseProcessAlbumArgs(args, out var item, out var pendingCount))
         {
-            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry]");
+            Console.Error.WriteLine(
+                "Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry]");
             return 2;
         }
 
@@ -50,7 +51,7 @@ public static class WorkerEntrypoint
 
         builder.Services.AddDiagnostics(builder.Configuration);
         builder.Services.AddAiService(builder.Configuration);
-        builder.Services.AddAlbumWorkerServices(builder.Configuration, logConfig: false);
+        builder.Services.AddAlbumWorkerServices(builder.Configuration, false);
         builder.Services.AddImageProcessing(builder.Configuration);
 
         configureNotifications(builder.Services, builder.Configuration, item.MessageId);
@@ -73,8 +74,10 @@ public static class WorkerEntrypoint
         return success ? 0 : 1;
     }
 
-    public static Task ValidatePipelineScriptAsync(CancellationToken cancellationToken = default) =>
-        SubprocessAlbumWorkRunner.ValidatePipelineScriptAsync(cancellationToken);
+    public static Task ValidatePipelineScriptAsync(CancellationToken cancellationToken = default)
+    {
+        return SubprocessAlbumWorkRunner.ValidatePipelineScriptAsync(cancellationToken);
+    }
 
     private static bool TryParseProcessAlbumArgs(string[] args, out WorkItem item, out int pendingCount)
     {

@@ -134,18 +134,13 @@ Make sure your model server listens on an interface reachable from Docker.
 
 ### Cloud model
 
-Set your provider's endpoint, model name, and API key via an environment variable so the key stays out of `compose.yaml`:
+Set your provider's endpoint, model name, and API key:
 
 ```yaml
 environment:
   Ai__Endpoint: "https://opencode.ai/zen/go/v1"
   Ai__Model: "qwen3.6-plus"
-  Ai__ApiKey: "${Ai__ApiKey:?Ai__ApiKey is required}"
-```
-
-```bash
-export Ai__ApiKey="your-api-key"
-docker compose up -d
+  Ai__ApiKey: "your-api-key"
 ```
 
 ### Separate model for Ask AI (optional)
@@ -155,10 +150,10 @@ By default, **Ask AI** reuses `Ai__Endpoint`, `Ai__Model`, and `Ai__ApiKey`. To 
 ## Scanning and managing documents
 
 1. **Add pages**: Drop JPEG or PNG photos into the chat or use the camera button on a phone. Add an optional **AI hint** to pass extra context into the prompt.
-2. **Review crop and order**: Drag thumbnails to reorder pages. Select any thumbnail to inspect the detected outline, drag corners or edges, rotate the page, **Reset** to the detected crop, or choose **Full** to keep the whole photo. If edge detection is uncertain, Paperoni keeps the full photo.
-3. **Process and preview**: Choose **Send**. Paperoni replies in the chat with the finished document. Open it to preview or download the A4 PDF and Markdown note.
-4. **Redo when needed**: Use **Redo album** to rerun the pipeline and overwrite the published files, or **Redo without auto-trim** to keep full pages for that run (requires retained source photos).
-5. **Browse and search**: Switch between **All** and **Library** to browse older published documents (paired by filename or the note's `pdf` frontmatter), search Markdown content, or use **Ask AI** to query across your notes.
+2. **Review crop and order**: Drag thumbnails to reorder pages—place key pages first since the model reads the first `Ai__MaxPages` pages (6 by default) while the PDF includes every page. Select any thumbnail to inspect the detected outline, drag corners or edges, rotate the page, **Reset** to the detected crop, or choose **Full** to keep the whole photo. If edge detection is uncertain, Paperoni keeps the full photo.
+3. **Process and preview**: Choose **Send**. Paperoni replies in the chat with the finished document. Open it to preview or download the A4 PDF and Markdown note (Markdown preview shows frontmatter separately and disables HTML, external images, and links).
+4. **Redo when needed**: Use **Redo album** to rerun the pipeline and overwrite the published files, or **Redo without auto-trim** to keep full pages for that run while still applying other image corrections (requires retained source photos).
+5. **Browse and search**: Switch between **All** and **Library** to browse older published documents (paired by filename or the note's `pdf` frontmatter, including standalone PDFs or notes, sorted by filename date or modification time), search Markdown content, or use **Ask AI** to query across your notes.
 
 Temporary working directories (source photos, previews, and logs) are cleaned up after 7 days by default; published PDFs and Markdown files remain in your output folders.
 
@@ -167,11 +162,10 @@ Temporary working directories (source photos, previews, and logs) are cleaned up
 To scan documents by sending photo albums to a Telegram bot alongside the web app:
 
 1. Create a bot with [BotFather](https://t.me/BotFather) and copy the token.
-2. In `compose.yaml`, set `Telegram__Enabled: "true"` and uncomment `Telegram__BotToken`.
-3. Export the token and restart:
+2. In `compose.yaml`, set `Telegram__Enabled: "true"` and set `Telegram__BotToken` to your token.
+3. Restart the container:
 
 ```bash
-export Telegram__BotToken="your-bot-token"
 docker compose up -d
 ```
 
@@ -184,7 +178,7 @@ Document extraction and Markdown formatting are defined by a C# script (`.csx`),
 - Mount it in `compose.yaml` as `./pipeline.csx:/app/defaultPipeline.csx:ro`, or
 - Point `Ai__ScriptFilePath` to your copy.
 
-Paperoni reloads the script on every album, so edits take effect without restarting. Check startup logs if a script fails to compile.
+Paperoni reloads the script on every album, so edits take effect without restarting. Check startup logs if a script fails to compile. See [docs/pipeline.md](docs/pipeline.md) for the full scripting guide, available globals, and helpers.
 
 | Convention | Required | Purpose |
 |---|---|---|
@@ -210,8 +204,8 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 | `Telegram__Enabled` | Off unless token set | `false` for browser-only use, `true` to require a bot token |
 | `Telegram__BotToken` | None | Bot token from BotFather |
 | `Web__Port` | `5080` | Browser UI port (`0` disables the web UI) |
-| `Web__Address` | `127.0.0.1` | Bind address (set to a LAN IPv4 address for phone access on a trusted network) |
-| `Web__AllowedHosts` | `localhost;127.0.0.1` | Extra allowed HTTP hostnames or IPs separated by `;` (no ports), e.g. for LAN or Tailscale |
+| `Web__Address` | `127.0.0.1` | Bind address (set to a LAN IPv4 address for phone access on a trusted network; overrides `Web__Container`) |
+| `Web__AllowedHosts` | `localhost;127.0.0.1` | Extra allowed HTTP hostnames or IPs separated by `;` (no ports), e.g. for LAN or Tailscale (provides no authentication) |
 | `Ai__ScriptFilePath` | `defaultPipeline.csx` | Path to the C# pipeline script |
 
 <details>
@@ -239,6 +233,8 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 </details>
 
 ## Install without Docker
+
+> **Note:** Native installs without Docker are currently untested. Docker Compose is the recommended way to run Paperoni.
 
 1. Download the [latest release](https://github.com/detachmode/Paperoni/releases/latest) for Windows (`x64`), Linux (`x64` / `arm64`), or macOS (`x64` / `arm64`).
 2. Install the **ASP.NET Core 10 runtime** and extract the archive.
@@ -320,5 +316,3 @@ npm test
 - **Microsoft.Extensions.AI** + **OpenAI SDK** for vision extraction and Ask AI tool calling
 - **QuestPDF** for A4 PDF generation
 - **Telegram.Bot** for optional Telegram ingestion
-
-See [`docs/guide.md`](docs/guide.md) for the standalone reference guide.

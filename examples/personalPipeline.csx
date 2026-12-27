@@ -28,29 +28,29 @@ string? GetArea(string? areaCleaned) =>
 enum DocImportance { High, Medium, Low }
 
 record AIResponse(
-	[property: Description("Format: Kategorie Gegenpart Tag1 Tag2")]
+	[property: Description("Format: Category Counterparty Tag1 Tag2")]
 	string Title,
 
-	[property: Description("3-6 relevante, kleingeschriebene Tags")]
+	[property: Description("3-6 relevant, lowercase tags")]
 	string[] Tags,
 
-	[property: Description("Rechnung, Quittung, Vertrag, Brief, Garantie, Mahnung, etc.")]
+	[property: Description("Invoice, Receipt, Contract, Letter, Warranty, Reminder, etc.")]
 	string DocumentType,
 
 	string? Counterparty,
 
-	[property: Description("Format YYYY-MM-DD. Nur wenn explizit im Dokument.")]
+	[property: Description("Format YYYY-MM-DD. Only if explicitly shown in the document.")]
 	string? DocumentDate,
 
 	DocImportance Importance,
 
-	[property: Description("Eine der vorgegebenen Areas, wenn nichts passt, leer lassen")]
+	[property: Description("One of the specified areas; leave empty if none fits")]
 	string? Area,
 
-	[property: Description("Brutto-Endbetrag als Zahl, sonst null")]
+	[property: Description("Gross total amount as a number, otherwise null")]
 	decimal? Amount,
 
-	[property: Description("Markdown Inhalt mit folgendem vordefiniertem Layout")]
+	[property: Description("Markdown content following the predefined layout")]
 	string MarkdownBody
 
 );
@@ -59,76 +59,76 @@ var Schema = typeof(AIResponse);
 
 
 var Prompt = $"""
-Du bist ein Dokumenten-Assistent für private Dokumenten-Verwaltung (Rechnung, Quittung, Vertrag, Brief, etc.). Extrahiere Daten aus dem vorliegenden Dokument in das definierte JSON-Schema.
+You are a document assistant for personal document management (invoice, receipt, contract, letter, etc.). Extract data from the provided document into the defined JSON schema.
 
-### Regeln zur Extraktion
-1. **Titel-Format**: `Kategorie Gegenpart Tag1 Tag2`
-- Beispiel: `Rechnung MusterGmbH Werkstatt Reparatur`
-- Maximal 8 Wörter.
-2. **Beträge**: Immer den Brutto-Endbetrag als Dezimalzahl. Keine Währungssymbole.
+### Extraction rules
+1. **Title format**: `Category Counterparty Tag1 Tag2`
+- Example: `Invoice SmithAuto Workshop Repair`
+- Maximum 8 words.
+2. **Amounts**: Always use the gross total amount as a decimal number. No currency symbols.
 3. **MarkdownBody**:
-- Absolut präzise Zusammenfassung (ca. 50 Wörter).
-- Tabellen für Artikelauflistungen oder Rechnungsdaten verwenden.
-- Vor jeder Tabelle MUSS eine Leerzeile stehen.
-4. **Validierung**: Wenn Daten nicht auffindbar sind, lasse sie null oder leer. Erfinde nichts.
+- Concise and accurate summary (approx. 50 words).
+- Use tables for item lists or invoice data.
+- There MUST be a blank line before every table.
+4. **Validation**: If data cannot be found, leave it null or empty. Do not invent anything.
 
 ### Area
-Einer aus diesen: {string.Join(", ", areasCleaned)}
+One of these: {string.Join(", ", areasCleaned)}
 
-### Regeln für die Wichtigkeitsbewertung (importance)
-- **high**: Betrag > 400 €, oder wichtige Verträge (Mietvertrag, Arbeitsvertrag), oder Garantie-/Gewährleistungsdokumente, oder Kündigungen/Mahnungen
-- **medium**: Betrag 100 - 400 €, oder wiederkehrende Dokumente (Nebenkostenabrechnung), oder allgemeine Briefe mit Relevanz
-- **low**: Kleinstbeträge, oder Werbung, oder rein informative Dokumente ohne finanzielle/vertragliche Relevanz
+### Importance rules (importance)
+- **high**: Amount > 400, or important contracts (lease, employment), or warranty/guarantee documents, or terminations/reminders
+- **medium**: Amount 100 - 400, or recurring documents (utility bills), or general letters with relevance
+- **low**: Small amounts, or advertising, or purely informational documents without financial/contractual relevance
 
 
-### Kontext
-Aktuelles Datum: {CurrentDate:yyyy-MM-dd HH:mm:ss}
-{(Captions.Count > 0 ? $"Zusätzliche Anweisungen vom Benutzer: {string.Join(" | ", Captions)}" : "")}
+### Context
+Current date: {CurrentDate:yyyy-MM-dd HH:mm:ss}
+{(Captions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", Captions)}" : "")}
 
 ### Markdown Layout
-# Zusammenfassung
-(ca. 50 Wörter)
+# Summary
+(approx. 50 words)
 
-# Wichtige Fakten
-(Extrahiere wichtige Fakten aus dem Dokumente.
-Benutze Markdown Tabellen, wenn im Dokument Daten in Tabellen vorliegen, oder im Fall einer Rechnung,
-dann die einzelnen Artikel als Tabelle)
+# Key Facts
+(Extract key facts from the document.
+Use Markdown tables when the document contains tabular data, or in the case of an invoice,
+list the individual items as a table)
 
 """;
 
 void Validate(AIResponse response, ValidationContext context)
 {
     context.Assert(!string.IsNullOrWhiteSpace(response.Title),
-        "Title darf nicht leer sein. Verwende das Format: Kategorie Gegenpart Tag1 Tag2.");
+        "Title must not be empty. Use the format: Category Counterparty Tag1 Tag2.");
     context.Assert(!string.IsNullOrWhiteSpace(response.DocumentType),
-        "DocumentType darf nicht leer sein.");
+        "DocumentType must not be empty.");
     context.Assert(!string.IsNullOrWhiteSpace(response.MarkdownBody),
-        "MarkdownBody darf nicht leer sein und muss Zusammenfassung sowie wichtige Fakten enthalten.");
+        "MarkdownBody must not be empty and must contain both a summary and key facts.");
     context.Assert(response.Tags is { Length: >= 3 and <= 6 },
-        "Tags muss 3 bis 6 relevante Tags enthalten.");
+        "Tags must contain 3 to 6 relevant tags.");
 
     if (response.Tags is not null)
     {
         context.Assert(response.Tags.All(tag => !string.IsNullOrWhiteSpace(tag)),
-            "Tags duerfen keine leeren Eintraege enthalten.");
+            "Tags must not contain empty entries.");
     }
 
     if (!string.IsNullOrWhiteSpace(response.DocumentDate))
     {
         context.Assert(Regex.IsMatch(response.DocumentDate.Trim(), @"^\d{4}-\d{2}-\d{2}$"),
-            "DocumentDate muss im Format YYYY-MM-DD angegeben werden, oder leer bleiben wenn kein Datum sichtbar ist.");
+            "DocumentDate must be in YYYY-MM-DD format, or left empty when no date is visible.");
     }
 
     if (response.Amount.HasValue)
     {
         context.Assert(response.Amount.Value >= 0,
-            "Amount darf nicht negativ sein.");
+            "Amount must not be negative.");
     }
 
     if (!string.IsNullOrWhiteSpace(response.Area))
     {
         context.Assert(GetArea(response.Area) is not null,
-            $"Area muss leer sein oder exakt einer der vorgegebenen Areas entsprechen: {string.Join(", ", areasCleaned)}.");
+            $"Area must be empty or match one of the specified areas exactly: {string.Join(", ", areasCleaned)}.");
     }
 }
 

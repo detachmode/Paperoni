@@ -10,7 +10,7 @@ Paperoni compiles and runs your script with Roslyn on every album, so edits take
 
 For each album, Paperoni runs the following steps:
 
-1. **Load script**: Runs the script with per-album globals (`CurrentDate`, `Captions`, `Log`, `Logger`) to collect `Schema`, `Prompt`, `GetFilename`, `Format`, and optional `Validate`.
+1. **Load script**: Runs the script with per-album globals (`CurrentDate`, `UserInstructions`, `Log`, `Logger`) to collect `Schema`, `Prompt`, `GetFilename`, `Format`, and optional `Validate`.
 2. **Extract with LLM**: Generates a JSON Schema from `Schema` and sends `Prompt` together with the first `Ai__MaxPages` photos to your vision model.
 3. **Deserialize & validate**: Parses the JSON response into `Schema` (using `JsonSerializerOptions.Web`, which is case-insensitive) and calls `Validate`, if defined. If deserialization or validation fails, Paperoni sends the error messages back to the model and retries up to `Ai__MaxRetries` times.
 4. **Name & format**: Calls `GetFilename` to obtain the base filename for both `<name>.pdf` and `<name>.md`, then calls `Format` to produce the Markdown file content.
@@ -55,7 +55,7 @@ These variables are injected into every script automatically (no `using` needed)
 | Global | Type | Description |
 |---|---|---|
 | `CurrentDate` | `DateTime` | Local date and time when the album is processed (`DateTime.Now`). Useful in `Prompt` and as a fallback date in `GetFilename`. |
-| `Captions` | `List<string>` | User-provided AI hints (from the web UI) or Telegram album captions for the current album. Empty if none were provided. |
+| `UserInstructions` | `List<string>` | User-provided instructions (from the web UI) or Telegram album captions for the current album. Empty if none were provided. |
 | `Log` | `Action<object>` | Logs to the `PipelineScript.Local` logger. Strings and primitives are logged as-is; objects and records are pretty-printed as JSON. |
 | `Logger` | `ILogger` | Standard `Microsoft.Extensions.Logging.ILogger` (`PipelineScript.Local`) for structured logging (`LogInformation`, `LogWarning`, etc.). |
 
@@ -111,7 +111,7 @@ var Schema = typeof(Doc);
 var Prompt = $"""
 Extract the document title, date, and a concise Markdown summary.
 Current date: {CurrentDate:yyyy-MM-dd}
-{(Captions.Count > 0 ? $"User note: {string.Join(" | ", Captions)}" : "")}
+{(UserInstructions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", UserInstructions)}" : "")}
 """;
 
 void Validate(Doc doc, ValidationContext context)

@@ -149,7 +149,7 @@ By default, **Ask AI** reuses `Ai__Endpoint`, `Ai__Model`, and `Ai__ApiKey`. To 
 
 ## Scanning and managing documents
 
-1. **Add pages**: Drop JPEG or PNG photos into the chat or use the camera button on a phone. Add an optional **AI hint** to pass extra context into the prompt.
+1. **Add pages**: Drop JPEG or PNG photos into the chat or use the camera button on a phone. Add optional **Instructions** to pass extra context into the prompt.
 2. **Review crop and order**: Drag thumbnails to reorder pages—place key pages first since the model reads the first `Ai__MaxPages` pages (6 by default) while the PDF includes every page. Select any thumbnail to inspect the detected outline, drag corners or edges, rotate the page, **Reset** to the detected crop, or choose **Full** to keep the whole photo. If edge detection is uncertain, Paperoni keeps the full photo.
 3. **Process and preview**: Choose **Send**. Paperoni replies in the chat with the finished document. Open it to preview or download the A4 PDF and Markdown note (Markdown preview shows frontmatter separately and disables HTML, external images, and links).
 4. **Redo when needed**: Use **Redo album** to rerun the pipeline and overwrite the published files, or **Redo without auto-trim** to keep full pages for that run while still applying other image corrections (requires retained source photos).
@@ -183,7 +183,7 @@ Paperoni reloads the script on every album, so edits take effect without restart
 | Convention | Required | Purpose |
 |---|---|---|
 | `Schema` (`Type`) | Yes | Record type used to generate the JSON schema for the model response |
-| `Prompt` (`string`) | Yes | System prompt and extraction rules (has access to `CurrentDate` and `Captions`) |
+| `Prompt` (`string`) | Yes | System prompt and extraction rules (has access to `CurrentDate` and `UserInstructions`) |
 | `GetFilename(T)` (`string`) | Yes | Maps the parsed response to a safe base filename for `.pdf` and `.md` |
 | `Format(T)` (`string`) | Yes | Renders the final Markdown file (including YAML frontmatter) |
 | `Validate(T, ValidationContext)` (`void`) | No | Asserts custom rules; failures are sent back to the model and retried up to `Ai__MaxRetries` |

@@ -61,7 +61,7 @@ Extract the document details for personal record-keeping. Leave missing optional
 
 ### Context
 Current date: {CurrentDate:yyyy-MM-dd HH:mm:ss}
-{(Captions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", Captions)}" : "")}
+{(UserInstructions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", UserInstructions)}" : "")}
 
 ### MarkdownBody
 Leave a blank line before each Markdown table. Use this layout:

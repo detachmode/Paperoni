@@ -83,7 +83,7 @@ One of these: {string.Join(", ", areasCleaned)}
 
 ### Context
 Current date: {CurrentDate:yyyy-MM-dd HH:mm:ss}
-{(Captions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", Captions)}" : "")}
+{(UserInstructions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", UserInstructions)}" : "")}
 
 ### Markdown Layout
 # Summary

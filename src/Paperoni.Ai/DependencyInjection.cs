@@ -25,6 +25,7 @@ public static class DependencyInjection
     {
         collection.AddOptions<AiSettings>()
             .Bind(configuration.GetSection("Ai"))
+            .Validate(aiSettings => aiSettings.MaxPages > 0, "Ai:MaxPages must be positive")
             .Validate(aiSettings => !string.IsNullOrWhiteSpace(aiSettings.Endpoint),
                 "Ai:Endpoint is required")
             .Validate(aiSettings => !string.IsNullOrWhiteSpace(aiSettings.Model),
@@ -62,6 +63,7 @@ public static class DependencyInjection
             Console.WriteLine($"├─ ApiKey: {(!string.IsNullOrEmpty(settings.ApiKey) ? "***" : "not set")}");
             Console.WriteLine($"├─ Timeout: {settings.TimeoutSeconds} seconds");
             Console.WriteLine($"├─ ScriptFilePath: {settings.ScriptFilePath}");
+            Console.WriteLine($"├─ MaxPages: {settings.MaxPages}");
             Console.WriteLine($"└─ MaxRetries: {settings.MaxRetries}");
 
             return settings;

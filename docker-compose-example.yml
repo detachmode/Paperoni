@@ -15,6 +15,7 @@ services:
       Ai__Endpoint: "http://host.docker.internal:2276"
       # Ai__Model: "qwen-3.6-35b-a3b-q4" # worked quite well
       Ai__Model: "deepseek-v4.1-flash"
+      Ai__MaxPages: 20 # First pages sent to the model. The PDF includes every page.
 
       # Cloud LLM (uncomment and configure):
       #      Ai__ApiKey: "<your api key>"

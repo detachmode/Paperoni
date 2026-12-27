@@ -11,9 +11,8 @@ import { setupCamera } from './camera'
 import { t, onLanguageChange } from './i18n'
 
 import { element as $, type ScanPage } from './scanPage'
-const MAX_PAGES = 20
-const MAX_BYTES = 29_980_000
 
+const MAX_PHOTO_BYTES = 30_000_000
 const studio = $<HTMLDialogElement>('#cameraModal')
 const discardDialog = $<HTMLDialogElement>('#discardConfirm')
 const editor = $<HTMLDialogElement>('#editor')
@@ -378,7 +377,7 @@ function renderStudio() {
   const count = pages.length
   const bytes = totalBytes()
   const isLive = studioMode === 'live'
-  const full = count >= MAX_PAGES || bytes >= MAX_BYTES - 100_000
+  const aiMaxPages = client.getQueryData<Config>(['config'])?.aiMaxPages
   if (count > 0) index = Math.max(0, Math.min(index, count - 1))
   const current = pages[index]
 
@@ -390,8 +389,8 @@ function renderStudio() {
       : t('studio.newAlbum')
   $('#camCounter').textContent =
     count > 0
-      ? t('studio.counterWithSize', { count, max: MAX_PAGES, size: formatBytes(bytes) })
-      : t('studio.counter', { count: 0, max: MAX_PAGES })
+      ? t('studio.counterWithSize', { count, size: formatBytes(bytes) })
+      : t('studio.counter', { count: 0 })
 
   /* Top bar buttons */
   $<HTMLButtonElement>('#camFlip').hidden = !isLive
@@ -505,12 +504,12 @@ function renderStudio() {
     stripEl.append(thumb)
   })
 
-  if (!isLive && count < MAX_PAGES) {
+  if (!isLive) {
     const addMore = document.createElement('button')
     addMore.type = 'button'
     addMore.id = 'camAddFiles'
     addMore.className = 'cam-thumb-add'
-    addMore.disabled = busy || full
+    addMore.disabled = busy
     addMore.setAttribute('aria-label', t('studio.addFiles'))
     addMore.title = t('studio.addFiles')
     addMore.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
@@ -534,7 +533,7 @@ function renderStudio() {
 
   /* Hint / Status line (only shown when informative, keeping review mode spacious) */
   if (!busy) {
-    if (full) setHint(t('studio.hintMaxPages'))
+    if (aiMaxPages && count > aiMaxPages) setHint(t('studio.aiPages', { max: aiMaxPages }))
     else if (isLive) setHint(count > 0 ? t('studio.hintLiveMore') : t('studio.hintLiveFirst'))
     else setHint('')
   }
@@ -550,14 +549,10 @@ function renderStudio() {
   shootMoreBtn.hidden = isLive
 
   undoBtn.disabled = busy || capturing || count === 0
-  shutterBtn.disabled = busy || capturing || full || !camera.isActive()
+  shutterBtn.disabled = busy || capturing || !camera.isActive()
 
-  shootMoreBtn.disabled = busy || full
-  const shootLabel = full
-    ? t('studio.albumFull')
-    : count === 0
-      ? t('studio.takePhoto')
-      : t('studio.shootNum', { num: count + 1 })
+  shootMoreBtn.disabled = busy
+  const shootLabel = count === 0 ? t('studio.takePhoto') : t('studio.shootNum', { num: count + 1 })
   shootMoreBtn.setAttribute('aria-label', shootLabel)
   shootMoreBtn.title = shootLabel
 
@@ -697,12 +692,11 @@ async function rotateCurrentPage() {
 
 async function add(files: File[], openReview = true) {
   if (!files.length || busy) return []
-  showError()
-  const incomingBytes = files.reduce((sum, f) => sum + f.size, 0)
-  if (pages.length + files.length > MAX_PAGES || totalBytes() + incomingBytes > MAX_BYTES) {
-    showError(t('studio.errorLimit'))
+  if (files.some((file) => file.size > MAX_PHOTO_BYTES)) {
+    showError(t('studio.errorSize'))
     return []
   }
+  showError()
   lock(true)
   setHint(t('studio.hintReading'))
   const added = []
@@ -739,10 +733,6 @@ async function launchCamera(trigger: HTMLElement | null = null) {
   if (busy) return
   if (trigger) lastTrigger = trigger
   showError()
-  if (pages.length >= MAX_PAGES) {
-    showError(t('studio.errorMaxReached'))
-    return
-  }
   if (camera.hasLiveCamera()) {
     openStudio('live', trigger)
     setHint(t('studio.hintCamera'))
@@ -763,18 +753,13 @@ async function launchCamera(trigger: HTMLElement | null = null) {
 
 async function snapLivePhoto() {
   if (busy || capturing || !camera.isActive()) return
-  if (pages.length >= MAX_PAGES) {
-    showError(t('studio.errorMaxReached'))
-    renderStudio()
-    return
-  }
   capturing = true
   showError()
   renderStudio()
   try {
     const file = await camera.capture(video)
     if (!file) throw new Error()
-    if (totalBytes() + file.size > MAX_BYTES) {
+    if (file.size > MAX_PHOTO_BYTES) {
       showError(t('studio.errorSize'))
       return
     }

@@ -6,8 +6,10 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using Paperoni.Ai;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
@@ -92,6 +94,7 @@ internal sealed partial class AlbumWebServer(
         app.MapPost("/albums", UploadAsync);
         app.MapGet("/config", () => Results.Ok(new
         {
+            aiMaxPages = serviceProvider.GetRequiredService<AiSettings>().MaxPages,
             summaryModel = string.IsNullOrWhiteSpace(configuration["Ai:Model"]) ? null : configuration["Ai:Model"],
             chatModel = string.IsNullOrWhiteSpace(configuration["Ai:ChatModel"])
                 ? (string.IsNullOrWhiteSpace(configuration["Ai:Model"]) ? null : configuration["Ai:Model"])
@@ -610,8 +613,8 @@ internal sealed partial class AlbumWebServer(
             return Results.Conflict();
         }
 
-        var form = await request.ReadFormAsync(ct);
-        if (form.Files.Count is < 1 or > 20 || form["caption"].ToString().Length > 2000)
+        var form = await ReadAlbumAsync(request, ct);
+        if (form is null || form.Files.Count == 0 || form["caption"].ToString().Length > 2000)
         {
             return Results.BadRequest();
         }
@@ -684,6 +687,33 @@ internal sealed partial class AlbumWebServer(
             {
                 staging.Delete(true);
             }
+        }
+    }
+
+    private static async Task<IFormCollection?> ReadAlbumAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            return null;
+        }
+
+        // Only album forms can grow with the page count. Keep a per-part size limit.
+        if (request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } body)
+        {
+            body.MaxRequestBodySize = null;
+        }
+
+        try
+        {
+            return await request.ReadFormAsync(new FormOptions
+            {
+                MultipartBodyLengthLimit = 30_000_000,
+                ValueCountLimit = int.MaxValue
+            }, ct);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
         }
     }
 
@@ -782,8 +812,8 @@ internal sealed partial class AlbumWebServer(
             return Results.BadRequest();
         }
 
-        var form = await request.ReadFormAsync(ct);
-        if (form.Files.Count is < 1 or > 20 || form["caption"].ToString().Length > 2000)
+        var form = await ReadAlbumAsync(request, ct);
+        if (form is null || form.Files.Count == 0 || form["caption"].ToString().Length > 2000)
         {
             return Results.BadRequest();
         }

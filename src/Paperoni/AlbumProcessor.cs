@@ -27,7 +27,6 @@ internal sealed class AlbumProcessor(
                 await ActivityExtensions.Tracer.TraceAsync<AlbumProcessor>(async scope =>
                 {
                     scope.SetTag("isRetry", item.IsRetry);
-                    scope.SetTag("forceLlmCrop", item.ForceLlmCrop);
                     scope.SetTag("skipCrop", item.SkipCrop);
 
                     using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.MessageId });

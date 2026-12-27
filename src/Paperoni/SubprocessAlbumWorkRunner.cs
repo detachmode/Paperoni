@@ -21,11 +21,6 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
             args.Add(WorkerEntrypoint.RetryArg);
         }
 
-        if (item.ForceLlmCrop)
-        {
-            args.Add(WorkerEntrypoint.ForceLlmCropArg);
-        }
-
         if (item.SkipCrop)
         {
             args.Add(WorkerEntrypoint.SkipCropArg);

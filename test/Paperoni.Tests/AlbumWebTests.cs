@@ -39,6 +39,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
             ["Ai:ScriptFilePath"] = Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"),
             ["Ai:Endpoint"] = "http://localhost",
             ["Ai:Model"] = "fake",
+            ["Ai:MaxPages"] = "2",
             ["Web:AllowedHosts"] = "192.0.2.50; paperoni.example.test",
             ["Cropping:Mode"] = "OpenCvOnly"
         }).Build();
@@ -169,6 +170,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
     public async Task ConfigEndpointReportsConfiguredModels()
     {
         var config = await _client.GetFromJsonAsync<JsonElement>("/config");
+        Assert.Equal(2, config.GetProperty("aiMaxPages").GetInt32());
         Assert.True(config.TryGetProperty("summaryModel", out _));
         Assert.True(config.TryGetProperty("chatModel", out _));
         Assert.Equal("AutoLevels", config.GetProperty("correctionMode").GetString());
@@ -201,6 +203,39 @@ public sealed class AlbumWebTests : IAsyncLifetime
         await File.WriteAllTextAsync(note, "# New contents");
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/pdf")).StatusCode);
         Assert.Equal("# New contents", await _client.GetStringAsync(url + "/md?download=true"));
+    }
+
+    [Fact]
+    public async Task LargeAlbumKeepsAllPdfPagesAndOnlySendsFirstPagesToAi()
+    {
+        var images = Path.Combine(AppContext.BaseDirectory, "Images");
+        var first = await File.ReadAllBytesAsync(Path.Combine(images, "red.png"));
+        var second = await File.ReadAllBytesAsync(Path.Combine(images, "blue.png"));
+        var extra = new byte[1_600_000];
+        first.CopyTo(extra, 0); // Pad the remaining images to exceed the former 30 MB album limit.
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(first), "files", "z.png");
+        form.Add(new ByteArrayContent(second), "files", "a.png");
+        for (var i = 2; i < 21; i++)
+        {
+            form.Add(new ByteArrayContent(extra), "files", "page.png");
+        }
+
+        form.Add(new StringContent("on"), "skipCrop");
+        using var response = await _client.PostAsync("/albums", form);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        foreach (var service in _services.GetServices<IHostedService>())
+        {
+            await service.StartAsync(default);
+        }
+
+        await WaitForStatus("Ready");
+        Assert.Collection(_ai.LastImages,
+            page => Assert.Equal(first, page.Data.ToArray()),
+            page => Assert.Equal(second, page.Data.ToArray()));
+        using var pdf = PdfDocument.Open(await _client.GetByteArrayAsync($"/albums/{id}/pdf"));
+        Assert.Equal(21, pdf.NumberOfPages);
     }
 
     [Fact]
@@ -396,7 +431,13 @@ public sealed class AlbumWebTests : IAsyncLifetime
 
         using var redoForm = new MultipartFormDataContent();
         redoForm.Add(new ByteArrayContent(image), "files", "page1.png");
-        redoForm.Add(new ByteArrayContent(image), "files", "page2.png");
+        var extra = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "blue.png"));
+        for (var page = 2; page <= 21; page++)
+        {
+            redoForm.Add(new ByteArrayContent(extra), "files", $"page{page}.png");
+        }
+
+        redoForm.Add(new StringContent("on"), "skipCrop");
         redoForm.Add(new StringContent("90"), "rotate0");
         redoForm.Add(new StringContent("Updated redo caption"), "caption");
         using var redoResponse = await _client.PostAsync($"/albums/{id}/redo", redoForm);
@@ -407,7 +448,8 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.NotNull(albums);
         var updated = albums.Single(a => a.GetProperty("id").GetInt32() == id);
         Assert.Equal("Updated redo caption", updated.GetProperty("caption").GetString());
-        Assert.Equal(2, updated.GetProperty("photoCount").GetInt32());
+        Assert.Equal(21, updated.GetProperty("photoCount").GetInt32());
+        Assert.Equal(2, _ai.LastImages.Length);
     }
 
     [Fact]

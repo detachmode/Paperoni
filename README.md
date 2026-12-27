@@ -36,6 +36,8 @@ Upload photos through the built-in web app or send them to the optional Telegram
 
 ## How the default pipeline works
 
+The PDF includes every page. By default, the LLM sees only the first 20 pages in album order. Set `Ai__MaxPages` to change how many pages it reads. The web app accepts any number of photos up to 30 MB each.
+
 The LLM reads the date printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and generates 3–6 relevant tags.
 
 The LLM suggests a short title using the counterparty and a few keywords. Paperoni prefixes it with the document date and area to name both files. If the date is missing or in the future, Paperoni uses the current date for the filename.
@@ -84,7 +86,7 @@ For a real-world example, see [my personal pipeline](examples/personalPipeline.c
 
 ## Highlights
 
-- **Browser scanner and library**: Drop up to 20 JPEG or PNG photos (30 MB total) or snap pages from your phone camera. Drag thumbnails to reorder pages, adjust detected crop corners or rotation, preview PDFs and Markdown side by side, and search across notes.
+- **Browser scanner and library**: Drop JPEG or PNG photos or snap pages from your phone camera. Drag thumbnails to reorder pages, adjust detected crop corners or rotation, preview PDFs and Markdown side by side, and search across notes.
 - **Ask AI**: Ask questions across your scanned Markdown library directly in the browser, with optional separate model settings for chat.
 - **Local or cloud vision models**: Works with any OpenAI-compatible endpoint that accepts images (such as llama.cpp, Ollama, vLLM, or cloud providers).
 - **Local image cleanup**: OpenCV edge detection, perspective warp, auto-levels or shadow normalization, and A4 PDF assembly via QuestPDF.
@@ -112,7 +114,7 @@ docker compose up -d
 
 Finished files are written to `./output/pdf` and `./output/markdown`.
 
-> **Privacy and network access:** Paperoni sends the original photos to your configured AI provider (even when you crop the PDF pages). The web app has no login: anyone who can reach it can read scanned documents and trigger AI requests. Keep it bound to loopback (`127.0.0.1`) or on a trusted private network (such as a home LAN or Tailscale).
+> **Privacy and network access:** Paperoni sends the first `Ai__MaxPages` photos to your AI provider before cropping. The web app has no login: anyone who can reach it can read scanned documents and trigger AI requests. Keep it bound to loopback (`127.0.0.1`) or on a trusted private network (such as a home LAN or Tailscale).
 
 ## AI setup
 
@@ -152,7 +154,7 @@ By default, **Ask AI** reuses `Ai__Endpoint`, `Ai__Model`, and `Ai__ApiKey`. To 
 
 ## Scanning and managing documents
 
-1. **Add pages**: Drop photos into the chat or use the camera button on a phone (up to 20 JPEG/PNG files, 30 MB total). Add an optional **AI hint** to pass extra context into the prompt.
+1. **Add pages**: Drop JPEG or PNG photos into the chat or use the camera button on a phone. Add an optional **AI hint** to pass extra context into the prompt.
 2. **Review crop and order**: Drag thumbnails to reorder pages. Select any thumbnail to inspect the detected outline, drag corners or edges, rotate the page, **Reset** to the detected crop, or choose **Full** to keep the whole photo. If edge detection is uncertain, Paperoni keeps the full photo.
 3. **Process and preview**: Choose **Send**. Paperoni replies in the chat with the finished document. Open it to preview or download the A4 PDF and Markdown note.
 4. **Redo when needed**: Use **Redo album** to rerun the pipeline and overwrite the published files, or **Redo without auto-trim** to keep full pages for that run (requires retained source photos).
@@ -221,14 +223,12 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 | `Ai__ChatModel` | `Ai__Model` | Separate model name for Ask AI chat |
 | `Ai__ChatApiKey` | `Ai__ApiKey` | Separate API key for Ask AI chat |
 | `Ai__TimeoutSeconds` | `600` | Request timeout in seconds |
+| `Ai__MaxPages` | `20` | Number of pages sent to the model, starting with the first page. Must be positive. |
 | `Ai__MaxRetries` | `2` | Retries on LLM or validation failure |
 | `Web__Container` | `false` | Listen on all interfaces inside Docker (publish only to host loopback) |
-| `Cropping__Mode` | `Auto` | Cropping mode: `Auto`, `OpenCvOnly`, `ForceLlm`, or `Off` |
+| `Cropping__Mode` | `Auto` | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |
 | `Cropping__HighConfidenceThreshold` | `0.75` | OpenCV score cutoff for high-confidence crops |
 | `Cropping__MediumConfidenceThreshold` | `0.45` | OpenCV score cutoff for medium-confidence crops |
-| `Cropping__LlmTimeoutSeconds` | `120` | LLM crop timeout per photo |
-| `Cropping__LlmMaxConcurrency` | `1` | Maximum concurrent LLM crop calls |
-| `Cropping__LlmMaxDimension` | `1024` | Maximum long side (px) sent to the LLM crop detector |
 | `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels` or `ShadowNormalized` |
 | `AlbumProcessing__WorkingDirectoryRetentionDays` | `7` | Days to retain per-album working directories (`<= 0` keeps forever) |
 | `AlbumProcessing__TestMode` | `false` | Route all output to `TestModeOutputPath` |

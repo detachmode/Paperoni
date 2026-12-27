@@ -48,19 +48,6 @@ export function Studio() {
               </button>
               <button
                 type="button"
-                id="camSettings"
-                className="icon-btn cam-icon-btn"
-                aria-label={t('topbar.settings')}
-                title={t('topbar.settings')}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 7h4m6 0h8M3 17h10m6 0h2" />
-                  <circle cx="10" cy="7" r="2.6" />
-                  <circle cx="16" cy="17" r="2.6" />
-                </svg>
-              </button>
-              <button
-                type="button"
                 id="camClose"
                 className="icon-btn cam-icon-btn"
                 aria-label={t('studio.discardCloseAria')}

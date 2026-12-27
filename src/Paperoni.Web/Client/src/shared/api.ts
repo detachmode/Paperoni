@@ -36,6 +36,8 @@ export interface Config {
   summaryModel: string | null
   chatModel: string | null
   correctionMode?: CorrectionMode
+  version?: string
+  commitSha?: string
 }
 export interface ChatSource {
   name: string

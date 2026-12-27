@@ -163,7 +163,6 @@ function lock(value: boolean) {
     '#options',
     '#camTorch',
     '#camFlip',
-    '#camSettings',
     '#camClose',
     '#camEdit',
     '#camRotate',
@@ -962,7 +961,6 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     await camera.flip(video)
     renderStudio()
   }
-  $('#camSettings').onclick = () => settingsDialog.showModal()
   $('#camClose').onclick = requestCloseStudio
   $('#keepEditing').onclick = () => discardDialog.close()
   $('#confirmDiscard').onclick = () => closeStudioAndClear(true)

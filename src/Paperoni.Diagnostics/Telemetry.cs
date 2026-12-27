@@ -30,7 +30,8 @@ public static class Telemetry
                     retainedFileCountLimit: 7,
                     outputTemplate:
                     "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff}] [{Level:u3}] [AlbumId={AlbumId}] {Message:lj}{NewLine}{Exception}",
-                    shared: true);
+                    shared: true)
+                .WriteTo.Sink(new AlbumLogSink(workingDir));
         });
 
         services.AddOpenTelemetry()

@@ -63,7 +63,6 @@ export default {
     'stepState.pending': 'in attesa',
     'stepState.running': 'in corso',
     'stepState.failed': 'fallito',
-    'stepState.skipped': 'saltato',
     'msg.Queued': 'In coda per la scansione...',
     'msg.Processing': 'Elaborazione pagine e scrittura nota...',
     'msg.Failed': 'Elaborazione non riuscita. Controlla i log o prova Ripeti.',

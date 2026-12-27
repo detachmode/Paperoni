@@ -63,7 +63,6 @@ export default {
     'stepState.pending': 'pendente',
     'stepState.running': 'em andamento',
     'stepState.failed': 'falhou',
-    'stepState.skipped': 'ignorado',
     'msg.Queued': 'Na fila para digitalizar...',
     'msg.Processing': 'Processando páginas e escrevendo nota...',
     'msg.Failed': 'Falha no processamento. Verifique os logs ou tente Refazer.',

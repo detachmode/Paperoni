@@ -63,7 +63,6 @@ export default {
     'stepState.pending': '待機中',
     'stepState.running': '実行中',
     'stepState.failed': '失敗',
-    'stepState.skipped': 'スキップ',
     'msg.Queued': 'スキャン待機中...',
     'msg.Processing': 'ページを処理してノートを作成中...',
     'msg.Failed': '処理に失敗しました。ログを確認するか、やり直しをお試しください。',

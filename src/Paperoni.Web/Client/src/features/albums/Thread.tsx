@@ -50,7 +50,7 @@ export function Thread({ visible, selected, loading, filtered, reset, onOpen }: 
   }, [following])
   return (
     <div id="chat">
-      <div id="dropHint" className="drop-overlay" hidden={!dragging} aria-hidden="true">
+      <div className="drop-overlay" hidden={!dragging} aria-hidden="true">
         <div className="drop-card">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5" />
@@ -62,7 +62,7 @@ export function Thread({ visible, selected, loading, filtered, reset, onOpen }: 
       </div>
       <div id="thread" ref={thread} onScroll={track} role="log" tabIndex={0} aria-label={t('thread.aria')}>
         {loading ? (
-          <div id="loading" className="state-card">
+          <div className="state-card">
             <span className="sheet-loader" aria-hidden="true"></span>
             <p>{t('thread.loading')}</p>
           </div>
@@ -72,7 +72,7 @@ export function Thread({ visible, selected, loading, filtered, reset, onOpen }: 
             return (
               <Fragment key={album.id}>
                 {(!i || month !== monthLabel(visible[i - 1].date)) && (
-                  <div className="day" data-id={'month:' + month}>
+                  <div className="day">
                     {month}
                   </div>
                 )}
@@ -81,7 +81,7 @@ export function Thread({ visible, selected, loading, filtered, reset, onOpen }: 
             )
           })
         ) : (
-          <div className="state-card" id="empty">
+          <div className="state-card">
             {filtered ? (
               <>
                 <h2>{t('empty.filteredTitle')}</h2>

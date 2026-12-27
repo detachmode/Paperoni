@@ -250,7 +250,7 @@ export function setupCamera() {
     return false
   }
 
-  async function toggleTorch(videoEl?: HTMLVideoElement) {
+  async function toggleTorch(videoEl: HTMLVideoElement) {
     const track = stream?.getVideoTracks()[0]
     if (!track) return false
     const next = !torchOn
@@ -260,7 +260,7 @@ export function setupCamera() {
       if (torchApplied) {
         const applied = await applyTorchConstraint(track, false)
         const stillOn = Boolean((track.getSettings?.() as MediaTrackSettings & { torch?: boolean })?.torch)
-        if ((!applied || stillOn) && videoEl) {
+        if (!applied || stillOn) {
           await start(videoEl)
         }
       }
@@ -278,7 +278,7 @@ export function setupCamera() {
     }
 
     // Multi-lens Android/Samsung phones: facingMode:"environment" may have picked a lens without torch.
-    if (videoEl && (await switchToTorchCamera(videoEl))) {
+    if (await switchToTorchCamera(videoEl)) {
       return true
     }
 

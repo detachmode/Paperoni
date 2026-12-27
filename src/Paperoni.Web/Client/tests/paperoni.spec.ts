@@ -112,6 +112,37 @@ test('chat reopens a cited document and preserves history', async ({ page }) => 
   await expect(page.locator('#aiChatEmpty')).toBeVisible()
 })
 
+test('chat opens an unmatched cited document via JSON in the viewer', async ({ page }) => {
+  await page.route('**/chat', (r) =>
+    r.fulfill({
+      json: {
+        reply: 'See external note',
+        html: '<p>See external note</p>',
+        sources: [{ name: 'External Note' }],
+      },
+    }),
+  )
+  await page.route('**/chat/document?*', (r) =>
+    r.fulfill({
+      json: {
+        name: 'External Note',
+        html: '<pre>date: 2026-12-25</pre><h1>External Note</h1><p>Total: 72.31 EUR</p>',
+        markdown: '---\ndate: 2026-12-25\n---\n# External Note\nTotal: 72.31 EUR',
+      },
+    }),
+  )
+  await page.locator('#aiChatBtn').click()
+  await page.locator('.ai-chip').first().click()
+  await page.locator('.ai-sources a').click()
+  await expect(page.locator('#title')).toHaveText('External Note')
+  await expect(page.locator('.frontmatter-box')).toContainText('date: 2026-12-25')
+  await expect(page.locator('.markdown-sheet')).toContainText('Total: 72.31 EUR')
+  await expect(page.locator('#download')).toHaveAttribute(
+    'href',
+    '/chat/document?name=External+Note&download=true',
+  )
+})
+
 test('stage a photo, edit, upload, then reopen for redo', async ({ page }) => {
   await page.locator('#files').setInputFiles(image)
   await page.locator('#camEdit').click()

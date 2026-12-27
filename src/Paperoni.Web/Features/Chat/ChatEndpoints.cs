@@ -1,4 +1,4 @@
-using System.Net;
+using System.Text;
 using System.Text.Json;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
@@ -28,7 +28,7 @@ internal sealed class ChatEndpoints(
         app.MapGet("/chat/document", ChatDocumentAsync);
     }
 
-    private async Task<IResult> ChatDocumentAsync(string? name, int? id, CancellationToken ct)
+    private async Task<IResult> ChatDocumentAsync(string? name, int? id, bool? download, CancellationToken ct)
     {
         var validation = await documentValidator.ValidateAsync(new ChatDocumentRequest(name), ct);
         if (!validation.IsValid)
@@ -42,17 +42,9 @@ internal sealed class ChatEndpoints(
             return Results.NotFound();
         }
 
-        var title = WebUtility.HtmlEncode(name!);
-        var stylesheet = typeof(AlbumWebServer).Assembly.GetManifestResourceNames()
-            .FirstOrDefault(n => n.StartsWith(AssetPaths.IndexStylesheetPrefix, StringComparison.Ordinal) &&
-                                 n.EndsWith(FileExtensions.Css, StringComparison.Ordinal))
-            ?[AssetPaths.AssetsPrefix.Length..];
-        var link = stylesheet is not null ? $"""<link rel="stylesheet" href="/assets/{stylesheet}">""" : "";
-        return Results.Content($"""
-            <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>{title}</title>{link}
-            <article class="markdown-sheet chat-document"><h1>{title}</h1>{MarkdownPreview.Render(markdown)}</article>
-            """, MediaTypes.Html);
+        return download == true
+            ? Results.File(Encoding.UTF8.GetBytes(markdown), MediaTypes.Markdown, name! + FileExtensions.Markdown)
+            : Results.Ok(new { name = name!, html = MarkdownPreview.Render(markdown), markdown });
     }
 
     private async Task<IResult> ChatAsync(HttpContext context, CancellationToken ct)

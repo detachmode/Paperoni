@@ -212,7 +212,7 @@ function attachZoom(pdfPages: HTMLElement, signal: AbortSignal) {
 }
 export function ZoomControls() {
   return (
-    <div id="pdfZoomControls" className="zoom-controls" role="group" aria-label={t('viewer.zoomAria')}>
+    <div className="zoom-controls" role="group" aria-label={t('viewer.zoomAria')}>
       <button
         type="button"
         id="zoomOut"

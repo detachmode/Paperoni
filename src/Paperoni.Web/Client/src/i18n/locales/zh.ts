@@ -63,7 +63,6 @@ export default {
     'stepState.pending': '等待中',
     'stepState.running': '运行中',
     'stepState.failed': '失败',
-    'stepState.skipped': '已跳过',
     'msg.Queued': '正在排队等待扫描...',
     'msg.Processing': '正在处理页面并生成笔记...',
     'msg.Failed': '处理失败。请查看日志或尝试重做。',

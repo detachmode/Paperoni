@@ -44,7 +44,7 @@ export function Settings({ config }: { config?: Config }) {
             <div className="model-row">
               <dt>{t('settings.models.summary')}</dt>
               <dd>
-                <code id="modelSummary">{config?.summaryModel || t('settings.models.notConfigured')}</code>
+                <code>{config?.summaryModel || t('settings.models.notConfigured')}</code>
               </dd>
             </div>
             <div className="model-row">

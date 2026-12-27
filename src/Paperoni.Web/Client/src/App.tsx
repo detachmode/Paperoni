@@ -1,6 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { albumsQuery, busy, get, type Album, type Config, type Format, type OpenAlbum } from './shared/api'
+import {
+  albumsQuery,
+  busy,
+  get,
+  type Album,
+  type ChatSource,
+  type Config,
+  type Format,
+  type OpenAlbum,
+  type OpenChatDocument,
+} from './shared/api'
 import { dateLabel, dayLabel, monthLabel, title } from './shared/format'
 import { t, useLanguage } from './i18n'
 import { desktop } from './shared/dialogs'
@@ -52,11 +62,9 @@ function useSearch(albums: Album[] | undefined, search: string) {
   }, [albums, query, debounced, data, language])
 }
 
-interface Selection {
-  id: Album['id']
-  format: Format
-  trigger: HTMLElement
-}
+type Selection =
+  | { kind: 'album'; id: Album['id']; format: Format; trigger: HTMLElement }
+  | { kind: 'chat'; source: ChatSource; format: 'md'; trigger: HTMLElement }
 export function App() {
   useLanguage()
   const { data: albums, isError, refetch } = useQuery(albumsQuery)
@@ -69,13 +77,17 @@ export function App() {
   const visible = useSearch(albums, search)
   const [chat, setChat] = useState<boolean | null>(null)
   const [selection, select] = useState<Selection | null>(null)
-  const album = albums?.find((a) => a.id === selection?.id)
+  const album = selection?.kind === 'album' ? albums?.find((a) => a.id === selection.id) : undefined
   const open = useCallback<OpenAlbum>((album, format, trigger) => {
     if (desktop.matches) setChat((current) => (current === null ? null : false))
-    select({ id: album.id, format, trigger })
+    select({ kind: 'album', id: album.id, format, trigger })
+  }, [])
+  const openChatDocument = useCallback<OpenChatDocument>((source, trigger) => {
+    if (desktop.matches) setChat((current) => (current === null ? null : false))
+    select({ kind: 'chat', source, format: 'md', trigger })
   }, [])
   useEffect(() => {
-    if (selection && !album) select(null)
+    if (selection?.kind === 'album' && !album) select(null)
   }, [album, selection])
   return (
     <div className="shell">
@@ -88,9 +100,9 @@ export function App() {
       />
       <div className="workspace">
         <main className="left-pane">
-          <div id="connection" className="connection-banner" role="alert" hidden={!isError}>
+          <div className="connection-banner" role="alert" hidden={!isError}>
             <span>{t('connection.offline')}</span>
-            <button type="button" id="retryConnection" onClick={() => void refetch()}>
+            <button type="button" onClick={() => void refetch()}>
               {t('connection.retry')}
             </button>
           </div>
@@ -115,19 +127,30 @@ export function App() {
                 albums={albums ?? []}
                 model={config?.chatModel}
                 onOpen={open}
+                onOpenDocument={openChatDocument}
               />
             </Suspense>
           )}
         </main>
-        <aside id="detailPane" className="detail-pane" aria-label={t('detail.aria')}>
-          {album && selection && (
+        <aside className="detail-pane" aria-label={t('detail.aria')}>
+          {selection && (selection.kind === 'chat' || album) && (
             <Suspense fallback={<p role="status">{t('thread.loading')}</p>}>
-              <Viewer key={album.id} album={album} selection={selection} close={() => select(null)} />
+              <Viewer
+                key={
+                  selection.kind === 'album'
+                    ? album!.id
+                    : 'chat:' + selection.source.name + ':' + (selection.source.albumId ?? '')
+                }
+                album={album}
+                chatDocument={selection.kind === 'chat' ? selection.source : undefined}
+                selection={selection}
+                close={() => select(null)}
+              />
             </Suspense>
           )}
         </aside>
       </div>
-      <footer id="composer" className="composer-dock">
+      <footer className="composer-dock">
         <div className="composer-inner">
           <input id="files" onChange={choose} type="file" multiple hidden accept="image/jpeg,image/png,image/webp" />
           <input

@@ -153,7 +153,7 @@ function applyCorrection(data: Uint8ClampedArray, w: number, h: number, mode: Co
 export async function renderCroppedPreview(
   sourceUrl: string,
   corners: Point[] | null,
-  mode: CorrectionMode = 'AutoLevels',
+  mode: CorrectionMode,
 ) {
   if (!sourceUrl) return null
   const hasCorners = Boolean(corners && corners.length === 4)
@@ -308,7 +308,7 @@ let revision = 0
 const observer = new ResizeObserver(fitBox)
 
 export function presetLabel(preset: Pick<Preset, 'id' | 'label'>) {
-  return preset.id === 'lines' || preset.id === 'auto' ? t('editor.autoCrop') : preset.label
+  return preset.id === 'lines' ? t('editor.autoCrop') : preset.label
 }
 
 function describePreset(page: ScanPage, presets: Preset[]) {

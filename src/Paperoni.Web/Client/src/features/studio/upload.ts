@@ -234,7 +234,7 @@ function cleanupDrag() {
   dragState = null
 }
 
-function beginThumbDrag(event: PointerEvent) {
+function beginThumbDrag() {
   if (!dragState || dragState.active) return
   dragState.active = true
 
@@ -263,7 +263,7 @@ function beginThumbDrag(event: PointerEvent) {
 
   slotEl.classList.add('is-drag-slot')
   stripEl.classList.add('reordering')
-  if (event && stripEl.setPointerCapture) {
+  if (stripEl.setPointerCapture) {
     try {
       stripEl.setPointerCapture(dragState.pointerId)
       dragState.captured = true
@@ -341,7 +341,7 @@ window.addEventListener('pointermove', (event) => {
       return
     }
     if (dist > 6) {
-      beginThumbDrag(event)
+      beginThumbDrag()
     } else {
       return
     }
@@ -500,7 +500,7 @@ function renderStudio() {
         ghost: null,
       }
       if (waitForHold) {
-        dragState.timer = setTimeout(() => beginThumbDrag(event), 180)
+        dragState.timer = setTimeout(beginThumbDrag, 180)
       }
     }
 
@@ -614,8 +614,7 @@ function openDiscardConfirm() {
   $('#keepEditing').focus()
 }
 
-function openStudio(mode: StudioMode = 'review', trigger: HTMLElement | null = null) {
-  if (trigger) lastTrigger = trigger
+function openStudio(mode: StudioMode) {
   studioMode = mode
   const wasOpen = studio.open
   if (!wasOpen) {
@@ -626,7 +625,7 @@ function openStudio(mode: StudioMode = 'review', trigger: HTMLElement | null = n
   if (!wasOpen) $('#camTitle').focus()
 }
 
-function closeStudioAndClear(popHistory = true) {
+function closeStudioAndClear(popHistory: boolean) {
   if (busy) return
   camera.stop(video)
   showError()
@@ -664,7 +663,6 @@ function move(to: number) {
 }
 
 async function renderRotatedPreview(originalUrl: string, degrees: number) {
-  if (!degrees) return null
   const img = new Image()
   img.src = originalUrl
   await img.decode()
@@ -716,15 +714,15 @@ async function rotateCurrentPage() {
 }
 
 async function add(files: File[]) {
-  if (!files.length || busy) return []
+  if (!files.length || busy) return
   if (files.some((file) => file.size > MAX_PHOTO_BYTES)) {
     showError(t('studio.errorSize'))
-    return []
+    return
   }
   showError()
   lock(true)
   setHint(t('studio.hintReading'))
-  const added = []
+  const added: ScanPage[] = []
   try {
     for (const file of files) {
       if (!isSupportedImageFile(file)) throw new Error()
@@ -740,11 +738,9 @@ async function add(files: File[]) {
     openStudio('review')
     added.forEach(prefetchPage)
     stripEl.scrollLeft = stripEl.scrollWidth
-    return added
   } catch {
     added.forEach(revokePageUrls)
     showError(t('studio.errorOpen'))
-    return []
   } finally {
     lock(false)
   }
@@ -755,7 +751,7 @@ async function launchCamera(trigger: HTMLElement | null = null) {
   if (trigger) lastTrigger = trigger
   showError()
   if (camera.hasLiveCamera()) {
-    openStudio('live', trigger)
+    openStudio('live')
     setHint(t('studio.hintCamera'))
     const started = await camera.start(video)
     if (started) {
@@ -817,7 +813,6 @@ function upload(url: string, body: FormData) {
     const request = new XMLHttpRequest()
     request.open('POST', url)
     request.setRequestHeader('X-Paperoni', '1')
-    request.responseType = 'json'
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {
         const pct = Math.round((100 * event.loaded) / event.total)
@@ -832,7 +827,7 @@ function upload(url: string, body: FormData) {
 }
 
 export function setupUpload(onUploaded: () => Promise<void>) {
-  async function openRedo(album: Album, trigger: HTMLElement | null = null) {
+  async function openRedo(album: Album, trigger: HTMLElement | null) {
     if (busy || !album || !album.hasImages) return
     if (studio.open) closeStudioAndClear(false)
     lastTrigger = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
@@ -840,7 +835,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     keepOriginal = Boolean(album.keepOriginal)
     captionInput.value = album.caption || ''
     showError()
-    openStudio('review', trigger)
+    openStudio('review')
     lock(true)
     setHint(t('studio.hintLoadingPhotos'))
     const loaded: ScanPage[] = []
@@ -1059,12 +1054,8 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   }
   let swipe: SwipeState | null = null
 
-  function resetSwipeVisual(animate: boolean) {
-    if (animate) {
-      previewImg.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease'
-    } else {
-      previewImg.style.transition = 'none'
-    }
+  function resetSwipeVisual() {
+    previewImg.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease'
     previewImg.style.transform = ''
     previewImg.style.opacity = ''
   }
@@ -1113,7 +1104,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     previewImg.style.opacity = String(Math.max(0.55, 1 - Math.abs(visualDx) / (width * 1.4)))
   })
 
-  function finishSwipe(event: PointerEvent, cancelled = false) {
+  function finishSwipe(event: PointerEvent, cancelled: boolean) {
     if (!swipe || event.pointerId !== swipe.pointerId) return
     const current = swipe
     swipe = null
@@ -1124,7 +1115,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     }
     if (current.axis !== 'x') return
     if (cancelled) {
-      resetSwipeVisual(true)
+      resetSwipeVisual()
       return
     }
     const elapsed = Math.max(1, performance.now() - current.startTime)
@@ -1139,7 +1130,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     } else if (shouldMove && current.dx > 0 && index > 0) {
       stepPage(-1)
     } else {
-      resetSwipeVisual(true)
+      resetSwipeVisual()
     }
   }
 

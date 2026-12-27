@@ -63,7 +63,6 @@ export default {
     'stepState.pending': 'pending',
     'stepState.running': 'running',
     'stepState.failed': 'failed',
-    'stepState.skipped': 'skipped',
     'msg.Queued': 'Queued for scanning...',
     'msg.Processing': 'Processing pages and writing note...',
     'msg.Failed': 'Processing failed. Inspect logs or try Redo.',

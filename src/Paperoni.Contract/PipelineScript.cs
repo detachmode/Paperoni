@@ -1,12 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using Microsoft.Extensions.Logging;
-
-public record ScriptGlobals(List<string> Captions, DateTime CurrentDate)
-{
-    public ILogger Logger { get; set; } = null!;
-    public Action<object> Log { get; set; } = null!;
-};
 
 public sealed class PipelineScript
 {
@@ -15,7 +8,6 @@ public sealed class PipelineScript
     public Delegate GetFilenameDelegate { get; init; } = null!;
     public Delegate FormatDelegate { get; init; } = null!;
     public Delegate? ValidateDelegate { get; init; }
-    public ScriptGlobals ScriptGlobals { get; init; } = null!;
     public string ScriptPath { get; init; } = "";
     public IReadOnlyList<string> SourceLines { get; init; } = [];
     public Func<int, int> MapLineNumber { get; init; } = static line => line;
@@ -77,7 +69,8 @@ public sealed class PipelineScript
         }
 
         var (line, sourceLine) = lineInfo.Value;
-        return $"Pipeline script execution error in {functionName} at line {line}:{Environment.NewLine}> {sourceLine}{Environment.NewLine}{ex.Message}";
+        return
+            $"Pipeline script execution error in {functionName} at line {line}:{Environment.NewLine}> {sourceLine}{Environment.NewLine}{ex.Message}";
     }
 
     private (int line, string sourceLine)? GetScriptLineInfo(Exception ex)
@@ -96,7 +89,8 @@ public sealed class PipelineScript
                 continue;
             }
 
-            if (!string.Equals(Path.GetFullPath(fileName), Path.GetFullPath(ScriptPath), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Path.GetFullPath(fileName), Path.GetFullPath(ScriptPath),
+                    StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -118,10 +112,4 @@ public sealed class PipelineScript
 
         return null;
     }
-}
-
-public class InvalidPipelineScriptException : Exception
-{
-    public InvalidPipelineScriptException(string message) : base(message) { }
-    public InvalidPipelineScriptException(string message, Exception inner) : base(message, inner) { }
 }

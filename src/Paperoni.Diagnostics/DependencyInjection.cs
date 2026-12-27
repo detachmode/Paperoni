@@ -10,7 +10,7 @@ public static class DependencyInjection
     public static IServiceCollection AddDiagnostics(this IServiceCollection collection, IConfiguration configuration)
     {
         collection.AddOptions<DiagnosticsSettings>()
-            .Bind(configuration.GetSection("Diagnostics"))
+            .Bind(configuration.GetSection(DiagnosticsSettings.SectionName))
             .ValidateOnStart();
         collection.AddSingleton<DiagnosticsSettings>(sp =>
         {

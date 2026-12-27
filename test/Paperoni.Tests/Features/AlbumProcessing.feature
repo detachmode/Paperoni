@@ -25,7 +25,6 @@ Scenario: Single photo album is processed end-to-end
     And the bot reacted with "👏"
     And the trace log contains expected traces
     And the trace log is written to the correct album directory
-    And the dashboard was deleted
 
 Scenario: Multi-photo album produces a PDF with correct page count
     Given the album has 3 photos
@@ -91,6 +90,26 @@ Scenario: Unknown retry AlbumId is reported to Telegram
     Then the album processing fails
     And the bot replied with "Unknown AlbumId 999 for retry."
     And the dashboard showed "❌ Failed: Unknown AlbumId 999 for retry."
+
+Scenario: Retry fails when album has no images
+    Given the album images are removed
+    When I request a retry
+    Then the album processing fails
+    And the bot replied with "No images found for album 42."
+    And the dashboard showed "❌ Failed: No images found for album 42."
+    And the LLM was called 0 times
+    And no PDF was created in the working directory
+    And no files were published to the output directory
+
+Scenario: Processing fails when album has no images
+    Given the album images are removed
+    When I enqueue the message
+    Then the album processing fails
+    And the bot replied with "No images found for album 42."
+    And the dashboard showed "❌ Failed: No images found for album 42."
+    And the LLM was called 0 times
+    And no PDF was created in the working directory
+    And no files were published to the output directory
 
 Scenario: LLM self-corrects after invalid JSON response
     Given the LLM will return invalid JSON on the first attempt

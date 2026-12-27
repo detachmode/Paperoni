@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Text.Json.Serialization;
-using Paperoni.Ai;
 
 public record AlbumNote(
     [property: Description("Title: YYYY-MM-DD Category Counterparty Tags")]
@@ -69,7 +67,7 @@ for personal record-keeping.
 
 ### Context
 Current date: {CurrentDate:yyyy-MM-dd HH:mm:ss}
-{(Captions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", Captions)}" : "")}
+{(UserInstructions.Count > 0 ? $"Additional instructions from user: {string.Join(" | ", UserInstructions)}" : "")}
 
 ### MarkdownBody
 The MarkdownBody should have this layout:
@@ -91,8 +89,8 @@ string GetFilename(AlbumNote note)
         throw new InvalidOperationException("Title is empty — the LLM must provide a title.");
     }
 
-    var safeTitle = MarkdownHelper.AutoFixDate(note.Title);
-    return MarkdownHelper.SanitizeFilename(safeTitle);
+    var date = MarkdownHelper.ResolveDate(note.DocumentDate, CurrentDate);
+    return MarkdownHelper.SanitizeFilename($"{date} {note.Title.Trim()}");
 }
 
 string Format(AlbumNote note)

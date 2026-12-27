@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
 using Reqnroll;
 
@@ -7,11 +8,10 @@ namespace Paperoni.Tests.StepDefinitions;
 [Binding]
 public class WorkingDirectoryCleanupSteps
 {
+    private WorkingDirectoryCleanup _cleanup = null!;
+    private AlbumProcessingSettings _settings = null!;
     private string _tempBase = null!;
     private WorkingDirectory _workingDirectory = null!;
-    private AlbumProcessingSettings _settings = null!;
-    private WorkingDirectoryCleanup _cleanup = null!;
-    private readonly List<int> _albumIds = [];
 
     [Given(@"the working directory contains album ""(.*)"" last modified (.*) days ago")]
     public void GivenAlbumDirectoryWithAge(int albumId, int daysAgo)
@@ -25,7 +25,6 @@ public class WorkingDirectoryCleanupSteps
 
         var pastTime = DateTime.UtcNow.AddDays(-daysAgo);
         Directory.SetLastWriteTimeUtc(dir, pastTime);
-        _albumIds.Add(albumId);
     }
 
     [Given("the working directory contains a non-numeric directory {string}")]
@@ -43,9 +42,7 @@ public class WorkingDirectoryCleanupSteps
     {
         _settings = new AlbumProcessingSettings
         {
-            WorkingDirectoryRetentionDays = days,
-            MarkdownOutputPath = "/tmp",
-            PdfOutputPath = "/tmp",
+            WorkingDirectoryRetentionDays = days, MarkdownOutputPath = "/tmp", PdfOutputPath = "/tmp"
         };
 
         _cleanup = new WorkingDirectoryCleanup(
@@ -86,7 +83,7 @@ public class WorkingDirectoryCleanupSteps
     {
         if (_tempBase != null && Directory.Exists(_tempBase))
         {
-            Directory.Delete(_tempBase, recursive: true);
+            Directory.Delete(_tempBase, true);
         }
     }
 }

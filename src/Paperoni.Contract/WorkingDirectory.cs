@@ -4,6 +4,7 @@ namespace Paperoni.Contract;
 
 public class WorkingDirectory
 {
+    private static readonly JsonSerializerOptions s_writeOptions = new() { WriteIndented = true };
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     public string? PaperoniWorkingDirectory { private get; init; }
 
@@ -12,9 +13,14 @@ public class WorkingDirectory
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".paperoni");
 
+    public string GetAlbumDirectory(int messageId)
+    {
+        return Path.Combine(BasePath, messageId.ToString());
+    }
+
     public string RequireWorkingDirectory(int messageId)
     {
-        var path = Path.Combine(BasePath, messageId.ToString());
+        var path = GetAlbumDirectory(messageId);
         Directory.CreateDirectory(path);
 
         return path;
@@ -27,10 +33,22 @@ public class WorkingDirectory
         {
             var workDir = RequireWorkingDirectory(messageId);
             var path = Path.Combine(workDir, typeof(T).Name + ".json");
-            var json = JsonSerializer.Serialize(data,
-                new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(path + ".tmp", json, stoppingToken);
-            File.Move(path + ".tmp", path, overwrite: true);
+            var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var json = JsonSerializer.Serialize(data, s_writeOptions);
+            try
+            {
+                await File.WriteAllTextAsync(tempPath, json, stoppingToken);
+                File.Move(tempPath, path, true);
+            }
+            catch
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+
+                throw;
+            }
         }
         finally
         {
@@ -38,16 +56,18 @@ public class WorkingDirectory
         }
     }
 
-    public async Task<T> RequireData<T>(int messageId, CancellationToken stoppingToken = default) where T : class =>
-        await GetData<T>(messageId, stoppingToken) ??
-        throw new ArgumentException("Didn't find json for data of " + typeof(T).Name);
+    public async Task<T> RequireData<T>(int messageId, CancellationToken stoppingToken = default) where T : class
+    {
+        return await GetData<T>(messageId, stoppingToken) ??
+               throw new ArgumentException("Didn't find json for data of " + typeof(T).Name);
+    }
 
     public async Task<T?> GetData<T>(int messageId, CancellationToken stoppingToken = default) where T : class
     {
         await _semaphore.WaitAsync(stoppingToken);
         try
         {
-            var path = Path.Combine(BasePath, messageId.ToString(), typeof(T).Name + ".json");
+            var path = Path.Combine(GetAlbumDirectory(messageId), typeof(T).Name + ".json");
 
             if (!File.Exists(path))
             {
@@ -65,10 +85,10 @@ public class WorkingDirectory
 
     public void DeleteAlbumDirectory(int messageId)
     {
-        var path = Path.Combine(BasePath, messageId.ToString());
+        var path = GetAlbumDirectory(messageId);
         if (Directory.Exists(path))
         {
-            Directory.Delete(path, recursive: true);
+            Directory.Delete(path, true);
         }
     }
 }

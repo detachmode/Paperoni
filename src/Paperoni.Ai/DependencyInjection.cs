@@ -2,55 +2,40 @@ using System.ClientModel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OpenAI;
+using Paperoni.Ai.Chat;
+using Paperoni.Ai.Extraction;
+using Paperoni.Ai.UsageMetric;
+using Paperoni.Contract;
+using Paperoni.Contract.Validation;
 
 namespace Paperoni.Ai;
 
 public static class DependencyInjection
 {
-    public static async Task ValidatePipelineScript(this IServiceProvider services)
+    public static IServiceCollection AddAiSettings(this IServiceCollection collection, IConfiguration configuration)
     {
-        var processingSettings = services.GetRequiredService<AiSettings>();
-        await services.GetRequiredService<IScriptLoader>()
-            .LoadAsync(processingSettings.ScriptFilePath, new ScriptGlobals([], DateTime.Now)
-            {
-                Logger = NullLogger.Instance,
-                Log = Console.WriteLine
-            });
+        collection.AddOptions<AiSettings>()
+            .Bind(configuration.GetSection(AiSettings.SectionName));
+        collection.TryAddSingleton(sp => sp.GetRequiredService<IOptions<AiSettings>>().Value);
+        return collection;
+    }
+
+    public static IServiceCollection AddDocumentChat(this IServiceCollection collection, IConfiguration configuration)
+    {
+        collection.AddAiSettings(configuration);
+        collection.TryAddSingleton<IDocumentChatService>(sp =>
+            new Chat.DocumentChatService(ResolveDocumentChatClient(sp)));
+        return collection;
     }
 
     public static IServiceCollection AddAiService(this IServiceCollection collection, IConfiguration configuration)
     {
         collection.AddOptions<AiSettings>()
-            .Bind(configuration.GetSection("Ai"))
-            .Validate(aiSettings => !string.IsNullOrWhiteSpace(aiSettings.Endpoint),
-                "Ai:Endpoint is required")
-            .Validate(aiSettings => !string.IsNullOrWhiteSpace(aiSettings.Model),
-                "Ai:Model is required")
-            .Validate(aiSettings => Uri.TryCreate(aiSettings.Endpoint, UriKind.Absolute, out _),
-                "Ai:Endpoint is not a valid URI")
-            .Validate(aiSettings =>
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(aiSettings.ScriptFilePath);
-                File.ReadAllBytes(aiSettings.ScriptFilePath);
-                return true;
-            })
-            .Validate(aiSettings =>
-                {
-                    if (!Uri.TryCreate(aiSettings.Endpoint, UriKind.Absolute, out var endpoint))
-                    {
-                        return true;
-                    }
-
-                    var isLocal = endpoint.IsLoopback ||
-                                  string.Equals(endpoint.Host, "0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
-                                  string.Equals(endpoint.Host, "host.docker.internal",
-                                      StringComparison.OrdinalIgnoreCase);
-                    return isLocal || !string.IsNullOrWhiteSpace(aiSettings.ApiKey);
-                },
-                "Ai:ApiKey is required when using a remote endpoint")
+            .Bind(configuration.GetSection(AiSettings.SectionName))
+            .ValidateWithFluentValidation<AiSettings, AiSettingsValidator>()
             .ValidateOnStart();
 
         collection.AddSingleton<AiSettings>(sp =>
@@ -61,40 +46,81 @@ public static class DependencyInjection
             Console.WriteLine($"├─ Model: {settings.Model}");
             Console.WriteLine($"├─ ApiKey: {(!string.IsNullOrEmpty(settings.ApiKey) ? "***" : "not set")}");
             Console.WriteLine($"├─ Timeout: {settings.TimeoutSeconds} seconds");
-            Console.WriteLine($"├─ ScriptFilePath: {settings.ScriptFilePath}");
+            Console.WriteLine($"├─ MaxPages: {settings.MaxPages}");
             Console.WriteLine($"└─ MaxRetries: {settings.MaxRetries}");
 
             return settings;
         });
         collection.AddChatClient(sp =>
-            {
-                var aiSettings = sp.GetRequiredService<AiSettings>();
+        {
+            var aiSettings = sp.GetRequiredService<AiSettings>();
+            var endpoint = new Uri(aiSettings.Endpoint!);
+            var client = CreateOpenAiChatClient(
+                endpoint,
+                aiSettings.Model!,
+                aiSettings.ApiKey,
+                aiSettings.TimeoutSeconds);
+            return WrapWithUsageTracking(sp, client, endpoint, aiSettings.Model!, aiSettings.ApiKey, "album");
+        });
 
-                var endpoint = new Uri(aiSettings.Endpoint);
-                var isLocal = endpoint.IsLoopback ||
-                              string.Equals(endpoint.Host, "0.0.0.0", StringComparison.OrdinalIgnoreCase) ||
-                              string.Equals(endpoint.Host, "host.docker.internal", StringComparison.OrdinalIgnoreCase);
-
-                if (isLocal)
-                {
-                    aiSettings.ApiKey ??= "api-key";
-                }
-
-                var openAiClient = new OpenAIClient(new ApiKeyCredential(aiSettings.ApiKey!),
-                    new OpenAIClientOptions
-                    {
-                        Endpoint = new Uri(aiSettings.Endpoint),
-                        NetworkTimeout = TimeSpan.FromSeconds(aiSettings.TimeoutSeconds)
-                    });
-                var workingDir = configuration["PaperoniWorkingDirectory"] ?? "/data";
-                return new UsageTrackingChatClient(
-                    openAiClient.GetChatClient(aiSettings.Model).AsIChatClient(),
-                    aiSettings.Model,
-                    workingDir);
-            })
-            .UseFunctionInvocation();
-
-        collection.AddSingleton<IPipelineService, PipelineService>();
+        collection.AddSingleton<IDocumentExtractionService, DocumentExtractionService>();
         return collection;
+    }
+
+    private static IChatClient? ResolveDocumentChatClient(IServiceProvider sp)
+    {
+        if (sp.GetService<IChatClient>() is { } registered)
+        {
+            return registered;
+        }
+
+        var settings = sp.GetRequiredService<AiSettings>();
+        var endpoint = settings.EffectiveChatEndpoint;
+        var model = settings.EffectiveChatModel;
+        var apiKey = settings.EffectiveChatApiKey;
+        if (endpoint is null || model is null || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        if (!AiSettings.IsLocalEndpoint(uri) && apiKey is null)
+        {
+            return null;
+        }
+
+        var timeout = Math.Clamp(settings.ChatTimeoutSeconds, 15, 300);
+        var client = CreateOpenAiChatClient(uri, model, apiKey, timeout);
+        return WrapWithUsageTracking(sp, client, uri, model, apiKey, "chat");
+    }
+
+    private static IChatClient WrapWithUsageTracking(
+        IServiceProvider sp,
+        IChatClient client,
+        Uri endpoint,
+        string model,
+        string? apiKey,
+        string pipeline)
+    {
+        var workingDir = sp.GetService<WorkingDirectory>()?.BasePath;
+        return string.IsNullOrWhiteSpace(workingDir)
+            ? client
+            : new UsageTrackingChatClient(client, endpoint, model, apiKey, pipeline, workingDir);
+    }
+
+    private static IChatClient CreateOpenAiChatClient(
+        Uri endpoint,
+        string model,
+        string? apiKey,
+        int timeoutSeconds)
+    {
+        var credentialKey = string.IsNullOrWhiteSpace(apiKey) && AiSettings.IsLocalEndpoint(endpoint)
+            ? "api-key"
+            : apiKey!;
+
+        return new OpenAIClient(
+                new ApiKeyCredential(credentialKey),
+                new OpenAIClientOptions { Endpoint = endpoint, NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds) })
+            .GetChatClient(model)
+            .AsIChatClient();
     }
 }

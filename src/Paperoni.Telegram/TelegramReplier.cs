@@ -10,13 +10,8 @@ using Telegram.Bot.Types.ReplyMarkups;
 
 namespace Paperoni.Telegram;
 
-public interface ITelegramReplier
+public interface ITelegramReplier : IAlbumNotifications
 {
-    Task EditReply(int msgId, string text);
-    Task ReplyError(int albumId, string errorMessage);
-    Task SetReaction(int albumMsgId, string emoji);
-    Task UpdateDashboard(int albumId, string stage, int queueDepth);
-    Task DeleteDashboard();
     Task ShowDiagnostic(int albumId);
 }
 
@@ -30,24 +25,23 @@ public class TelegramReplier(
         RegexOptions.Compiled);
 
     private static readonly JsonSerializerOptions s_jsonOptions = new() { WriteIndented = true };
+    private readonly Dictionary<int, AlbumStatusCard> _albumStatuses = new();
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private readonly Dictionary<int, AlbumStatusCard> _albumStatuses = new();
     private DashboardMetadata? _cached;
-    private bool _loaded;
 
     private string MetadataPath => Path.Combine(workingDirectory.BasePath, "Metadata.json");
 
     public async Task EditReply(int msgId, string text)
     {
         var metadata = await workingDirectory.RequireData<MetaData>(msgId);
-        var chatId = metadata.ChatId;
-        var replyMessageId = metadata.ReplyMessageId;
-        ArgumentNullException.ThrowIfNull(replyMessageId);
+        if (metadata.ChatId == 0 || metadata.ReplyMessageId is not { } replyMessageId)
+        {
+            return;
+        }
 
         var markup = BuildAlbumMarkup(msgId);
-
-        await bot.EditMessageText(chatId, replyMessageId.Value, text, replyMarkup: markup);
+        await bot.EditMessageText(metadata.ChatId, replyMessageId, text, replyMarkup: markup);
     }
 
     public async Task ReplyError(int albumId, string errorMessage)
@@ -90,6 +84,11 @@ public class TelegramReplier(
     public async Task SetReaction(int albumMsgId, string emoji)
     {
         var metadata = await workingDirectory.RequireData<MetaData>(albumMsgId);
+        if (metadata.ChatId == 0)
+        {
+            return;
+        }
+
         await bot.SetMessageReaction(metadata.ChatId, albumMsgId, [emoji]);
     }
 
@@ -105,7 +104,7 @@ public class TelegramReplier(
                 return;
             }
 
-            var card = GetStatusCard(albumId, reset: IsStartStage(stage));
+            var card = GetStatusCard(albumId, IsStartStage(stage));
             card.Apply(stage, queueDepth);
             try
             {
@@ -122,40 +121,22 @@ public class TelegramReplier(
         }
     }
 
-    public async Task DeleteDashboard()
+    public async Task ShowDiagnostic(int albumId)
     {
+        long chatId = 0;
         await _lock.WaitAsync();
         try
         {
-            var dm = await GetOrCreateMetadata();
-            if (dm.DashboardMessageId is { } msgId && dm.ChatId != 0)
-            {
-                await SafeDeleteMessage(dm.ChatId, msgId);
-            }
-
-            dm.DashboardMessageId = null;
-            dm.CurrentAlbumId = null;
-            await SaveMetadata(dm);
+            chatId = (await GetOrCreateMetadata()).ChatId;
+        }
+        catch
+        {
         }
         finally
         {
             _lock.Release();
         }
-    }
 
-    public async Task ShowDiagnostic(int albumId)
-    {
-        DashboardMetadata dm;
-        try
-        {
-            dm = await GetOrCreateMetadata();
-        }
-        catch
-        {
-            dm = new DashboardMetadata();
-        }
-
-        var chatId = dm.ChatId;
         if (chatId == 0)
         {
             try
@@ -209,7 +190,7 @@ public class TelegramReplier(
         await _lock.WaitAsync();
         try
         {
-            dm = await GetOrCreateMetadata();
+            var dm = await GetOrCreateMetadata();
 
             if (dm.DiagnosticMessageId is { } oldDiagId)
             {
@@ -217,10 +198,10 @@ public class TelegramReplier(
             }
 
             var markup = new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("✖️ Close", "close_diag")]
+                [InlineKeyboardButton.WithCallbackData("✖️ Close", TelegramCallbacks.CloseDiagnostic)]
             ]);
 
-            var sent = await bot.SendMessage(chatId, $"<pre>{encoded}</pre>", parseMode: ParseMode.Html,
+            var sent = await bot.SendMessage(chatId, $"<pre>{encoded}</pre>", ParseMode.Html,
                 replyMarkup: markup);
             dm.DiagnosticMessageId = sent.MessageId;
             dm.ChatId = chatId;
@@ -234,7 +215,7 @@ public class TelegramReplier(
 
     private async Task<DashboardMetadata> GetOrCreateMetadata()
     {
-        if (!_loaded)
+        if (_cached is null)
         {
             var path = MetadataPath;
             if (File.Exists(path))
@@ -244,10 +225,9 @@ public class TelegramReplier(
             }
 
             _cached ??= new DashboardMetadata();
-            _loaded = true;
         }
 
-        return _cached!;
+        return _cached;
     }
 
     private AlbumStatusCard GetStatusCard(int albumId, bool reset = false)
@@ -261,24 +241,89 @@ public class TelegramReplier(
         return card;
     }
 
-    private static bool IsStartStage(string stage) =>
-        stage.StartsWith("🤖 AI is reading", StringComparison.Ordinal);
+    private static bool IsStartStage(string stage)
+    {
+        return stage.StartsWith("🤖 AI is reading", StringComparison.Ordinal);
+    }
 
-    private static InlineKeyboardMarkup BuildAlbumMarkup(int albumId) => new([
-        [
-            InlineKeyboardButton.WithCallbackData("🔄 Retry", $"retry:{albumId}"),
-            InlineKeyboardButton.WithCallbackData("📋 Logs", $"logs:{albumId}")
-        ]
-    ]);
+    private static InlineKeyboardMarkup BuildAlbumMarkup(int albumId)
+    {
+        return new InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton.WithCallbackData("🔄 Retry", $"retry:{albumId}"),
+                InlineKeyboardButton.WithCallbackData("📋 Logs", $"logs:{albumId}")
+            ]
+        ]);
+    }
+
+    private async Task SaveMetadata(DashboardMetadata dm)
+    {
+        _cached = dm;
+        var json = JsonSerializer.Serialize(dm, s_jsonOptions);
+        await File.WriteAllTextAsync(MetadataPath, json);
+    }
+
+    private async Task SafeDeleteMessage(long chatId, int messageId)
+    {
+        try
+        {
+            await bot.DeleteMessage(chatId, messageId);
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task<TimeSpan?> GetTraceDuration(int albumId)
+    {
+        var traceDir = workingDirectory.GetAlbumDirectory(albumId);
+        var tracePath = Path.Combine(traceDir, "traces.log");
+        if (!File.Exists(tracePath))
+        {
+            return null;
+        }
+
+        var lines = await File.ReadAllLinesAsync(tracePath);
+        if (lines.Length < 2)
+        {
+            return null;
+        }
+
+        var first = ParseTimestamp(lines[0]);
+        var last = ParseTimestamp(lines[^1]);
+        if (first is null || last is null)
+        {
+            return null;
+        }
+
+        return last.Value - first.Value;
+    }
+
+    private static DateTime? ParseTimestamp(string line)
+    {
+        var match = s_timestampRegex.Match(line);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        if (DateTime.TryParseExact(match.Value, "yyyy-MM-dd HH:mm:ss.fff",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+        {
+            return dt;
+        }
+
+        return null;
+    }
 
     private sealed class AlbumStatusCard(int albumId)
     {
         private readonly DateTime _startedAt = DateTime.Now;
-        private string _current = "Queued";
-        private string _summary = "⬜";
+        private string _current = "";
         private string _pdf = "⬜";
         private string _publish = "⬜";
         private int _queueDepth;
+        private string _summary = "⬜";
 
         public void Apply(string stage, int queueDepth)
         {
@@ -287,19 +332,10 @@ public class TelegramReplier(
 
             if (stage.StartsWith("🤖", StringComparison.Ordinal))
             {
-                _summary = stage.Contains("done", StringComparison.OrdinalIgnoreCase) ? "✅" : "⏳";
-                if (stage.StartsWith("🤖 AI is reading", StringComparison.Ordinal))
-                {
-                    _pdf = "⬜";
-                    _publish = "⬜";
-                }
+                _summary = "⏳";
             }
-            else if (stage.StartsWith("📄", StringComparison.Ordinal))
-            {
-                _summary = "✅";
-                _pdf = "⏳";
-            }
-            else if (stage.StartsWith("✂️", StringComparison.Ordinal))
+            else if (stage.StartsWith("📄", StringComparison.Ordinal) ||
+                     stage.StartsWith("✂️", StringComparison.Ordinal))
             {
                 _summary = "✅";
                 _pdf = "⏳";
@@ -338,13 +374,16 @@ public class TelegramReplier(
             return string.Join("\n", lines);
         }
 
-        private static string FormatStage(string stage) => stage switch
+        private static string FormatStage(string stage)
         {
-            var s when s.StartsWith("📄", StringComparison.Ordinal) => "📄 Creating PDF..",
-            var s when s.StartsWith("📤", StringComparison.Ordinal) => "📤 Publishing files..",
-            var s when s.StartsWith("✂️", StringComparison.Ordinal) => "📄 Creating PDF..",
-            _ => stage.Replace(" ..", "..", StringComparison.Ordinal)
-        };
+            return stage switch
+            {
+                var s when s.StartsWith("📄", StringComparison.Ordinal) || s.StartsWith("✂️", StringComparison.Ordinal)
+                    => "📄 Creating PDF..",
+                var s when s.StartsWith("📤", StringComparison.Ordinal) => "📤 Publishing files..",
+                _ => stage.Replace(" ..", "..", StringComparison.Ordinal)
+            };
+        }
 
         private static string FormatDuration(TimeSpan duration)
         {
@@ -355,65 +394,5 @@ public class TelegramReplier(
 
             return $"{duration.Seconds}s";
         }
-    }
-
-    private async Task SaveMetadata(DashboardMetadata dm)
-    {
-        _cached = dm;
-        var json = JsonSerializer.Serialize(dm, s_jsonOptions);
-        await File.WriteAllTextAsync(MetadataPath, json);
-    }
-
-    private async Task SafeDeleteMessage(long chatId, int messageId)
-    {
-        try
-        {
-            await bot.DeleteMessage(chatId, messageId);
-        }
-        catch
-        {
-        }
-    }
-
-    private async Task<TimeSpan?> GetTraceDuration(int albumId)
-    {
-        var traceDir = workingDirectory.RequireWorkingDirectory(albumId);
-        var tracePath = Path.Combine(traceDir, "traces.log");
-        if (!File.Exists(tracePath))
-        {
-            return null;
-        }
-
-        var lines = await File.ReadAllLinesAsync(tracePath);
-        if (lines.Length < 2)
-        {
-            return null;
-        }
-
-        var first = ParseTimestamp(lines[0]);
-        var last = ParseTimestamp(lines[^1]);
-        if (first is null || last is null)
-        {
-            return null;
-        }
-
-        return last.Value - first.Value;
-    }
-
-    private static DateTime? ParseTimestamp(string line)
-    {
-        var match = s_timestampRegex.Match(line);
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        if (DateTime.TryParseExact(match.Value, "yyyy-MM-dd HH:mm:ss.fff",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-        {
-            return dt;
-        }
-
-        return null;
     }
 }

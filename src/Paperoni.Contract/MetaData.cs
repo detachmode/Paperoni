@@ -8,4 +8,6 @@ public class MetaData
     public long ChatId { get; set; }
     public int? ReplyMessageId { get; set; }
     public List<int> AlbumMessageIds { get; set; } = [];
+    public bool KeepOriginal { get; set; }
+    public Dictionary<int, PageOptions> Pages { get; set; } = [];
 }

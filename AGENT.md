@@ -15,10 +15,11 @@ Paperoni is built for **self-hosters and single-user setups** (e.g., a home serv
 
 ### 1. Small Memory Footprint
 
-The long-lived daemon process must stay lightweight while idle and under normal use.
+The long-lived process should stay lightweight while idle and under normal use.
 
-- Heavy, memory-intensive work—Roslyn `.csx` pipeline script compilation, OpenCV image processing, and QuestPDF rendering—runs in **short-lived worker subprocesses** (`--validate-script`, `--process-album`) so memory is reclaimed by the OS as soon as a job completes.
-- Do not pull heavy assemblies, unbounded in-memory caches, or large image buffers into the long-lived daemon process.
+- Container runtime uses workstation GC (`DOTNET_gcServer=0`), `DOTNET_GCConserveMemory=9`, and `MALLOC_ARENA_MAX=2` to limit glibc native arena retention.
+- After each album finishes processing, `AlbumProcessor` compacts the LOH, runs an aggressive full GC, and calls `malloc_trim(0)` on Linux to return native OpenCV/QuestPDF scratch memory to the OS.
+- Avoid unbounded in-memory caches or retaining large image buffers across albums.
 
 ### 2. Fast Startup Time for the Web App
 
@@ -46,7 +47,7 @@ Handle interactive, latency-sensitive UX in the browser instead of adding server
 
 ## Repository Overview
 
-- `src/Paperoni` — Entrypoint, daemon host, worker subprocess dispatch, configuration, and `defaultPipeline.csx`.
+- `src/Paperoni` — Entrypoint, host wiring, configuration, and `defaultPipeline.csx`.
 - `src/Paperoni.Web` — Embedded ASP.NET Core HTTP server (`Features/`) and React/Vite frontend (`Client/`).
 - `src/Paperoni.AlbumProcessing` — Queue consumer, worker execution, working directory management, file publishing, and document library.
 - `src/Paperoni.Ai` — OpenAI-compatible vision extraction, `.csx` pipeline script execution, and Ask AI chat.

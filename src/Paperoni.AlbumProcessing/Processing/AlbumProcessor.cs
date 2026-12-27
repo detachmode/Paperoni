@@ -1,12 +1,14 @@
+using System.Runtime;
+using System.Runtime.InteropServices;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 
 namespace Paperoni.AlbumProcessing.Processing;
 
-internal sealed class AlbumProcessor(
+internal sealed partial class AlbumProcessor(
     AlbumQueue queue,
     WorkingDirectory workingDirectory,
-    IAlbumWorkRunner workRunner,
+    InProcessAlbumWorkRunner workRunner,
     AlbumIdAccessor albumIdAccessor,
     ILogger<AlbumProcessor> logger) : BackgroundService
 {
@@ -52,10 +54,31 @@ internal sealed class AlbumProcessor(
                     }
 
                     queue.Complete(item.AlbumId);
+                    TrimMemory();
                 }
             }
         }
     }
+
+    private static void TrimMemory()
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                _ = malloc_trim(0);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+            }
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "malloc_trim")]
+    private static partial int malloc_trim(nuint pad);
 
     private void RecordOutcome(int id, bool success)
     {

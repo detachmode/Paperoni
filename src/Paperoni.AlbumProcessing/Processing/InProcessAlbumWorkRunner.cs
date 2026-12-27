@@ -16,7 +16,7 @@ internal sealed class InProcessAlbumWorkRunner(
     IAlbumNotifications notifications,
     WorkingDirectory workingDirectory,
     ILogger<InProcessAlbumWorkRunner> logger,
-    AlbumProcessingSettings settings) : IAlbumWorkRunner
+    AlbumProcessingSettings settings)
 {
     public async Task<bool> RunAsync(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken)
     {

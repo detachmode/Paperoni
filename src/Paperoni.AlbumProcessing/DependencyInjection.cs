@@ -22,35 +22,11 @@ public static class DependencyInjection
     {
         return services.GetServices<IHostedService>().OfType<AlbumProcessor>().Single();
     }
-    public static IServiceCollection AddAlbumProcessor(this IServiceCollection collection, IConfiguration configuration)
-    {
-        collection.AddAlbumWorkerServices(configuration);
-        collection.AddAlbumCatalogServices();
-        collection.AddSingleton<IAlbumWorkRunner>(sp => sp.GetRequiredService<InProcessAlbumWorkRunner>());
-        collection.TryAddSingleton(TimeProvider.System);
-        collection.AddHostedService<AlbumProcessor>();
-        collection.AddHostedService<WorkingDirectoryCleanup>();
-
-        return collection;
-    }
-
-    public static IServiceCollection AddDaemonAlbumProcessor(this IServiceCollection collection,
-        IConfiguration configuration)
-    {
-        collection.AddAlbumProcessingSettings(configuration, true);
-        collection.AddAlbumCatalogServices();
-        collection.AddSingleton<IAlbumWorkRunner, SubprocessAlbumWorkRunner>();
-        collection.TryAddSingleton(TimeProvider.System);
-        collection.AddHostedService<AlbumProcessor>();
-        collection.AddHostedService<WorkingDirectoryCleanup>();
-
-        return collection;
-    }
-
-    public static IServiceCollection AddAlbumWorkerServices(this IServiceCollection collection,
+    public static IServiceCollection AddAlbumProcessor(this IServiceCollection collection,
         IConfiguration configuration, bool logConfig = true)
     {
         collection.AddAlbumProcessingSettings(configuration, logConfig);
+        collection.AddAlbumCatalogServices();
         collection.AddSingleton<IScriptLoader, ScriptLoader>();
         collection.AddSingleton<AlbumAiPipeline>();
         collection.AddSingleton<InProcessAlbumWorkRunner>();
@@ -68,6 +44,10 @@ public static class DependencyInjection
             var logger = sp.GetRequiredService<ILogger<FilePublisher>>();
             return new FilePublisher(settings.EffectivePdfOutputPath!, logger);
         });
+
+        collection.TryAddSingleton(TimeProvider.System);
+        collection.AddHostedService<AlbumProcessor>();
+        collection.AddHostedService<WorkingDirectoryCleanup>();
 
         return collection;
     }

@@ -27,7 +27,8 @@ internal sealed class AlbumsEndpoints(
             {
                 DeleteAlbumResult.Busy => Results.Conflict(new
                 {
-                    code = ApiErrorCodes.Busy, error = "Album is currently processing."
+                    code = ApiErrorCodes.Busy,
+                    error = "Album is currently processing."
                 }),
                 DeleteAlbumResult.NotFound => Results.NotFound(),
                 _ => Results.NoContent()

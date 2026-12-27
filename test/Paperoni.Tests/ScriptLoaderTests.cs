@@ -388,7 +388,8 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
             var result = await _loader.LoadAsync(path);
             var record = new Dictionary<string, object>
             {
-                ["Title"] = "2025-06-05 Auto Werkstatt", ["MarkdownBody"] = "Some content"
+                ["Title"] = "2025-06-05 Auto Werkstatt",
+                ["MarkdownBody"] = "Some content"
             };
             var instance = DeserializeToType(record, result.Schema);
             var formatted = result.InvokeFormat(instance);
@@ -598,7 +599,9 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
             var result = await _loader.LoadAsync(path);
             var record = new Dictionary<string, object>
             {
-                ["Title"] = "", ["Importance"] = "invalid", ["Tags"] = new[] { "only-one" }
+                ["Title"] = "",
+                ["Importance"] = "invalid",
+                ["Tags"] = new[] { "only-one" }
             };
             var instance = DeserializeToType(record, result.Schema);
 

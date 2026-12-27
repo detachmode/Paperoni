@@ -42,7 +42,9 @@ public class WorkingDirectoryCleanupSteps
     {
         _settings = new AlbumProcessingSettings
         {
-            WorkingDirectoryRetentionDays = days, MarkdownOutputPath = "/tmp", PdfOutputPath = "/tmp"
+            WorkingDirectoryRetentionDays = days,
+            MarkdownOutputPath = "/tmp",
+            PdfOutputPath = "/tmp"
         };
 
         _cleanup = new WorkingDirectoryCleanup(

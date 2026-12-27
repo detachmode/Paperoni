@@ -98,7 +98,8 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
             form = await request.ReadFormAsync(
                 new FormOptions
                 {
-                    MultipartBodyLengthLimit = UploadLimits.MaxImageBytes, ValueCountLimit = int.MaxValue
+                    MultipartBodyLengthLimit = UploadLimits.MaxImageBytes,
+                    ValueCountLimit = int.MaxValue
                 }, ct);
         }
         catch (InvalidDataException)

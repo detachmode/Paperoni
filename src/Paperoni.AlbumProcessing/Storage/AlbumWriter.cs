@@ -98,7 +98,10 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
         {
             var metadata = new MetaData
             {
-                MessageId = id, Date = DateTime.UtcNow, Caption = [caption], KeepOriginal = keepOriginal
+                MessageId = id,
+                Date = DateTime.UtcNow,
+                Caption = [caption],
+                KeepOriginal = keepOriginal
             };
 
             await WritePagesAsync(pages, albumDir, metadata, ct);

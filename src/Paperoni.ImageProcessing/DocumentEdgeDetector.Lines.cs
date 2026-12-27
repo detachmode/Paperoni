@@ -136,9 +136,9 @@ internal static partial class DocumentEdgeDetector
             static IEnumerable<(Side, Side)> Pairs(Side[] near, Side[] far)
             {
                 return from first in near
-                    from second in far
-                    where Math.Abs(first.Slope - second.Slope) <= 0.35
-                    select (first, second);
+                       from second in far
+                       where Math.Abs(first.Slope - second.Slope) <= 0.35
+                       select (first, second);
             }
 
             var vertical = Pairs(left, right);

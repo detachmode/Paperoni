@@ -13,7 +13,7 @@
   <a href="https://github.com/detachmode/Paperoni/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/detachmode/Paperoni"></a>
   <a href="https://github.com/detachmode/Paperoni/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/detachmode/Paperoni/total"></a>
   <a href="https://github.com/detachmode/Paperoni/pkgs/container/paperoni"><img alt="Docker image on GHCR" src="https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker&amp;logoColor=white"></a>
-  <a href="#building-from-source"><img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white"></a>
+  <a href="#building-from-source"><img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&amp;logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -248,7 +248,7 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 
 ## Building from source
 
-Requires the **.NET 10 SDK** and **Node.js 24** (with npm). The .NET build installs frontend dependencies when needed, type-checks the React/TypeScript app, and embeds Vite's production bundle into the binary.
+Requires the **.NET 11 SDK** and **Node.js 24** (with npm). The .NET build installs frontend dependencies when needed, type-checks the React/TypeScript app, and embeds Vite's production bundle into the binary.
 
 ```bash
 dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
@@ -314,7 +314,7 @@ npm test
 
 ## Tech stack
 
-- **.NET 10** Worker Service and embedded ASP.NET Core web server
+- **.NET 11** Worker Service and embedded ASP.NET Core web server
 - **React 19, TypeScript, TanStack Query, Vite, and PDF.js** for the browser app
 - **OpenCvSharp** for page edge detection, perspective warp, and image correction
 - **Microsoft.Extensions.AI** + **OpenAI SDK** for vision extraction and Ask AI tool calling

@@ -143,7 +143,7 @@ public class ValidationTests
     {
         var validator = new ChatDocumentRequestValidator();
 
-        var result = validator.Validate(new ChatDocumentRequest(name, null));
+        var result = validator.Validate(new ChatDocumentRequest(name));
 
         Assert.Equal(expectedValid, result.IsValid);
     }

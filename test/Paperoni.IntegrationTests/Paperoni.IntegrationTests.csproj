@@ -8,13 +8,18 @@
     <ProjectReference Include="../../src/Paperoni/Paperoni.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="Reqnroll" />
+    <PackageReference Include="Reqnroll.xUnit" />
+    <Using Include="Reqnroll" />
+    <Using Include="Paperoni.IntegrationTests.Infrastructure" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
+    <Compile Include="../Shared/FakeChatClient.cs" Link="Shared/FakeChatClient.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../Paperoni.Tests/TestPipeline.csx" Link="TestPipeline.csx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Shared/TestPipeline.csx" Link="TestPipeline.csx" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Images/*.png" Link="Images/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

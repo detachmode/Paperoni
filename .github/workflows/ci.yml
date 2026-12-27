@@ -66,7 +66,7 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npx playwright test
-      - name: Test daemon, workers and recovery
+      - name: Run web and daemon integration scenarios
         env:
           PAPERONI_BROWSER_CLIENT: ${{ runner.os == 'Linux' && format('{0}/src/Paperoni.Web/Client', github.workspace) || '' }}
         run: dotnet test test/Paperoni.IntegrationTests

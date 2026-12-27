@@ -6,6 +6,7 @@
     <Using Include="Microsoft.Extensions.Hosting" />
     <Using Include="Microsoft.Extensions.Logging" />
     <InternalsVisibleTo Include="Paperoni.Tests" />
+    <InternalsVisibleTo Include="Paperoni.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>

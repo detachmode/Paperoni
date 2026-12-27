@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Paperoni.IntegrationTests.Infrastructure;
 using Xunit.Abstractions;
 
 namespace Paperoni.IntegrationTests;

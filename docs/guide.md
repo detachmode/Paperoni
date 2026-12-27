@@ -184,6 +184,7 @@ Vehicle repair invoice for oil change and filter replacement...
 
 ```bash
 dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
+dotnet test test/Paperoni.IntegrationTests
 dotnet run --project src/Paperoni
 ```
 

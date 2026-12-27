@@ -20,7 +20,7 @@ internal sealed class PipelineService(
 
     public async Task<PipelineRunResult> RunAsync(
         int albumId,
-        Action<DebugOutputType, string>? statusCallback = null,
+        Func<DebugOutputType, string, Task>? statusCallback = null,
         CancellationToken stoppingToken = default)
     {
         return await ActivityExtensions.Tracer.TraceAsync<PipelineService, PipelineRunResult>(async scope =>
@@ -79,7 +79,7 @@ internal sealed class PipelineService(
                 try
                 {
                     aiResponse = await AskWithFilesAsync(conversation, chatOptions,
-                        (t, _) =>
+                        async (t, _) =>
                         {
                             if (lastDebugType == t)
                             {
@@ -87,16 +87,20 @@ internal sealed class PipelineService(
                             }
 
                             lastDebugType = t;
-                            switch (t)
+                            var statusMessage = t switch
                             {
-                                case DebugOutputType.Reasoning:
-                                    statusCallback?.Invoke(DebugOutputType.Reasoning,
-                                        isRetry ? $"🤖 AI retry {attempt}/{_maxRetries} — thinking .." : "🤖 AI is thinking ..");
-                                    break;
-                                case DebugOutputType.PartialOutput:
-                                    statusCallback?.Invoke(DebugOutputType.PartialOutput,
-                                        isRetry ? $"🤖 AI retry {attempt}/{_maxRetries} — formulating .." : "🤖 AI is formulating the final output ..");
-                                    break;
+                                DebugOutputType.Reasoning => isRetry
+                                    ? $"🤖 AI retry {attempt}/{_maxRetries} — thinking .."
+                                    : "🤖 AI is thinking ..",
+                                DebugOutputType.PartialOutput => isRetry
+                                    ? $"🤖 AI retry {attempt}/{_maxRetries} — formulating .."
+                                    : "🤖 AI is formulating the final output ..",
+                                _ => null
+                            };
+
+                            if (statusMessage is not null && statusCallback is not null)
+                            {
+                                await statusCallback(t, statusMessage);
                             }
                         }, timeoutCts.Token);
                 }
@@ -151,8 +155,11 @@ internal sealed class PipelineService(
                     if (attempt < _maxRetries)
                     {
                         logger.AiRetryAttempt(attempt + 1, _maxRetries);
-                        statusCallback?.Invoke(DebugOutputType.PartialOutput,
-                            $"🤖 AI retry {attempt + 1}/{_maxRetries} — fixing response ..");
+                        if (statusCallback is not null)
+                        {
+                            await statusCallback(DebugOutputType.PartialOutput,
+                                $"🤖 AI retry {attempt + 1}/{_maxRetries} — fixing response ..");
+                        }
 
                         conversation.Add(new ChatMessage(ChatRole.Assistant, aiResponse));
 
@@ -212,7 +219,7 @@ internal sealed class PipelineService(
     private async Task<string> AskWithFilesAsync(
         List<ChatMessage> conversation,
         ChatOptions chatOptions,
-        Action<DebugOutputType, string>? debugOutput = null,
+        Func<DebugOutputType, string, Task>? debugOutput = null,
         CancellationToken cancellationToken = default)
     {
         var sawFirstChunk = false;
@@ -232,14 +239,18 @@ internal sealed class PipelineService(
 
             if (!sentPartialOutput && !string.IsNullOrWhiteSpace(update.Text))
             {
-                debugOutput?.Invoke(DebugOutputType.PartialOutput, update.Text);
+                if (debugOutput is not null)
+                {
+                    await debugOutput(DebugOutputType.PartialOutput, update.Text);
+                }
+
                 sentPartialOutput = true;
             }
 
             var reasoning = update.Contents.OfType<TextReasoningContent>().FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(reasoning?.Text))
+            if (!string.IsNullOrWhiteSpace(reasoning?.Text) && debugOutput is not null)
             {
-                debugOutput?.Invoke(DebugOutputType.Reasoning, reasoning.Text);
+                await debugOutput(DebugOutputType.Reasoning, reasoning.Text);
             }
 
             if (!sawFirstChunk)

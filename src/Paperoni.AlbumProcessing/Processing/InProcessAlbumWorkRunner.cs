@@ -22,154 +22,222 @@ internal sealed class InProcessAlbumWorkRunner(
     public async Task<bool> RunAsync(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken)
     {
         var albumId = item.MessageId;
-        var sw = Stopwatch.StartNew();
-        var startedAt = DateTime.UtcNow;
-        var albumDir = workingDirectory.GetAlbumDirectory(albumId);
-        var activeStep = AlbumStepId.Ai;
-        double? aiSec = null;
-        double? pdfSec = null;
-        double? pubSec = null;
-
-        void PersistStatus(AlbumStage stage, string message, AlbumStepState aiState, AlbumStepState pdfState, AlbumStepState pubState,
-            string? error = null, DateTime? completedAt = null, double? totalSec = null)
-        {
-            AlbumStatusStore.Write(albumDir, new AlbumStatusReport(
-                Stage: stage,
-                Message: message,
-                StartedAtUtc: startedAt,
-                CompletedAtUtc: completedAt,
-                DurationSeconds: totalSec,
-                Error: error,
-                Steps:
-                [
-                    new AlbumStepStatus(AlbumStepId.Upload, AlbumStepLabels.Uploaded, AlbumStepState.Done),
-                    new AlbumStepStatus(AlbumStepId.Ai, AlbumStepLabels.AiSummary, aiState, aiSec),
-                    new AlbumStepStatus(AlbumStepId.Pdf, AlbumStepLabels.Pdf, pdfState, pdfSec),
-                    new AlbumStepStatus(AlbumStepId.Publish, AlbumStepLabels.Publish, pubState, pubSec)
-                ]));
-        }
+        var progress = new AlbumProgress(workingDirectory.GetAlbumDirectory(albumId));
 
         try
         {
             string? previousName = null;
             if (item.IsRetry)
             {
-                var retryMetaData = await workingDirectory.GetData<MetaData>(albumId, stoppingToken);
-                if (retryMetaData is null)
+                var retry = await PrepareRetryAsync(albumId, stoppingToken);
+                if (!retry.IsValid)
                 {
-                    var errorMessage = $"Unknown AlbumId {albumId} for retry.";
-                    await notifications.ReplyError(albumId, errorMessage);
-                    await notifications.UpdateDashboard(albumId, $"❌ Failed: {errorMessage}", getPendingCount());
+                    await FailAsync(albumId, $"Unknown AlbumId {albumId} for retry.", progress, getPendingCount);
                     return false;
                 }
 
-                var traceDir = workingDirectory.RequireWorkingDirectory(albumId);
-                var tracePath = Path.Combine(traceDir, AlbumFiles.TracesLog);
-                if (File.Exists(tracePath))
-                {
-                    File.Delete(tracePath);
-                }
-
-                var published = await workingDirectory.GetData<PublishedAlbum>(albumId, stoppingToken);
-                previousName = published?.Filename ??
-                    (await workingDirectory.GetData<PipelineResult>(albumId, stoppingToken))?.Filename;
+                previousName = retry.PreviousName;
             }
 
-            logger.AiSummaryStarting();
-            activeStep = AlbumStepId.Ai;
-            PersistStatus(AlbumStage.AiSummary, "AI is reading document...", AlbumStepState.Running, AlbumStepState.Pending, AlbumStepState.Pending);
-            await notifications.UpdateDashboard(albumId, "🤖 AI is reading ..", getPendingCount());
-            var aiSw = Stopwatch.StartNew();
-            var pendingNotification = Task.CompletedTask;
-            var result = await pipeline.RunAsync(albumId,
-                (_, desc) =>
-                {
-                    PersistStatus(AlbumStage.AiSummary, AlbumStatusStore.CleanStageMessage(desc), AlbumStepState.Running, AlbumStepState.Pending, AlbumStepState.Pending);
-                    pendingNotification = pendingNotification.ContinueWith(
-                        _ => notifications.UpdateDashboard(albumId, desc, getPendingCount()),
-                        CancellationToken.None,
-                        TaskContinuationOptions.None,
-                        TaskScheduler.Default).Unwrap();
-                },
-                stoppingToken);
-            await pendingNotification;
-            aiSec = Math.Round(aiSw.Elapsed.TotalSeconds, 2);
-            logger.AiSummaryDone();
-
-            logger.PdfCreationStarting();
-            activeStep = AlbumStepId.Pdf;
-            PersistStatus(AlbumStage.Pdf, "Creating PDF...", AlbumStepState.Done, AlbumStepState.Running, AlbumStepState.Pending);
-            await notifications.UpdateDashboard(albumId, "📄 Creating PDF ..", getPendingCount());
-            var pdfSw = Stopwatch.StartNew();
-            await pdfCreator.CreatePdf(albumId,
-                status =>
-                {
-                    PersistStatus(AlbumStage.Pdf, AlbumStatusStore.CleanStageMessage(status), AlbumStepState.Done, AlbumStepState.Running, AlbumStepState.Pending);
-                    return notifications.UpdateDashboard(albumId, status, getPendingCount());
-                },
-                stoppingToken);
-            pdfSec = Math.Round(pdfSw.Elapsed.TotalSeconds, 2);
-            logger.PdfCreationDone();
-
-            if (previousName is not null)
-            {
-                logger.CleaningOldFiles(previousName);
-                await markdownPublisher.DeletePreviousAsync(previousName, FileExtensions.Markdown, stoppingToken);
-                await pdfPublisher.DeletePreviousAsync(previousName, FileExtensions.Pdf, stoppingToken);
-            }
-
-            logger.PublishingMarkdown();
-            activeStep = AlbumStepId.Publish;
-            PersistStatus(AlbumStage.Publish, "Publishing PDF and Markdown...", AlbumStepState.Done, AlbumStepState.Done, AlbumStepState.Running);
-            await notifications.UpdateDashboard(albumId, $"📤 Publishing..", getPendingCount());
-            var pubSw = Stopwatch.StartNew();
-            await markdownPublisher.PublishStringAsync(result.FormattedContent, result.Filename, stoppingToken);
-            logger.PublishingPdf();
-
-            var workingDir = workingDirectory.RequireWorkingDirectory(albumId);
-            var pdfPath = Path.Combine(workingDir, $"{result.Filename}{FileExtensions.Pdf}");
-            await pdfPublisher.PublishFileAsync(pdfPath, result.Filename, stoppingToken);
-            await workingDirectory.WriteData(albumId, new PublishedAlbum(result.Filename, result.FormattedContent),
-                stoppingToken);
-            pubSec = Math.Round(pubSw.Elapsed.TotalSeconds, 2);
+            var result = await RunAiSummaryAsync(albumId, progress, getPendingCount, stoppingToken);
+            await RunPdfCreationAsync(albumId, progress, getPendingCount, stoppingToken);
+            await PublishAsync(albumId, result, previousName, progress, getPendingCount, stoppingToken);
 
             await notifications.SetReaction(albumId, "👏");
-
-            sw.Stop();
-            var duration = Math.Round(sw.Elapsed.TotalSeconds, 2);
-            var durationText = AlbumStatusStore.FormatDuration(duration);
-            PersistStatus(AlbumStage.Done, $"Done in {durationText}", AlbumStepState.Done, AlbumStepState.Done, AlbumStepState.Done,
-                completedAt: DateTime.UtcNow, totalSec: duration);
-            var testMode = settings.TestMode;
+            var durationText = progress.Complete();
             await notifications.EditReply(albumId,
                 $"""
-                 ✅ Done in {durationText} — Paperoni v{VersionInfo.Version}{(testMode ? " 🧪" : "")}
+                 ✅ Done in {durationText} — Paperoni v{VersionInfo.Version}{(settings.TestMode ? " 🧪" : "")}
 
                  {result.Filename}
                  """);
             logger.AlbumComplete();
             return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            throw;
-        }
-        catch (Exception e)
-        {
-            sw.Stop();
-            var duration = Math.Round(sw.Elapsed.TotalSeconds, 2);
-            PersistStatus(
-                AlbumStage.Failed,
-                e.Message,
-                activeStep == AlbumStepId.Ai ? AlbumStepState.Failed : AlbumStepState.Done,
-                activeStep == AlbumStepId.Pdf ? AlbumStepState.Failed : activeStep == AlbumStepId.Publish ? AlbumStepState.Done : AlbumStepState.Pending,
-                activeStep == AlbumStepId.Publish ? AlbumStepState.Failed : AlbumStepState.Pending,
-                error: e.Message,
-                totalSec: duration);
-            logger.AlbumProcessingError(e, albumId);
-            await notifications.ReplyError(albumId, e.Message);
-            await notifications.UpdateDashboard(albumId, $"❌ Failed: {e.Message}", getPendingCount());
+            logger.AlbumProcessingFailed(e, albumId);
+            await FailAsync(albumId, e.Message, progress, getPendingCount);
             return false;
         }
+    }
+
+    private async Task<(bool IsValid, string? PreviousName)> PrepareRetryAsync(
+        int albumId, CancellationToken stoppingToken)
+    {
+        if (await workingDirectory.GetData<MetaData>(albumId, stoppingToken) is null)
+        {
+            return (false, null);
+        }
+
+        var tracePath = Path.Combine(workingDirectory.RequireWorkingDirectory(albumId), AlbumFiles.TracesLog);
+        File.Delete(tracePath);
+
+        var previousName = (await workingDirectory.GetData<PublishedAlbum>(albumId, stoppingToken))?.Filename
+            ?? (await workingDirectory.GetData<PipelineResult>(albumId, stoppingToken))?.Filename;
+
+        return (true, previousName);
+    }
+
+    private async Task<PipelineRunResult> RunAiSummaryAsync(
+        int albumId, AlbumProgress progress, Func<int> getPendingCount, CancellationToken stoppingToken)
+    {
+        logger.AiSummaryStarting();
+        progress.Start(AlbumStepId.Ai, "AI is reading document...");
+        await notifications.UpdateDashboard(albumId, "🤖 AI is reading ..", getPendingCount());
+
+        var result = await pipeline.RunAsync(albumId,
+            (_, desc) =>
+            {
+                progress.Update(desc);
+                return notifications.UpdateDashboard(albumId, desc, getPendingCount());
+            },
+            stoppingToken);
+
+        progress.CompleteStep();
+        logger.AiSummaryDone();
+        return result;
+    }
+
+    private async Task RunPdfCreationAsync(
+        int albumId, AlbumProgress progress, Func<int> getPendingCount, CancellationToken stoppingToken)
+    {
+        logger.PdfCreationStarting();
+        progress.Start(AlbumStepId.Pdf, "Creating PDF...");
+        await notifications.UpdateDashboard(albumId, "📄 Creating PDF ..", getPendingCount());
+
+        await pdfCreator.CreatePdf(albumId,
+            status =>
+            {
+                progress.Update(status);
+                return notifications.UpdateDashboard(albumId, status, getPendingCount());
+            },
+            stoppingToken);
+
+        progress.CompleteStep();
+        logger.PdfCreationDone();
+    }
+
+    private async Task PublishAsync(
+        int albumId, PipelineRunResult result, string? previousName, AlbumProgress progress,
+        Func<int> getPendingCount, CancellationToken stoppingToken)
+    {
+        if (previousName is not null)
+        {
+            logger.CleaningOldFiles(previousName);
+            await markdownPublisher.DeletePreviousAsync(previousName, FileExtensions.Markdown, stoppingToken);
+            await pdfPublisher.DeletePreviousAsync(previousName, FileExtensions.Pdf, stoppingToken);
+        }
+
+        logger.PublishingMarkdown();
+        progress.Start(AlbumStepId.Publish, "Publishing PDF and Markdown...");
+        await notifications.UpdateDashboard(albumId, "📤 Publishing..", getPendingCount());
+
+        await markdownPublisher.PublishStringAsync(result.FormattedContent, result.Filename, stoppingToken);
+
+        logger.PublishingPdf();
+        var pdfPath = Path.Combine(workingDirectory.RequireWorkingDirectory(albumId), $"{result.Filename}{FileExtensions.Pdf}");
+        await pdfPublisher.PublishFileAsync(pdfPath, result.Filename, stoppingToken);
+        await workingDirectory.WriteData(albumId, new PublishedAlbum(result.Filename, result.FormattedContent), stoppingToken);
+
+        progress.CompleteStep();
+    }
+
+    private async Task FailAsync(
+        int albumId, string errorMessage, AlbumProgress progress, Func<int> getPendingCount)
+    {
+        progress.Fail(errorMessage);
+        await notifications.ReplyError(albumId, errorMessage);
+        await notifications.UpdateDashboard(albumId, $"❌ Failed: {errorMessage}", getPendingCount());
+    }
+
+    private sealed class AlbumProgress(string albumDir)
+    {
+        private readonly DateTime _startedAtUtc = DateTime.UtcNow;
+        private readonly Stopwatch _totalSw = Stopwatch.StartNew();
+        private readonly Stopwatch _stepSw = new();
+        private readonly Dictionary<AlbumStepId, double> _durations = [];
+        private AlbumStepId? _activeStep;
+
+        public void Start(AlbumStepId step, string message)
+        {
+            _activeStep = step;
+            _stepSw.Restart();
+            Persist(ToStage(step), message);
+        }
+
+        public void Update(string rawMessage)
+        {
+            if (_activeStep is { } step)
+            {
+                Persist(ToStage(step), AlbumStatusStore.CleanStageMessage(rawMessage));
+            }
+        }
+
+        public void CompleteStep()
+        {
+            if (_activeStep is { } step)
+            {
+                _stepSw.Stop();
+                _durations[step] = Math.Round(_stepSw.Elapsed.TotalSeconds, 2);
+            }
+        }
+
+        public string Complete()
+        {
+            _totalSw.Stop();
+            var duration = Math.Round(_totalSw.Elapsed.TotalSeconds, 2);
+            var durationText = AlbumStatusStore.FormatDuration(duration);
+            Persist(AlbumStage.Done, $"Done in {durationText}", completedAt: DateTime.UtcNow, totalSec: duration);
+            return durationText;
+        }
+
+        public void Fail(string error)
+        {
+            _totalSw.Stop();
+            var duration = Math.Round(_totalSw.Elapsed.TotalSeconds, 2);
+            Persist(AlbumStage.Failed, error, error: error, totalSec: duration);
+        }
+
+        private void Persist(AlbumStage stage, string message, string? error = null,
+            DateTime? completedAt = null, double? totalSec = null)
+        {
+            AlbumStatusStore.Write(albumDir, new AlbumStatusReport(
+                Stage: stage,
+                Message: message,
+                StartedAtUtc: _startedAtUtc,
+                CompletedAtUtc: completedAt,
+                DurationSeconds: totalSec,
+                Error: error,
+                Steps:
+                [
+                    new AlbumStepStatus(AlbumStepId.Upload, AlbumStepLabels.Uploaded, AlbumStepState.Done),
+                    BuildStep(AlbumStepId.Ai, AlbumStepLabels.AiSummary, stage),
+                    BuildStep(AlbumStepId.Pdf, AlbumStepLabels.Pdf, stage),
+                    BuildStep(AlbumStepId.Publish, AlbumStepLabels.Publish, stage)
+                ]));
+        }
+
+        private AlbumStepStatus BuildStep(AlbumStepId step, string label, AlbumStage stage)
+        {
+            var state = stage switch
+            {
+                AlbumStage.Done => AlbumStepState.Done,
+                _ when _activeStep is null => AlbumStepState.Pending,
+                _ when step < _activeStep => AlbumStepState.Done,
+                _ when step == _activeStep => stage == AlbumStage.Failed ? AlbumStepState.Failed : AlbumStepState.Running,
+                _ => AlbumStepState.Pending
+            };
+
+            return new AlbumStepStatus(step, label, state, _durations.TryGetValue(step, out var sec) ? sec : null);
+        }
+
+        private static AlbumStage ToStage(AlbumStepId step) => step switch
+        {
+            AlbumStepId.Ai => AlbumStage.AiSummary,
+            AlbumStepId.Pdf => AlbumStage.Pdf,
+            AlbumStepId.Publish => AlbumStage.Publish,
+            _ => throw new ArgumentOutOfRangeException(nameof(step), step, null)
+        };
     }
 }

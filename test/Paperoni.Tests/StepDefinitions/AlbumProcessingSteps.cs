@@ -167,6 +167,8 @@ public class AlbumProcessingSteps
         _output.WriteLine($"Test output directory: {_tempBase}");
         _output.WriteLine($"Test output: {_outputDir}");
 
+        var workingDirectory = new WorkingDirectory { PaperoniWorkingDirectory = _tempBase };
+
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
             .Enrich.FromLogContext()
@@ -175,13 +177,14 @@ public class AlbumProcessingSteps
                 outputTemplate:
                 "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff}] [{Level:u3}] [AlbumId={AlbumId}] {Message:lj}{NewLine}{Exception}",
                 shared: true)
+            .WriteTo.Sink(new AlbumLogSink(workingDirectory))
             .CreateLogger();
 
         _fakeChatClient = new FakeChatClient();
 
         var services = new ServiceCollection();
         services.AddSingleton(_queue);
-        services.AddSingleton<WorkingDirectory>(_ => new WorkingDirectory { PaperoniWorkingDirectory = _tempBase });
+        services.AddSingleton(workingDirectory);
         services.AddSingleton<AlbumIdAccessor>();
         services.AddSingleton<IAlbumNotifications>(_telegram);
         services.AddAiService(config);

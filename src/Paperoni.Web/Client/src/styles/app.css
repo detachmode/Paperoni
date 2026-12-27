@@ -987,10 +987,15 @@ h1 {
 }
 
 .step-mark {
-    width: 7px;
-    height: 7px;
+    position: relative;
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    margin-top: 4px;
     border-radius: 50%;
-    border: 1.5px solid currentColor;
+    border: 2px solid var(--rule-strong);
+    background: var(--panel);
+    box-shadow: 0 0 0 3px var(--panel);
     flex: none;
 }
 
@@ -1008,6 +1013,11 @@ h1 {
 .diag-step[data-state="failed"] .step-mark {
     background: var(--accent);
     border-color: var(--accent);
+}
+
+.diag-step[data-state="skipped"] .step-mark {
+    border-color: var(--muted);
+    opacity: 0.65;
 }
 
 .actions {
@@ -2900,33 +2910,65 @@ h1 {
 
 .diag-steps {
     list-style: none;
-    margin: 0;
+    margin: 4px 0 0;
     padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
 }
 
 .diag-step {
-    background: var(--bg);
-    border: 1px solid var(--rule);
-    border-radius: 9px;
-    padding: 9px 10px;
+    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 14px;
 }
 
-.diag-step-top {
+.diag-step:last-child {
+    padding-bottom: 0;
+}
+
+.diag-step:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 9px;
+    bottom: -9px;
+    width: 2px;
+    background: var(--rule);
+}
+
+.diag-step[data-state="done"]:not(:last-child)::before {
+    background: color-mix(in srgb, var(--ok) 45%, var(--rule));
+}
+
+.diag-step-body {
+    flex: 1;
+    min-width: 0;
     display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    flex-wrap: wrap;
+}
+
+.diag-step-body strong {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 18px;
+    color: var(--text);
+}
+
+.diag-step[data-state="pending"] .diag-step-body strong,
+.diag-step[data-state="skipped"] .diag-step-body strong {
+    color: var(--muted);
+    font-weight: 500;
 }
 
 .diag-step-meta {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 11.5px;
+    line-height: 18px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
 }

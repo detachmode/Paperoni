@@ -4,9 +4,7 @@ using Paperoni.Contract;
 
 namespace Paperoni.Diagnostics;
 
-internal sealed class LogRetriever(
-    WorkingDirectory workingDirectory,
-    DiagnosticsSettings settings) : ILogRetriever
+internal sealed class LogRetriever(WorkingDirectory workingDirectory) : ILogRetriever
 {
     private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff";
     private const string TimeOnlyFormat = "HH:mm:ss.fff";
@@ -17,44 +15,22 @@ internal sealed class LogRetriever(
 
     public string GetLogContent(int albumId)
     {
-        var logDir = settings.LogPath;
-
+        var albumDir = workingDirectory.GetAlbumDirectory(albumId);
         var logEntries = new List<(DateTime Timestamp, string Line)>();
         var traceEntries = new List<(DateTime Timestamp, string Line)>();
 
-        // 1. Collect log lines from paperoni*.log files (max 30)
-        if (Directory.Exists(logDir))
+        // 1. Collect per-album log lines from album.log (max 30)
+        var albumLogPath = Path.Combine(albumDir, AlbumFiles.AlbumLog);
+        if (File.Exists(albumLogPath))
         {
-            foreach (var file in Directory.EnumerateFiles(logDir, "paperoni*.log").OrderByDescending(f => f))
+            foreach (var line in ReadLinesShared(albumLogPath).Reverse().Take(30))
             {
-                foreach (var line in ReadLinesShared(file).Reverse())
-                {
-                    if (!MatchesAlbum(line, albumId.ToString()))
-                    {
-                        continue;
-                    }
-
-                    if (line.Contains("[DBG]", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    logEntries.Add(ParseAndReconstructLogLine(line));
-                    if (logEntries.Count >= 30)
-                    {
-                        break;
-                    }
-                }
-
-                if (logEntries.Count >= 30)
-                {
-                    break;
-                }
+                logEntries.Add(ParseAndReconstructLogLine(line));
             }
         }
 
         // 2. Collect trace lines from traces.log (max 20)
-        var tracePath = Path.Combine(workingDirectory.GetAlbumDirectory(albumId), "traces.log");
+        var tracePath = Path.Combine(albumDir, AlbumFiles.TracesLog);
         if (File.Exists(tracePath))
         {
             foreach (var line in ReadLinesShared(tracePath).Reverse().Take(20))
@@ -82,15 +58,6 @@ internal sealed class LogRetriever(
         lines.AddRange(allEntries.Select(e => e.Line));
 
         return string.Join("\n", lines);
-    }
-
-    private static bool MatchesAlbum(string line, string albumId)
-    {
-        return line.Contains("album " + albumId, StringComparison.OrdinalIgnoreCase) ||
-               line.Contains("message " + albumId, StringComparison.OrdinalIgnoreCase) ||
-               line.Contains("AlbumId=" + albumId, StringComparison.Ordinal) ||
-               line.Contains(albumId + ".jpg", StringComparison.OrdinalIgnoreCase) ||
-               line.Contains(albumId + ".pdf", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> ReadLinesShared(string path)

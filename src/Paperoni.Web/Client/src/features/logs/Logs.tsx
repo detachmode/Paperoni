@@ -162,15 +162,15 @@ export function Logs({
                     <ol className="diag-steps">
                         {report.steps.map((step, i) => (
                             <li key={i} className="diag-step" data-state={step.state}>
-                                <div className="diag-step-top">
-                                    <span className="step-mark" aria-hidden="true"/>
+                                <span className="step-mark" aria-hidden="true"/>
+                                <div className="diag-step-body">
                                     <strong>{step.label}</strong>
+                                    <span className="diag-step-meta">
+                                        {[translateStepState(step.state), formatDuration(step.durationSeconds)]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                    </span>
                                 </div>
-                                <span className="diag-step-meta">
-                  {[translateStepState(step.state), formatDuration(step.durationSeconds)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                </span>
                             </li>
                         ))}
                     </ol>

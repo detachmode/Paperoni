@@ -276,7 +276,7 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 
 1. Download the [latest release](https://github.com/detachmode/Paperoni/releases/latest) for Windows (`x64`), Linux
    (`x64` / `arm64`), or macOS (`x64` / `arm64`).
-2. Install the **ASP.NET Core 10 runtime** and extract the archive.
+2. Install the **ASP.NET Core 11 runtime** and extract the archive.
 3. Edit `appsettings.json` to configure `Ai` (`Endpoint`, `Model`, and optional `ApiKey`) and `AlbumProcessing`
    (`MarkdownOutputPath` and `PdfOutputPath`).
 4. Optional: put Poppler's `pdftoppm` on your `PATH` to generate thumbnail previews for older PDFs in the library (the

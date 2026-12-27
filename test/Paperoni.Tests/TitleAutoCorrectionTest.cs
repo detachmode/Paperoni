@@ -5,13 +5,16 @@ namespace Paperoni.Tests;
 public class TitleAutoCorrectionTest
 {
     [Theory]
-    [InlineData("2024-05-02 Some Text", "2024-05-02 Some Text")]
-    [InlineData("NoDate Some Text", "2026-01-01 NoDate Some Text")]
-    [InlineData("2999-05-02 Some Text", "2026-01-01 Some Text")]
-    public void AutoFixDate_CorrectsFutureDates(string title, string expected)
+    [InlineData("2024-05-02", "2024-05-02")]
+    [InlineData(" 2026-01-01 ", "2026-01-01")]
+    [InlineData("2999-05-02", "2026-01-01")]
+    [InlineData("invalid", "2026-01-01")]
+    [InlineData("", "2026-01-01")]
+    [InlineData(null, "2026-01-01")]
+    public void ResolveDate_ReturnsValidNonFutureDateOrToday(string? date, string expected)
     {
         var now = DateTime.Parse("2026-01-01");
-        var result = MarkdownHelper.AutoFixDate(title, now);
+        var result = MarkdownHelper.ResolveDate(date, now);
         Assert.Equal(expected, result);
     }
 

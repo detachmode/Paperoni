@@ -112,11 +112,8 @@ void Validate(AiResponse response, ValidationContext context)
 
 string GetFilename(AiResponse response)
 {
-    var date = string.IsNullOrWhiteSpace(response.DocumentDate)
-        ? CurrentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-        : response.DocumentDate.Trim();
-    var title = $"{date} {GetArea(response.Area)} {response.Title.Trim()}";
-    return MarkdownHelper.SanitizeFilename(MarkdownHelper.AutoFixDate(title, CurrentDate));
+    var date = MarkdownHelper.ResolveDate(response.DocumentDate, CurrentDate);
+    return MarkdownHelper.SanitizeFilename($"{date} {GetArea(response.Area)} {response.Title.Trim()}");
 }
 
 string YamlQuote(string value) =>

@@ -70,13 +70,6 @@ public sealed class WebProcessingSteps(WebFixture web)
         Assert.Equal("Manual", artifact.RootElement.GetProperty("finalStrategy").GetString());
     }
 
-    [Then("the page previews are identical")]
-    public async Task IdenticalAsync()
-    {
-        Assert.Equal(await web.Client.GetByteArrayAsync(web.AlbumUrl + "/pages/1"),
-            await web.Client.GetByteArrayAsync(web.AlbumUrl + "/pages/2"));
-    }
-
     [Given("a queued two-page upload")]
     public async Task TwoPagesAsync()
     {
@@ -91,7 +84,9 @@ public sealed class WebProcessingSteps(WebFixture web)
     [Then("the queued album cannot be retried or downloaded yet")]
     public async Task QueuedAsync()
     {
-        Assert.Equal(HttpStatusCode.Conflict, (await web.Client.PostAsync(web.AlbumUrl + "/redo?skipCrop=true", null)).StatusCode);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
+        Assert.Equal(HttpStatusCode.Conflict, (await web.Client.PutAsync(web.AlbumUrl, form)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await web.Client.GetAsync(web.AlbumUrl + "/pdf")).StatusCode);
     }
 
@@ -129,34 +124,15 @@ public sealed class WebProcessingSteps(WebFixture web)
         Assert.Contains("paperoni-theme", await web.Client.GetStringAsync("/theme.js"));
     }
 
-    [When("I retry with cropping disabled")]
-    public Task WithoutCropAsync() => RetryAsync(true);
-
-    [When("I retry with the configured crop mode")]
-    public Task WithCropAsync() => RetryAsync(false);
-
-    private async Task RetryAsync(bool skip)
-    {
-        using var redo = await web.Client.PostAsync(web.AlbumUrl + "/redo?skipCrop=" + skip, null);
-        Assert.Equal(HttpStatusCode.Accepted, redo.StatusCode);
-        await web.WaitForStatusAsync(web.AlbumId, "Ready");
-    }
-
-    [Then("the crop mode is {string}")]
-    public async Task CheckCropAsync(string expected)
-    {
-        var decision = await File.ReadAllTextAsync(Path.Combine(web.Root.FullName, web.AlbumId.ToString(), "1001.cropDecision.json"));
-        using var json = JsonDocument.Parse(decision);
-        Assert.Equal(expected, json.RootElement.GetProperty("mode").GetString());
-    }
-
     [When("a subsequent retry fails")]
     public async Task FailureAsync()
     {
         _markdown = await web.Client.GetStringAsync(web.AlbumUrl + "/md?download=true");
         _pdf = await web.Client.GetByteArrayAsync(web.AlbumUrl + "/pdf");
         web.Ai.ShouldThrow = true;
-        Assert.Equal(HttpStatusCode.Accepted, (await web.Client.PostAsync(web.AlbumUrl + "/redo?skipCrop=false", null)).StatusCode);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
+        Assert.Equal(HttpStatusCode.Accepted, (await web.Client.PutAsync(web.AlbumUrl, form)).StatusCode);
         await web.WaitForStatusAsync(web.AlbumId, "Failed");
     }
 

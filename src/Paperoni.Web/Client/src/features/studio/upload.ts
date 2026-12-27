@@ -662,11 +662,19 @@ function move(to: number) {
   syncEditorPage()
 }
 
-async function renderRotatedPreview(originalUrl: string, degrees: number) {
+const MAX_ROTATED_PREVIEW_SIDE = 1600
+const MAX_ROTATED_UPLOAD_SIDE = 3200
+
+async function renderRotatedBlob(
+  originalUrl: string,
+  degrees: number,
+  maxSide: number,
+  mimeType = 'image/jpeg',
+  quality = 0.9,
+) {
   const img = new Image()
   img.src = originalUrl
   await img.decode()
-  const maxSide = 1600
   const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
   const w = Math.max(1, Math.round(img.naturalWidth * scale))
   const h = Math.max(1, Math.round(img.naturalHeight * scale))
@@ -678,7 +686,11 @@ async function renderRotatedPreview(originalUrl: string, degrees: number) {
   ctx.translate(canvas.width / 2, canvas.height / 2)
   ctx.rotate((degrees * Math.PI) / 180)
   ctx.drawImage(img, -w / 2, -h / 2, w, h)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType, quality))
+}
+
+async function renderRotatedPreview(originalUrl: string, degrees: number) {
+  const blob = await renderRotatedBlob(originalUrl, degrees, MAX_ROTATED_PREVIEW_SIDE)
   return blob ? URL.createObjectURL(blob) : null
 }
 
@@ -808,10 +820,10 @@ function removePageAt(pos: number) {
   syncEditorPage()
 }
 
-function upload(url: string, body: FormData) {
+function upload(method: 'POST' | 'PUT', url: string, body: FormData) {
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest()
-    request.open('POST', url)
+    request.open(method, url)
     request.setRequestHeader('X-Paperoni', '1')
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {
@@ -871,7 +883,8 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   async function submitAlbum() {
     if (!pages.length || busy || capturing) return
     camera.stop(video)
-    const targetUrl = redoAlbumId !== null ? '/albums/' + redoAlbumId + '/redo' : '/albums'
+    const method = redoAlbumId !== null ? 'PUT' : 'POST'
+    const targetUrl = redoAlbumId !== null ? '/albums/' + redoAlbumId : '/albums'
     showError()
     lock(true)
     progressBar.value = 0
@@ -880,13 +893,23 @@ export function setupUpload(onUploaded: () => Promise<void>) {
 
     try {
       await Promise.all(pages.map((page) => (page.full ? null : detectLocal(page))))
+      const uploadFiles = await Promise.all(
+        pages.map(async (page) => {
+          if (!page.rotation) return { blob: page.file as Blob, ext: fileExtensionFor(page.file.type) }
+          const mimeType = page.file.type === 'image/png' ? 'image/png' : 'image/jpeg'
+          const rotated = await renderRotatedBlob(page.originalUrl, page.rotation, MAX_ROTATED_UPLOAD_SIDE, mimeType, 0.92)
+          if (!rotated) throw new Error('Failed to rotate image')
+          return { blob: rotated, ext: fileExtensionFor(mimeType) }
+        }),
+      )
+
       const body = new FormData()
       const caption = captionInput.value.trim()
       if (caption) body.append('caption', caption)
       if (keepOriginal) body.append('keepOriginal', 'true')
       pages.forEach((page, i) => {
-        body.append('files', page.file, 'page.' + fileExtensionFor(page.file.type))
-        if (page.rotation) body.append('rotate' + i, String(page.rotation))
+        const { blob, ext } = uploadFiles[i]
+        body.append('files', blob, 'page.' + ext)
         if (page.full) body.append('full' + i, 'true')
         else {
           const corners = getActiveCorners(page)
@@ -894,7 +917,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
         }
       })
 
-      await upload(targetUrl, body)
+      await upload(method, targetUrl, body)
     } catch (err) {
       showError(err === 409 ? t('viewer.deleteBusyError') : t('studio.errorUpload'))
       return

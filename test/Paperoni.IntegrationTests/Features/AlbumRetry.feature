@@ -13,14 +13,6 @@ Feature: Album retry
     And the published files for "Original" are gone
 
   @web
-  Scenario: Disabling cropping applies to one run
-    Given a processed two-page upload
-    When I retry with cropping disabled
-    Then the crop mode is "Off"
-    When I retry with the configured crop mode
-    Then the crop mode is "OpenCvOnly"
-
-  @web
   Scenario: A failed retry keeps the previous result accessible
     Given a processed two-page upload
     When a subsequent retry fails
@@ -36,5 +28,5 @@ Feature: Album retry
   @web
   Scenario: Editing a processed album replaces the photos and caption
     Given a processed single-photo upload
-    When I replace it with 21 photos, rotate the first and change the caption
+    When I replace it with 21 photos and change the caption
     Then the updated album has the new caption and page count with only two photos sent to AI

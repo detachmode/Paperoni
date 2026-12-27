@@ -114,15 +114,22 @@ internal sealed class PaperoniFixture(ITestOutputHelper output) : IAsyncDisposab
             var path = Path.Combine(AppContext.BaseDirectory, "Images", image);
             form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(path)), "files", image);
         }
-        form.Add(new StringContent("on"), "skipCrop");
         using var response = await Client.PostAsync("/albums", form);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
 
-    public async Task RedoAsync(int id)
+    public async Task RedoAsync(int id, params string[] images)
     {
-        using var response = await Client.PostAsync($"/albums/{id}/redo?skipCrop=true", null);
+        var files = images.Length > 0 ? images : ["example-doc.png"];
+        using var form = new MultipartFormDataContent();
+        foreach (var image in files)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Images", image);
+            form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(path)), "files", image);
+        }
+
+        using var response = await Client.PutAsync($"/albums/{id}", form);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
     }
 

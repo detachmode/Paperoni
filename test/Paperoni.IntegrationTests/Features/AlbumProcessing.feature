@@ -10,13 +10,11 @@ Feature: Album processing
     And the published Markdown contains "ZX871" and matches the download
 
   @web
-  Scenario: Manual corners affect only their page and a full-page retry bypasses them
+  Scenario: Manual corners affect only their page
     Given a full-page document with no recommended crop
     When I upload two copies and adjust the corners on the second page
     And the queued album is processed
     Then the thumbnail matches the first page and only the second page is cropped
-    When I retry with cropping disabled
-    Then the page previews are identical
 
   @web
   Scenario: The dashboard exposes both downloads and processing details after publication

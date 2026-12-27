@@ -8,7 +8,7 @@ namespace Paperoni.Web.Features.Albums;
 
 internal sealed class AlbumsEndpoints(
     AlbumCatalog catalog,
-    AlbumStore store,
+    AlbumWriter writer,
     ILogger<AlbumsEndpoints> logger)
 {
     public void Map(WebApplication app)
@@ -22,7 +22,7 @@ internal sealed class AlbumsEndpoints(
     {
         try
         {
-            return await store.DeleteAsync(id, ct) switch
+            return await writer.DeleteAsync(id, ct) switch
             {
                 DeleteAlbumResult.Busy => Results.Conflict(new { code = ApiErrorCodes.Busy, error = "Album is currently processing." }),
                 DeleteAlbumResult.NotFound => Results.NotFound(),

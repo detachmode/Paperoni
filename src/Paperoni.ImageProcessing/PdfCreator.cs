@@ -23,7 +23,7 @@ internal sealed class PdfCreator(
     }
 
     public async Task CreatePdf(int messageId, Func<string, Task>? statusCallback = null,
-        CancellationToken cancellationToken = default, bool skipCrop = false)
+        CancellationToken cancellationToken = default)
     {
         await Tracer.TraceAsync<PdfCreator>(async scope =>
         {
@@ -38,11 +38,10 @@ internal sealed class PdfCreator(
             scope.SetTag("imageCount", originalImages.Count);
             scope.SetTag("title", aiResult.Filename);
 
-            var mode = skipCrop ? CroppingMode.Off : croppingOptions.Mode;
             var correctionMode = metadata?.KeepOriginal == true
                 ? ImageCorrectionMode.None
                 : imageProcessingOptions.CorrectionMode;
-            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, mode, correctionMode,
+            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, croppingOptions.Mode, correctionMode,
                 cancellationToken);
 
             var pdfBytes = PdfMerger.MergeToPdf(processedData,

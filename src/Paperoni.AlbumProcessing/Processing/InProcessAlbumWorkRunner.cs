@@ -107,7 +107,7 @@ internal sealed class InProcessAlbumWorkRunner(
                     PersistStatus(AlbumStage.Pdf, AlbumStatusStore.CleanStageMessage(status), AlbumStepState.Done, AlbumStepState.Running, AlbumStepState.Pending);
                     return notifications.UpdateDashboard(albumId, status, getPendingCount());
                 },
-                stoppingToken, item.SkipCrop);
+                stoppingToken);
             pdfSec = Math.Round(pdfSw.Elapsed.TotalSeconds, 2);
             logger.PdfCreationDone();
 

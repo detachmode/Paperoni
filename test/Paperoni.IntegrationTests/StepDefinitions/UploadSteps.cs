@@ -27,7 +27,6 @@ public sealed class UploadSteps(WebFixture web)
             form.Add(new ByteArrayContent(extra), "files", "page.png");
         }
 
-        form.Add(new StringContent("on"), "skipCrop");
         await web.UploadAsync(form);
     }
 
@@ -71,34 +70,6 @@ public sealed class UploadSteps(WebFixture web)
         Assert.True(albums.Single(a => a.GetProperty("id").GetInt32() == web.AlbumId).GetProperty("keepOriginal").GetBoolean());
     }
 
-    [When("I upload a photo rotated by {int} degrees")]
-    public async Task RotateAsync(int degrees)
-    {
-        using var form = new MultipartFormDataContent();
-        form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "rotated.png");
-        form.Add(new StringContent(degrees.ToString()), "rotate0");
-        using var response = await web.Client.PostAsync("/albums", form);
-        _status = response.StatusCode;
-        if (_status == HttpStatusCode.Accepted)
-        {
-            web.AlbumId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        }
-    }
-
-    [Then("the rotation is rejected")]
-    public void InvalidRotation()
-    {
-        Assert.Equal(HttpStatusCode.BadRequest, _status);
-    }
-
-    [Then("the saved photo is rotated")]
-    public async Task RotatedAsync()
-    {
-        Assert.Equal(HttpStatusCode.Accepted, _status);
-        var saved = await web.Client.GetByteArrayAsync(web.AlbumUrl + "/photos/1");
-        Assert.NotEqual(await WebFixture.ImageAsync(), saved);
-    }
-
     [When("I submit a photo with {word} corners")]
     public async Task CornersAsync(string selection)
     {
@@ -114,6 +85,30 @@ public sealed class UploadSteps(WebFixture web)
         var image = await WebFixture.ImageAsync();
         form.Add(new ByteArrayContent(image), "files", "one.png");
         form.Add(new StringContent(corners), "corners0");
+        using var response = await web.Client.PostAsync("/albums", form);
+        _status = response.StatusCode;
+    }
+
+    [When("I submit an invalid upload with (.*)")]
+    public async Task InvalidUploadAsync(string reason)
+    {
+        using var form = new MultipartFormDataContent();
+        switch (reason)
+        {
+            case "no photos":
+                form.Add(new StringContent("Caption without files"), "caption");
+                break;
+            case "an oversize caption":
+                form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
+                form.Add(new StringContent(new string('a', 2001)), "caption");
+                break;
+            case "an invalid image":
+                form.Add(new ByteArrayContent([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), "files", "fake.png");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(reason));
+        }
+
         using var response = await web.Client.PostAsync("/albums", form);
         _status = response.StatusCode;
     }

@@ -59,7 +59,9 @@ public sealed class AccessSteps(WebFixture web)
     public async Task MissingAsync()
     {
         Assert.Equal(HttpStatusCode.NotFound, (await web.Client.GetAsync("/albums/999/pdf")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await web.Client.PostAsync("/albums/999/redo?skipCrop=false", null)).StatusCode);
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
+        Assert.Equal(HttpStatusCode.NotFound, (await web.Client.PutAsync("/albums/999", form)).StatusCode);
     }
 
     [Then("cross-site uploads and library requests are forbidden")]

@@ -1,84 +1,95 @@
-using System.Globalization;
-using FluentValidation;
+using System.Diagnostics;
+using System.Net.Mime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
+using Paperoni.ImageProcessing;
 using Paperoni.Web.Infrastructure;
 
 namespace Paperoni.Web.Features.Upload;
 
-internal sealed class UploadEndpoints(
-    AlbumStore store,
-    IValidator<UploadAlbumRequest> validator)
+internal sealed class UploadEndpoints(AlbumWriter writer)
 {
+    private const int MaxCaptionLength = 2000;
+    private const int ImageHeaderSampleBytes = 12;
+
+    private static class FormFields
+    {
+        public const string Caption = "caption";
+        public const string KeepOriginal = "keepOriginal";
+        public const string FullPrefix = "full";
+        public const string CornersPrefix = "corners";
+        public const string TrueValue = "true";
+    }
+
+    private sealed record RawPageFile(Func<Stream> OpenStream, byte[] Header);
+
+    private sealed record ParsedUpload(
+        string Caption,
+        bool KeepOriginal,
+        IReadOnlyList<UploadedPageInput> Pages);
+
     public void Map(WebApplication app)
     {
         app.MapPost("/albums", UploadAsync);
-        app.MapPost("/albums/{id:int}/redo", RedoAsync);
+        app.MapPut("/albums/{id:int}", ReplaceAsync);
     }
 
     private async Task<IResult> UploadAsync(HttpRequest request, CancellationToken ct)
     {
-        var formRequest = await ReadAlbumFormAsync(request, ct);
-        if (formRequest is null)
+        var (upload, error) = await ReadAndParseUploadAsync(request, ct);
+        if (error is not null)
         {
-            return Results.BadRequest();
+            return error;
         }
 
-        var validation = await validator.ValidateAsync(formRequest, ct);
-        if (!validation.IsValid)
-        {
-            return validation.ToBadRequest();
-        }
-
-        var pages = MapValidatedPages(formRequest.Pages);
-        var id = await store.StageAndPublishAsync(pages, formRequest.Caption, formRequest.KeepOriginal, formRequest.SkipCrop, ct);
-        return id is int albumId ? Results.Accepted(value: new { id = albumId }) : Results.BadRequest();
+        var id = await writer.PublishAsync(upload!.Pages, upload.Caption, upload.KeepOriginal, ct);
+        return Results.Accepted(value: new { id });
     }
 
-    private async Task<IResult> RedoAsync(int id, HttpRequest request, bool? skipCrop, CancellationToken ct)
+    private async Task<IResult> ReplaceAsync(int id, HttpRequest request, CancellationToken ct)
     {
-        var album = await store.ReadAsync(id, ct);
-        if (album is null)
+        var (upload, error) = await ReadAndParseUploadAsync(request, ct);
+        if (error is not null)
         {
-            return Results.NotFound();
+            return error;
         }
 
-        if (!request.HasFormContentType)
-        {
-            return album.HasImages && store.Retry(id, skipCrop ?? false)
-                ? Results.Accepted()
-                : Results.Conflict();
-        }
-
-        var formRequest = await ReadAlbumFormAsync(request, ct);
-        if (formRequest is null)
-        {
-            return Results.BadRequest();
-        }
-
-        var validation = await validator.ValidateAsync(formRequest, ct);
-        if (!validation.IsValid)
-        {
-            return validation.ToBadRequest();
-        }
-
-        var pages = MapValidatedPages(formRequest.Pages);
-        return await store.StageAndReplaceAsync(id, pages, formRequest.Caption, formRequest.KeepOriginal, formRequest.SkipCrop, ct) switch
+        return await writer.ReplaceAsync(id, upload!.Pages, upload.Caption, upload.KeepOriginal, ct) switch
         {
             ReplaceAlbumResult.Accepted => Results.Accepted(value: new { id }),
             ReplaceAlbumResult.Busy => Results.Conflict(),
             ReplaceAlbumResult.NotFound => Results.NotFound(),
-            _ => Results.BadRequest()
+            _ => throw new UnreachableException()
         };
     }
 
-    private static async Task<UploadAlbumRequest?> ReadAlbumFormAsync(HttpRequest request, CancellationToken ct)
+    private static async Task<(ParsedUpload? Upload, IResult? Error)> ReadAndParseUploadAsync(HttpRequest request, CancellationToken ct)
     {
+        var raw = await ReadMultipartAsync(request, ct);
+        if (raw is null)
+        {
+            return (null, Results.BadRequest());
+        }
+
+        var (upload, errors) = ParseUpload(raw.Value.Form, raw.Value.Files);
+        if (errors.Count > 0)
+        {
+            var firstMessage = errors.Values.SelectMany(static m => m).First();
+            return (null, Results.BadRequest(new { error = firstMessage, errors }));
+        }
+
+        return (upload, null);
+    }
+
+    private static async Task<(IFormCollection Form, List<RawPageFile> Files)?> ReadMultipartAsync(HttpRequest request, CancellationToken ct)
+    {
+        var mediaType = request.GetTypedHeaders().ContentType?.MediaType;
         if (!request.HasFormContentType ||
-            request.ContentType?.StartsWith(MediaTypes.MultipartFormData, StringComparison.OrdinalIgnoreCase) != true)
+            !mediaType.HasValue ||
+            !mediaType.Value.Equals(MediaTypeNames.Multipart.FormData, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -103,11 +114,10 @@ internal sealed class UploadEndpoints(
             return null;
         }
 
-        var pages = new List<UploadAlbumPage>(form.Files.Count);
-        for (var i = 0; i < form.Files.Count; i++)
+        var files = new List<RawPageFile>(form.Files.Count);
+        foreach (var file in form.Files)
         {
-            var file = form.Files[i];
-            var headerBuffer = new byte[UploadLimits.ImageHeaderSampleBytes];
+            var headerBuffer = new byte[ImageHeaderSampleBytes];
             int read;
             await using (var stream = file.OpenReadStream())
             {
@@ -115,29 +125,74 @@ internal sealed class UploadEndpoints(
             }
 
             var header = read == headerBuffer.Length ? headerBuffer : headerBuffer[..read];
-            pages.Add(new UploadAlbumPage(
-                file.OpenReadStream,
-                header,
-                form[$"{UploadFormFields.FullPrefix}{i}"] == UploadFormFields.TrueValue,
-                form[$"{UploadFormFields.CornersPrefix}{i}"].ToString(),
-                form[$"{UploadFormFields.RotatePrefix}{i}"].ToString()));
+            files.Add(new RawPageFile(file.OpenReadStream, header));
         }
 
-        return new UploadAlbumRequest(
-            form[UploadFormFields.Caption].ToString(),
-            form[UploadFormFields.KeepOriginal] == UploadFormFields.TrueValue,
-            form[UploadFormFields.SkipCrop] == UploadFormFields.OnValue,
-            pages);
+        return (form, files);
     }
 
-    private static List<UploadedPageInput> MapValidatedPages(IReadOnlyList<UploadAlbumPage> pages) =>
-        pages.Select(p => new UploadedPageInput(
-            p.OpenStream,
-            FileHelpers.DetectImageExtension(p.Header)!,
-            p.Full,
-            p.Corners,
-            string.IsNullOrEmpty(p.RawRotation)
-                ? PageRotation.None
-                : (PageRotation)int.Parse(p.RawRotation, CultureInfo.InvariantCulture)))
-            .ToList();
+    private static (ParsedUpload? Upload, Dictionary<string, string[]> Errors) ParseUpload(
+        IFormCollection form,
+        IReadOnlyList<RawPageFile> files)
+    {
+        var errors = new Dictionary<string, List<string>>();
+        var caption = form[FormFields.Caption].ToString();
+
+        if (caption.Length > MaxCaptionLength)
+        {
+            AddError(errors, nameof(ParsedUpload.Caption), $"Caption must be at most {MaxCaptionLength} characters.");
+        }
+
+        if (files.Count == 0)
+        {
+            AddError(errors, nameof(ParsedUpload.Pages), "At least one photo is required.");
+        }
+
+        var pages = new List<UploadedPageInput>(files.Count);
+        for (var i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+            var extension = FileHelpers.DetectImageExtension(file.Header);
+            if (extension is null)
+            {
+                AddError(errors, $"Pages[{i}].Header", "Unsupported or invalid image file.");
+            }
+
+            var corners = form[$"{FormFields.CornersPrefix}{i}"].ToString();
+            if (!string.IsNullOrEmpty(corners) && !PageCorners.IsValid(corners))
+            {
+                AddError(errors, $"Pages[{i}].Corners", "Invalid crop corners.");
+            }
+
+            if (errors.Count == 0)
+            {
+                pages.Add(new UploadedPageInput(
+                    file.OpenStream,
+                    extension!,
+                    form[$"{FormFields.FullPrefix}{i}"] == FormFields.TrueValue,
+                    corners));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return (null, errors.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToArray()));
+        }
+
+        return (new ParsedUpload(
+            caption,
+            form[FormFields.KeepOriginal] == FormFields.TrueValue,
+            pages), []);
+    }
+
+    private static void AddError(Dictionary<string, List<string>> errors, string key, string message)
+    {
+        if (!errors.TryGetValue(key, out var list))
+        {
+            list = [];
+            errors[key] = list;
+        }
+
+        list.Add(message);
+    }
 }

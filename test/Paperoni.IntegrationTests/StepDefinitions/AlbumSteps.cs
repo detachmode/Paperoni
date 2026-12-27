@@ -24,9 +24,12 @@ public sealed class AlbumSteps(DaemonScenario state)
     [When("I retry the album twice concurrently")]
     public async Task RetryTwiceAsync()
     {
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"));
         async Task<HttpStatusCode> Retry()
         {
-            using var response = await state.App.Client.PostAsync(state.Url + "/redo?skipCrop=true", null);
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent(image), "files", "example-doc.png");
+            using var response = await state.App.Client.PutAsync(state.Url, form);
             return response.StatusCode;
         }
 

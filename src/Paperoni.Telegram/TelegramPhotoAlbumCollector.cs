@@ -86,7 +86,7 @@ internal sealed class TelegramPhotoAlbumCollector(
                 await EnsureRetryMetadata(retryId, message);
             }
 
-            queue.Enqueue(new WorkItem(retryId, true, SkipCrop: true));
+            queue.Enqueue(new WorkItem(retryId, true));
             logger.LogInformation("Retry requested for album {AlbumId}", retryId);
         }
         else if (data == TelegramCallbacks.CloseDiagnostic)
@@ -290,7 +290,7 @@ internal sealed class TelegramPhotoAlbumCollector(
 
         await SaveMetaData(photos, botReply.MessageId);
 
-        queue.Enqueue(new WorkItem(msgId, false, SkipCrop: true));
+        queue.Enqueue(new WorkItem(msgId, false));
     }
 
     private async Task DownloadAlbumFiles(List<TelegramPhotoFile> photos, string downloadFolder)

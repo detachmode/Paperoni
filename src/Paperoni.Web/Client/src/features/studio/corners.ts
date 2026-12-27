@@ -1,5 +1,4 @@
 import {t} from '../../i18n'
-import type {CorrectionMode} from '../../shared/api'
 
 import {type Detection, element as $, type Point, type Preset, type ScanPage} from './scanPage'
 
@@ -49,7 +48,8 @@ export function getActiveCorners(page: ScanPage) {
     return page.detected?.length === 4 ? page.detected : null
 }
 
-function applyAutoLevels(data: Uint8ClampedArray, skipFraction = 0.005) {
+function applyAutoLevels(data: Uint8ClampedArray) {
+    const skipFraction = 0.005
     const count = data.length / 4
     const gray = new Uint8Array(count)
     const hist = new Uint32Array(256)
@@ -90,75 +90,14 @@ function applyAutoLevels(data: Uint8ClampedArray, skipFraction = 0.005) {
     }
 }
 
-function boxBlurHorizontal(src: Float32Array, dst: Float32Array, w: number, h: number, r: number) {
-    const diam = r * 2 + 1
-    for (let y = 0; y < h; y++) {
-        const row = y * w
-        let acc = src[row] * (r + 1)
-        for (let x = 1; x <= r; x++) acc += src[row + Math.min(x, w - 1)]
-        for (let x = 0; x < w; x++) {
-            dst[row + x] = acc / diam
-            const addX = Math.min(x + r + 1, w - 1)
-            const subX = Math.max(x - r, 0)
-            acc += src[row + addX] - src[row + subX]
-        }
-    }
-}
-
-function boxBlurVertical(src: Float32Array, dst: Float32Array, w: number, h: number, r: number) {
-    const diam = r * 2 + 1
-    for (let x = 0; x < w; x++) {
-        let acc = src[x] * (r + 1)
-        for (let y = 1; y <= r; y++) acc += src[Math.min(y, h - 1) * w + x]
-        for (let y = 0; y < h; y++) {
-            dst[y * w + x] = acc / diam
-            const addY = Math.min(y + r + 1, h - 1)
-            const subY = Math.max(y - r, 0)
-            acc += src[addY * w + x] - src[subY * w + x]
-        }
-    }
-}
-
-function applyShadowNormalize(data: Uint8ClampedArray, w: number, h: number) {
-    const count = w * h
-    const gray = new Float32Array(count)
-    for (let i = 0; i < count; i++) {
-        const off = i * 4
-        gray[i] = 0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]
-    }
-    // Match ImageProcessor.ShadowNormalize: Gaussian background division + AutoLevels(0.003).
-    const kernel = Math.max(51, Math.min(301, Math.round(Math.max(w, h) / 18)))
-    const sigma = 0.3 * ((kernel - 1) * 0.5 - 1) + 0.8
-    const radius = Math.max(3, Math.round(sigma / Math.sqrt(3)))
-    const bg = new Float32Array(gray)
-    const tmp = new Float32Array(count)
-    for (let pass = 0; pass < 3; pass++) {
-        boxBlurHorizontal(bg, tmp, w, h, radius)
-        boxBlurVertical(tmp, bg, w, h, radius)
-    }
-    for (let i = 0; i < count; i++) {
-        const v = Math.max(0, Math.min(255, Math.round((gray[i] / (bg[i] + 1)) * 245)))
-        const off = i * 4
-        data[off] = v
-        data[off + 1] = v
-        data[off + 2] = v
-    }
-    applyAutoLevels(data, 0.003)
-}
-
-function applyCorrection(data: Uint8ClampedArray, w: number, h: number, mode: CorrectionMode) {
-    if (mode === 'ShadowNormalized') applyShadowNormalize(data, w, h)
-    else if (mode === 'AutoLevels') applyAutoLevels(data, 0.005)
-}
-
 export async function renderCroppedPreview(
     sourceUrl: string,
     corners: Point[] | null,
-    mode: CorrectionMode,
+    keepOriginal: boolean,
 ) {
     if (!sourceUrl) return null
     const hasCorners = Boolean(corners && corners.length === 4)
-    if (!hasCorners && mode === 'None') return null
+    if (!hasCorners && keepOriginal) return null
     const img = new Image()
     img.src = sourceUrl
     try {
@@ -175,9 +114,9 @@ export async function renderCroppedPreview(
     const ctx = canvas.getContext('2d', {willReadFrequently: true})!
     ctx.drawImage(img, 0, 0, sw, sh)
 
-    if (mode !== 'None') {
+    if (!keepOriginal) {
         const imageData = ctx.getImageData(0, 0, sw, sh)
-        applyCorrection(imageData.data, sw, sh, mode)
+        applyAutoLevels(imageData.data)
         ctx.putImageData(imageData, 0, 0)
     }
 

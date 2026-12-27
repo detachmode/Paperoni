@@ -1,4 +1,4 @@
-import {type Album, client, type Config, type CorrectionMode} from '../../shared/api'
+import {type Album, client, type Config} from '../../shared/api'
 import {formatBytes} from '../../shared/format'
 import {detectLocal, getActiveCorners, presetLabel, renderCroppedPreview, rotatePageCorners, showPage,} from './corners'
 import {setupCamera} from './camera'
@@ -75,20 +75,11 @@ function getDisplayUrl(page: ScanPage) {
     return page.croppedUrl || page.url
 }
 
-function activeCorrectionMode(): CorrectionMode {
-    if (keepOriginal) return 'None'
-    const configured = client.getQueryData<Config>(['config'])?.correctionMode
-    return configured === 'ShadowNormalized' || configured === 'AutoLevels' || configured === 'None'
-        ? configured
-        : 'AutoLevels'
-}
-
 async function refreshCropPreview(page: ScanPage) {
     if (!page) return
     const rev = (page.cropRev = (page.cropRev || 0) + 1)
     const corners = getActiveCorners(page)
-    const mode = activeCorrectionMode()
-    if (!corners && mode === 'None') {
+    if (!corners && keepOriginal) {
         if (page.croppedUrl) {
             URL.revokeObjectURL(page.croppedUrl)
             page.croppedUrl = null
@@ -96,7 +87,7 @@ async function refreshCropPreview(page: ScanPage) {
         }
         return
     }
-    const previewUrl = await renderCroppedPreview(page.url, corners, mode)
+    const previewUrl = await renderCroppedPreview(page.url, corners, keepOriginal)
     if (rev !== page.cropRev || !pages.includes(page)) {
         if (previewUrl) URL.revokeObjectURL(previewUrl)
         return

@@ -34,7 +34,7 @@ A JSON file (`PipelineResult.json`) persisted in the **Working Directory** conta
 The final A4 document combining all processed photos, one per page with 1cm margins. Generated via QuestPDF after the OpenCV correction pipeline.
 
 **Processed Image**:
-A photo that has passed through the OpenCV pipeline: optional perspective warp (from user-confirmed corners) and configurable correction (`AutoLevels`, `ShadowNormalized`, or `None`), encoded for PDF embedding.
+A photo that has passed through the OpenCV pipeline: optional perspective warp (from user-confirmed corners) and grayscale auto-levels correction (skipped when `KeepOriginal` is set), encoded for PDF embedding.
 
 **Telegram Replier**:
 An optional component (active when Telegram is enabled and `MetaData.Telegram` is present) that edits the bot's reply message with progress status and reacts to the source Telegram message.

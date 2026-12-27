@@ -27,9 +27,7 @@ internal sealed class ImageProcessor(
         string workingDirectoryPath, Func<string, Task>? statusCallback = null,
         CancellationToken cancellationToken = default)
     {
-        var correctionMode = metadata?.KeepOriginal == true
-            ? ImageCorrectionMode.None
-            : imageProcessingOptions.CorrectionMode;
+        var keepOriginal = metadata?.KeepOriginal == true;
         var mode = croppingOptions.Mode;
 
         using var workers = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount, 1, 4));
@@ -41,13 +39,13 @@ internal sealed class ImageProcessor(
                 var fileName = Path.GetFileName(imageFile);
                 scope.SetTag("file", fileName);
                 scope.SetTag("croppingMode", mode);
-                scope.SetTag("correctionMode", correctionMode);
+                scope.SetTag("keepOriginal", keepOriginal);
 
                 var pageOptions = GetPageOptions(metadata, imageFile);
                 var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
                 var processed = await AutoCorrectWithRouting(imageData, imageFile, pageOptions, workingDirectoryPath,
                     mode,
-                    correctionMode, cancellationToken);
+                    keepOriginal, cancellationToken);
 
                 scope.SetTag("documentDetected", processed.DocumentDetected);
                 scope.SetTag("cropStrategy", processed.CropStrategy);
@@ -85,7 +83,7 @@ internal sealed class ImageProcessor(
     }
 
     private async Task<ProcessedImageResult> AutoCorrectWithRouting(byte[] imageData, string imageFile,
-        PageOptions? pageOptions, string workingDirectoryPath, CroppingMode mode, ImageCorrectionMode correctionMode,
+        PageOptions? pageOptions, string workingDirectoryPath, CroppingMode mode, bool keepOriginal,
         CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
@@ -105,7 +103,7 @@ internal sealed class ImageProcessor(
         {
             openCv = OpenCvDetectionResult.None("Cropping disabled");
             reason = "Cropping disabled";
-            processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, correctionMode);
+            processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
         }
         else if (pageOptions?.Corners is { Length: > 0 } corners)
         {
@@ -116,19 +114,19 @@ internal sealed class ImageProcessor(
                 var destSize = DocumentEdgeDetector.ComputeDestSize(pixels);
                 if (destSize.Width >= 200 && destSize.Height >= 200)
                 {
-                    processed = ApplyCrop(src, pixels, jpegQuality, correctionMode);
+                    processed = ApplyCrop(src, pixels, jpegQuality, keepOriginal);
                     finalStrategy = CropStrategy.Manual;
                     reason = "Corners selected in album editor";
                 }
                 else
                 {
-                    processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, correctionMode);
+                    processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
                     reason = $"Manual crop too small ({destSize.Width}x{destSize.Height})";
                 }
             }
             else
             {
-                processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, correctionMode);
+                processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
                 reason = "Invalid manual corners";
             }
         }
@@ -138,13 +136,13 @@ internal sealed class ImageProcessor(
             if (openCv.Corners is not null &&
                 (mode == CroppingMode.OpenCvOnly || openCv.Confidence == CropDetectionConfidence.High))
             {
-                processed = ApplyCrop(src, openCv.Corners, jpegQuality, correctionMode);
+                processed = ApplyCrop(src, openCv.Corners, jpegQuality, keepOriginal);
                 finalStrategy = CropStrategy.OpenCv;
                 reason = mode == CroppingMode.OpenCvOnly ? "OpenCV-only mode" : "OpenCV high confidence";
             }
             else
             {
-                processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, correctionMode);
+                processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
                 reason = openCv.Corners is null ? openCv.Reason : $"OpenCV {openCv.Confidence} confidence";
             }
         }
@@ -165,7 +163,7 @@ internal sealed class ImageProcessor(
         };
     }
 
-    private static byte[] ApplyCrop(Mat src, Point2f[] corners, int jpegQuality, ImageCorrectionMode correctionMode)
+    private static byte[] ApplyCrop(Mat src, Point2f[] corners, int jpegQuality, bool keepOriginal)
     {
         var destSize = DocumentEdgeDetector.ComputeDestSize(corners);
         if (destSize.Width < 200 || destSize.Height < 200)
@@ -184,24 +182,24 @@ internal sealed class ImageProcessor(
         using var warped = new Mat();
         Cv2.WarpPerspective(src, warped, transform, destSize);
 
-        return EncodeProcessed(warped, jpegQuality, correctionMode);
+        return EncodeProcessed(warped, jpegQuality, keepOriginal);
     }
 
     private static byte[] EncodeNoCrop(Mat src, byte[] originalBytes, bool wasResized, int jpegQuality,
-        ImageCorrectionMode correctionMode)
+        bool keepOriginal)
     {
-        if (correctionMode == ImageCorrectionMode.None && !wasResized &&
+        if (keepOriginal && !wasResized &&
             FileHelpers.DetectImageExtension(originalBytes) is FileExtensions.Jpg or FileExtensions.Png)
         {
             return originalBytes;
         }
 
-        return EncodeProcessed(src, jpegQuality, correctionMode);
+        return EncodeProcessed(src, jpegQuality, keepOriginal);
     }
 
-    private static byte[] EncodeProcessed(Mat mat, int jpegQuality, ImageCorrectionMode correctionMode)
+    private static byte[] EncodeProcessed(Mat mat, int jpegQuality, bool keepOriginal)
     {
-        if (correctionMode == ImageCorrectionMode.None)
+        if (keepOriginal)
         {
             Cv2.ImEncode(FileExtensions.Jpg, mat, out var originalEncoded,
                 new ImageEncodingParam(ImwriteFlags.JpegQuality, jpegQuality));
@@ -211,21 +209,10 @@ internal sealed class ImageProcessor(
         using var gray = new Mat();
         Cv2.CvtColor(mat, gray, ColorConversionCodes.BGR2GRAY);
 
-        ApplyCorrection(gray, correctionMode);
+        AutoLevels(gray);
         Cv2.ImEncode(FileExtensions.Jpg, gray, out var encoded,
             new ImageEncodingParam(ImwriteFlags.JpegQuality, jpegQuality));
         return encoded;
-    }
-
-    private static void ApplyCorrection(Mat gray, ImageCorrectionMode correctionMode)
-    {
-        if (correctionMode == ImageCorrectionMode.ShadowNormalized)
-        {
-            ShadowNormalize(gray);
-            return;
-        }
-
-        AutoLevels(gray);
     }
 
     private static Mat DecodeNormalized(byte[] imageData, int maxLongSide, out bool wasResized)
@@ -253,22 +240,6 @@ internal sealed class ImageProcessor(
         src.Dispose();
         wasResized = true;
         return resized;
-    }
-
-    private static void ShadowNormalize(Mat gray)
-    {
-        using var background = new Mat();
-        var kernel = MakeOdd(Math.Max(gray.Width, gray.Height) / 18);
-        Cv2.GaussianBlur(gray, background, new Size(kernel, kernel), 0);
-
-        using var gray32 = new Mat();
-        using var background32 = new Mat();
-        gray.ConvertTo(gray32, MatType.CV_32F);
-        background.ConvertTo(background32, MatType.CV_32F);
-        Cv2.Add(background32, Scalar.All(1), background32);
-        Cv2.Divide(gray32, background32, gray32, 245);
-        gray32.ConvertTo(gray, MatType.CV_8U);
-        AutoLevels(gray, 0.003);
     }
 
     private static Point2f[] ToPixelCorners(CropPoint[] normalizedCorners, int width, int height)
@@ -312,8 +283,9 @@ internal sealed class ImageProcessor(
         };
     }
 
-    private static void AutoLevels(Mat gray, double skipFraction = 0.005)
+    private static void AutoLevels(Mat gray)
     {
+        const double skipFraction = 0.005;
         using var hist = new Mat();
         Cv2.CalcHist(new[] { gray }, [0], null, hist, 1, [256], [new[] { 0f, 256f }]);
 
@@ -349,11 +321,5 @@ internal sealed class ImageProcessor(
             var scale = 255.0 / (maxVal - minVal);
             gray.ConvertTo(gray, MatType.CV_8UC1, scale, -minVal * scale);
         }
-    }
-
-    private static int MakeOdd(int value)
-    {
-        value = Math.Clamp(value, 51, 301);
-        return value % 2 == 1 ? value : value + 1;
     }
 }

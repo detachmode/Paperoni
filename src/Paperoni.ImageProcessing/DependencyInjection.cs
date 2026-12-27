@@ -20,7 +20,6 @@ public static class DependencyInjection
         }
 
         cropping.ValidateWithFluentValidation<CroppingOptions, CroppingOptionsValidator>();
-        processing.ValidateWithFluentValidation<ImageProcessingOptions, ImageProcessingOptionsValidator>();
 
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<CroppingOptions>>().Value);
         services.TryAddSingleton(sp =>

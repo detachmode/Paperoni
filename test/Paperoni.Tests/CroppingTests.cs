@@ -11,26 +11,6 @@ namespace Paperoni.Tests;
 public class CroppingTests
 {
     [Fact]
-    public void AddImageProcessing_BindsCorrectionModeFromConfiguration()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ImageProcessing:CorrectionMode"] = "ShadowNormalized"
-            })
-            .Build();
-
-        var services = new ServiceCollection();
-        services.AddSingleton(new WorkingDirectory { PaperoniWorkingDirectory = Path.GetTempPath() });
-        services.AddImageProcessing(config);
-
-        using var sp = services.BuildServiceProvider();
-        var options = sp.GetRequiredService<ImageProcessingOptions>();
-
-        Assert.Equal(ImageCorrectionMode.ShadowNormalized, options.CorrectionMode);
-    }
-
-    [Fact]
     public async Task CreatePdf_UsesAlbumMetadataAndIgnoresGeneratedImages()
     {
         var tempBase = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());

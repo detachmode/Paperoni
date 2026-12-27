@@ -17,12 +17,3 @@ internal sealed class CroppingOptionsValidator : AbstractValidator<CroppingOptio
             .LessThanOrEqualTo(x => x.HighConfidenceThreshold);
     }
 }
-
-internal sealed class ImageProcessingOptionsValidator : AbstractValidator<ImageProcessingOptions>
-{
-    public ImageProcessingOptionsValidator()
-    {
-        RuleFor(x => x.CorrectionMode)
-            .IsInEnum();
-    }
-}

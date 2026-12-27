@@ -26,7 +26,6 @@ services:
       AlbumProcessing__PdfOutputPath: /output/pdf
       AlbumProcessing__TestModeOutputPath: /data/test-output
       AlbumProcessing__WorkingDirectoryRetentionDays: "7"
-      ImageProcessing__CorrectionMode: "AutoLevels"
       PaperoniWorkingDirectory: /data
     extra_hosts:
       - host.docker.internal:host-gateway

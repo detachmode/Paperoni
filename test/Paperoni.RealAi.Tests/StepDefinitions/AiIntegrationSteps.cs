@@ -51,7 +51,11 @@ public class AiIntegrationSteps
     public async Task WhenIAsk(string question)
     {
         await WriteScript(question);
-        var result = await _pipelineService.RunAsync(_albumId, (type, msg) => _output.WriteLine($"[{type}]{msg}"));
+        var result = await _pipelineService.RunAsync(_albumId, (type, msg) =>
+        {
+            _output.WriteLine($"[{type}]{msg}");
+            return Task.CompletedTask;
+        });
         _answer = result.FormattedContent;
     }
 
@@ -70,7 +74,11 @@ public class AiIntegrationSteps
     public async Task WhenIAskWithImages(string question)
     {
         await WriteScript(question);
-        var result = await _pipelineService.RunAsync(_albumId, (type, msg) => _output.WriteLine($"[{type}]{msg}"));
+        var result = await _pipelineService.RunAsync(_albumId, (type, msg) =>
+        {
+            _output.WriteLine($"[{type}]{msg}");
+            return Task.CompletedTask;
+        });
         _answer = result.FormattedContent;
     }
 

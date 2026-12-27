@@ -1,6 +1,6 @@
 namespace Paperoni.AlbumProcessing;
 
-public static partial class Logs
+internal static partial class Logs
 {
     [LoggerMessage(Level = LogLevel.Information, Message = "📥 Processing started (retry: {IsRetry})")]
     public static partial void ProcessingAlbum(this ILogger logger, bool isRetry);

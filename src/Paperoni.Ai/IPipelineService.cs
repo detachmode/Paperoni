@@ -4,6 +4,6 @@ public interface IPipelineService
 {
     Task<PipelineRunResult> RunAsync(
         int albumId,
-        Action<DebugOutputType, string>? statusCallback = null,
+        Func<DebugOutputType, string, Task>? statusCallback = null,
         CancellationToken stoppingToken = default);
 }

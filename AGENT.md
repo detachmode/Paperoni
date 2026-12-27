@@ -1,0 +1,53 @@
+# AGENT.md
+
+Guidance for coding agents working in the Paperoni repository.
+
+See [`CONTEXT.md`](CONTEXT.md) for domain terminology and [`README.md`](README.md) for setup and configuration details.
+
+## Target Audience
+
+Paperoni is built for **self-hosters and single-user setups** (e.g., a home server, NAS, Docker container, or personal machine on loopback, LAN, or Tailscale).
+
+- **Do not overengineer.** Avoid adding multi-tenancy, authentication/RBAC layers, external databases, message brokers, distributed caches, or enterprise abstractions.
+- **Prefer plain files and simple primitives.** Published documents are plain `.pdf` and `.md` files on disk, and per-album state lives in temporary working directories. Keep the system easy to run, inspect, and debug.
+
+## Key Architecture Decisions
+
+### 1. Small Memory Footprint
+
+The long-lived daemon process must stay lightweight while idle and under normal use.
+
+- Heavy, memory-intensive work—Roslyn `.csx` pipeline script compilation, OpenCV image processing, and QuestPDF rendering—runs in **short-lived worker subprocesses** (`--validate-script`, `--process-album`) so memory is reclaimed by the OS as soon as a job completes.
+- Do not pull heavy assemblies, unbounded in-memory caches, or large image buffers into the long-lived daemon process.
+
+### 2. Fast Startup Time for the Web App
+
+The web app should open and become interactive immediately, including on mobile devices.
+
+- The React/TypeScript frontend (`src/Paperoni.Web/Client`) is bundled by Vite and embedded directly into the .NET binary as static assets.
+- Keep the frontend dependency tree minimal (currently React, React DOM, and TanStack Query). Avoid adding heavy UI libraries, large polyfills, or unnecessary client packages.
+- Avoid blocking work on server startup or heavy initial fetches before the UI can render.
+
+### 3. Keep Things in the Client for Fast UX
+
+Handle interactive, latency-sensitive UX in the browser instead of adding server round-trips.
+
+- Perform camera capture, document edge detection, corner/crop adjustments, page rotation, thumbnail reordering, and interactive previews client-side (`src/Paperoni.Web/Client/src/features/studio/` and `viewer/`).
+- Use TanStack Query for client-side caching and responsive UI state.
+- Reserve the backend for file storage/publishing, final high-quality image and A4 PDF processing, LLM calls, and optional Telegram ingestion.
+
+## Repository Overview
+
+- `src/Paperoni` — Entrypoint, daemon host, worker subprocess dispatch, configuration, and `defaultPipeline.csx`.
+- `src/Paperoni.Web` — Embedded ASP.NET Core HTTP server (`Features/`) and React/Vite frontend (`Client/`).
+- `src/Paperoni.AlbumProcessing` — Queue consumer, worker execution, working directory management, file publishing, and document library.
+- `src/Paperoni.Ai` — OpenAI-compatible vision extraction, `.csx` pipeline script execution, and Ask AI chat.
+- `src/Paperoni.ImageProcessing` — OpenCV document detection/correction and QuestPDF A4 PDF generation.
+- `src/Paperoni.Telegram` — Optional Telegram bot ingestion and progress replies.
+- `src/Paperoni.Contract` & `src/Paperoni.Diagnostics` — Shared contracts, tracing, and logging.
+
+## Verification
+
+- Unit tests: `dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj`
+- Integration tests: `dotnet test test/Paperoni.IntegrationTests` (filter with `--filter Category=web` or `--filter Category=daemon`)
+- Frontend build & tests (from `src/Paperoni.Web/Client`): `npm run build` / `npm test`

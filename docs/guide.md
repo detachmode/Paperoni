@@ -189,23 +189,3 @@ dotnet run --project src/Paperoni
 ```
 
 Install the .NET 11 SDK and Node.js 24 with npm. The .NET build runs `npm ci` when needed, checks the TypeScript sources and embeds Vite’s production output in Paperoni. Published binaries and the Docker runtime only need .NET.
-
-### Working on the UI
-
-Run Paperoni on the default port (5080). In another terminal, start Vite with hot reload.
-
-```bash
-cd src/Paperoni.Web/Client
-npm run dev
-```
-
-Open the local URL printed by Vite. Its development server proxies API calls to Paperoni. To run the browser tests from the same directory, use `npx playwright install chromium` once, then `npm test`. The tests use a production build and mock API responses, including uploads and AI requests. Set `PAPERONI_URL` to test the assets served by a running Paperoni instance instead of Vite preview.
-
-## Technology stack
-
-- **.NET 11** (Worker Service)
-- **React 19, TypeScript, TanStack Query and Vite** — Embedded web UI
-- **Telegram.Bot** — Telegram Bot API
-- **OpenCvSharp** — Image processing (document detection, warp, auto-levels, shadow normalization)
-- **Microsoft.Extensions.AI** + **OpenAI client** — LLM integration
-- **QuestPDF** — PDF generation

@@ -36,7 +36,7 @@ Upload photos through the built-in web app or send them to the optional Telegram
 
 ## How the default pipeline works
 
-The PDF includes every page. By default, the LLM sees only the first 20 pages in album order. Set `Ai__MaxPages` to change how many pages it reads. The web app accepts any number of photos up to 30 MB each.
+The PDF includes every page. By default, the LLM sees only the first 6 pages in album order. Set `Ai__MaxPages` to change how many pages it reads. The web app accepts any number of photos up to 30 MB each.
 
 The LLM reads the date printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and generates 3–6 relevant tags.
 
@@ -223,7 +223,7 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 | `Ai__ChatModel` | `Ai__Model` | Separate model name for Ask AI chat |
 | `Ai__ChatApiKey` | `Ai__ApiKey` | Separate API key for Ask AI chat |
 | `Ai__TimeoutSeconds` | `600` | Request timeout in seconds |
-| `Ai__MaxPages` | `20` | Number of pages sent to the model, starting with the first page. Must be positive. |
+| `Ai__MaxPages` | `6` | Number of pages sent to the model, starting with the first page. Must be positive. |
 | `Ai__MaxRetries` | `2` | Retries on LLM or validation failure |
 | `Web__Container` | `false` | Listen on all interfaces inside Docker (publish only to host loopback) |
 | `Cropping__Mode` | `Auto` | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |

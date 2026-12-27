@@ -31,6 +31,12 @@ internal static class RequestSecurity
             headers.XContentTypeOptions = SecurityHeaders.NoSniffValue;
             headers.ContentSecurityPolicy = SecurityHeaders.ContentSecurityPolicyValue;
             headers[SecurityHeaders.CrossOriginResourcePolicyHeader] = SecurityHeaders.SameOriginValue;
+            if (HttpMethods.IsGet(request.Method) && request.Path == "/metrics")
+            {
+                await next(context);
+                return;
+            }
+
             if (!allowedHosts.Contains(request.Host.Host) ||
                 ((HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method) || HttpMethods.IsDelete(request.Method)) &&
                  request.Headers[SecurityHeaders.PaperoniHeaderName] != SecurityHeaders.PaperoniHeaderValue))

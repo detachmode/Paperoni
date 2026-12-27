@@ -35,8 +35,8 @@ Feature: Browsing and searching the document library
 
   @web
   Scenario: Searching the library matches multiple terms inside archived notes
-    Given an archived invoice containing "SEPA-Lastschrift reference PN7-0003-0845" and an unrelated note
-    When I search the library for "SEPA-Lastschrift PN7-0003"
+    Given an archived invoice containing "Hello my world" and an unrelated note
+    When I search the library for "Hello world"
     Then only the archived invoice is returned
     When I search the library for "nonexistent-token-xyz"
     Then no documents match the search

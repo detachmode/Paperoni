@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OpenAI;
+using Paperoni.Contract;
 using Paperoni.Contract.Validation;
 
 namespace Paperoni.Ai;
@@ -58,11 +59,13 @@ public static class DependencyInjection
         collection.AddChatClient(sp =>
             {
                 var aiSettings = sp.GetRequiredService<AiSettings>();
-                return CreateOpenAiChatClient(
-                    new Uri(aiSettings.Endpoint!),
+                var endpoint = new Uri(aiSettings.Endpoint!);
+                var client = CreateOpenAiChatClient(
+                    endpoint,
                     aiSettings.Model!,
                     aiSettings.ApiKey,
                     aiSettings.TimeoutSeconds);
+                return WrapWithUsageTracking(sp, client, endpoint, aiSettings.Model!, aiSettings.ApiKey, "album");
             });
 
         collection.AddSingleton<IPipelineService, PipelineService>();
@@ -91,7 +94,22 @@ public static class DependencyInjection
         }
 
         var timeout = Math.Clamp(settings.ChatTimeoutSeconds, 15, 300);
-        return CreateOpenAiChatClient(uri, model, apiKey, timeout);
+        var client = CreateOpenAiChatClient(uri, model, apiKey, timeout);
+        return WrapWithUsageTracking(sp, client, uri, model, apiKey, "chat");
+    }
+
+    private static IChatClient WrapWithUsageTracking(
+        IServiceProvider sp,
+        IChatClient client,
+        Uri endpoint,
+        string model,
+        string? apiKey,
+        string pipeline)
+    {
+        var workingDir = sp.GetService<WorkingDirectory>()?.BasePath;
+        return string.IsNullOrWhiteSpace(workingDir)
+            ? client
+            : new UsageTrackingChatClient(client, endpoint, model, apiKey, pipeline, workingDir);
     }
 
     private static IChatClient CreateOpenAiChatClient(

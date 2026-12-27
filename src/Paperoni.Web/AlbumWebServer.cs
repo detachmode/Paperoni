@@ -1,6 +1,9 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Paperoni.Ai;
+using Paperoni.Contract;
 using Paperoni.Web.Features.Albums;
 using Paperoni.Web.Features.Chat;
 using Paperoni.Web.Features.Configuration;
@@ -14,6 +17,7 @@ namespace Paperoni.Web;
 
 internal sealed class AlbumWebServer(
     WebSettings settings,
+    WorkingDirectory workingDirectory,
     ScannerEndpoints scanner,
     AlbumsEndpoints albums,
     PreviewEndpoints preview,
@@ -51,6 +55,9 @@ internal sealed class AlbumWebServer(
         logs.Map(app);
         configEndpoints.Map(app);
         chat.Map(app);
+        app.MapGet("/metrics", () => Results.Text(
+            LlmUsageLedger.FormatPrometheus(workingDirectory.BasePath),
+            "text/plain; version=0.0.4; charset=utf-8"));
         return app;
     }
 }

@@ -41,7 +41,7 @@ internal sealed class PdfCreator(
             var correctionMode = metadata?.KeepOriginal == true
                 ? ImageCorrectionMode.None
                 : imageProcessingOptions.CorrectionMode;
-            var processedData = await AutoCorrect(originalImages, downloadPath, statusCallback, croppingOptions.Mode, correctionMode,
+            var processedData = await AutoCorrect(originalImages, metadata, downloadPath, statusCallback, croppingOptions.Mode, correctionMode,
                 cancellationToken);
 
             var pdfBytes = PdfMerger.MergeToPdf(processedData,
@@ -73,7 +73,7 @@ internal sealed class PdfCreator(
         });
     }
 
-    private async Task<List<byte[]>> AutoCorrect(List<string> originalImages, string workingDirectoryPath,
+    private async Task<List<byte[]>> AutoCorrect(List<string> originalImages, MetaData? metadata, string workingDirectoryPath,
         Func<string, Task>? statusCallback, CroppingMode mode, ImageCorrectionMode correctionMode,
         CancellationToken cancellationToken)
     {
@@ -88,8 +88,9 @@ internal sealed class PdfCreator(
                 scope.SetTag("croppingMode", mode);
                 scope.SetTag("correctionMode", correctionMode);
 
+                var pageOptions = GetPageOptions(metadata, imageFile);
                 var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
-                var processed = await AutoCorrectWithRouting(imageData, imageFile, workingDirectoryPath, mode,
+                var processed = await AutoCorrectWithRouting(imageData, imageFile, pageOptions, workingDirectoryPath, mode,
                     correctionMode, cancellationToken);
 
                 scope.SetTag("documentDetected", processed.DocumentDetected);
@@ -118,8 +119,15 @@ internal sealed class PdfCreator(
         return [.. await Task.WhenAll(tasks)];
     }
 
+    private static PageOptions? GetPageOptions(MetaData? metadata, string imageFile) =>
+        metadata?.Pages is { Count: > 0 } pages &&
+        int.TryParse(Path.GetFileNameWithoutExtension(imageFile), out var pageId) &&
+        pages.TryGetValue(pageId, out var options)
+            ? options
+            : null;
+
     private async Task<ProcessedImageResult> AutoCorrectWithRouting(byte[] imageData, string imageFile,
-        string workingDirectoryPath, CroppingMode mode, ImageCorrectionMode correctionMode,
+        PageOptions? pageOptions, string workingDirectoryPath, CroppingMode mode, ImageCorrectionMode correctionMode,
         CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
@@ -135,23 +143,18 @@ internal sealed class PdfCreator(
         string reason;
         byte[] processed;
 
-        var fullMarker = Path.ChangeExtension(imageFile, FileExtensions.FullMarker);
-        var cornersFile = Path.ChangeExtension(imageFile, FileExtensions.CornersJson);
-
-        if (mode == CroppingMode.Off || File.Exists(fullMarker))
+        if (mode == CroppingMode.Off || pageOptions?.Full == true)
         {
             openCv = OpenCvDetectionResult.None("Cropping disabled");
             reason = "Cropping disabled";
             processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, correctionMode);
         }
-        else if (File.Exists(cornersFile))
+        else if (pageOptions?.Corners is { Length: > 0 } corners)
         {
             openCv = OpenCvDetectionResult.None("Manual corners selected");
-            var json = await File.ReadAllTextAsync(cornersFile, cancellationToken);
-            var corners = JsonSerializer.Deserialize<CropPoint[]>(json, JsonSerializerOptions.Web);
             if (PageCorners.IsValidCrop(corners))
             {
-                var pixels = ToPixelCorners(corners!, src.Width, src.Height);
+                var pixels = ToPixelCorners(corners, src.Width, src.Height);
                 var destSize = DocumentEdgeDetector.ComputeDestSize(pixels);
                 if (destSize.Width >= 200 && destSize.Height >= 200)
                 {

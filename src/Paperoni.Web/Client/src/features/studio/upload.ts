@@ -862,7 +862,18 @@ export function setupUpload(onUploaded: () => Promise<void>) {
         const ext = fileExtensionFor(type)
         const file = new File([blob], 'photo-' + n + '.' + ext, { type })
         const url = URL.createObjectURL(file)
-        const page: ScanPage = { file, url, originalUrl: url, previewUrl: null, croppedUrl: null, rotation: 0 }
+        const saved = album.pageOptions?.[n - 1]
+        const savedCorners = saved?.corners?.length === 4 ? saved.corners.map((p) => ({ ...p })) : null
+        const page: ScanPage = {
+          file,
+          url,
+          originalUrl: url,
+          previewUrl: null,
+          croppedUrl: null,
+          rotation: 0,
+          ...(saved?.full ? { full: true } : {}),
+          ...(savedCorners ? { corners: savedCorners, activePreset: 'manual' } : {}),
+        }
         loaded.push(page)
         const img = new Image()
         img.src = url
@@ -905,16 +916,18 @@ export function setupUpload(onUploaded: () => Promise<void>) {
 
       const body = new FormData()
       const caption = captionInput.value.trim()
-      if (caption) body.append('caption', caption)
-      if (keepOriginal) body.append('keepOriginal', 'true')
-      pages.forEach((page, i) => {
-        const { blob, ext } = uploadFiles[i]
-        body.append('files', blob, 'page.' + ext)
-        if (page.full) body.append('full' + i, 'true')
-        else {
+      const metadata = {
+        ...(caption ? { caption } : {}),
+        ...(keepOriginal ? { keepOriginal: true } : {}),
+        pages: pages.map((page) => {
+          if (page.full) return { full: true }
           const corners = getActiveCorners(page)
-          if (corners) body.append('corners' + i, JSON.stringify(corners))
-        }
+          return corners ? { corners } : {}
+        }),
+      }
+      body.append('metadata', JSON.stringify(metadata))
+      uploadFiles.forEach(({ blob, ext }) => {
+        body.append('files', blob, 'page.' + ext)
       })
 
       await upload(method, targetUrl, body)

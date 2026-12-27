@@ -6,9 +6,11 @@ public sealed class WorkingDirectoryCleanup(
     WorkingDirectory workingDirectory,
     ILogger<WorkingDirectoryCleanup> logger,
     AlbumProcessingSettings settings,
-    AlbumQueue? queue = null) : BackgroundService
+    AlbumQueue? queue = null,
+    TimeProvider? timeProvider = null) : BackgroundService
 {
     private static readonly TimeSpan s_interval = TimeSpan.FromHours(24);
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -18,7 +20,7 @@ public sealed class WorkingDirectoryCleanup(
         {
             try
             {
-                await Task.Delay(s_interval, stoppingToken);
+                await Task.Delay(s_interval, _timeProvider, stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -37,7 +39,7 @@ public sealed class WorkingDirectoryCleanup(
             return Task.CompletedTask;
         }
 
-        var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
+        var cutoff = _timeProvider.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
         var basePath = workingDirectory.BasePath;
 
         if (!Directory.Exists(basePath))

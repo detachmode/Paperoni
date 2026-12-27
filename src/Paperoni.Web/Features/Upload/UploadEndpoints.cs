@@ -1,30 +1,20 @@
 using System.Diagnostics;
 using System.Net.Mime;
+using System.Text.Json;
+using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
-using Paperoni.ImageProcessing;
 using Paperoni.Web.Infrastructure;
 
 namespace Paperoni.Web.Features.Upload;
 
-internal sealed class UploadEndpoints(AlbumWriter writer)
+internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRequest> validator)
 {
-    private const int MaxCaptionLength = 2000;
     private const int ImageHeaderSampleBytes = 12;
-
-    private static class FormFields
-    {
-        public const string Caption = "caption";
-        public const string KeepOriginal = "keepOriginal";
-        public const string FullPrefix = "full";
-        public const string CornersPrefix = "corners";
-        public const string TrueValue = "true";
-    }
-
-    private sealed record RawPageFile(Func<Stream> OpenStream, byte[] Header);
+    private const string MetadataFieldName = "metadata";
 
     private sealed record ParsedUpload(
         string Caption,
@@ -66,7 +56,7 @@ internal sealed class UploadEndpoints(AlbumWriter writer)
         };
     }
 
-    private static async Task<(ParsedUpload? Upload, IResult? Error)> ReadAndParseUploadAsync(HttpRequest request, CancellationToken ct)
+    private async Task<(ParsedUpload? Upload, IResult? Error)> ReadAndParseUploadAsync(HttpRequest request, CancellationToken ct)
     {
         var raw = await ReadMultipartAsync(request, ct);
         if (raw is null)
@@ -74,22 +64,28 @@ internal sealed class UploadEndpoints(AlbumWriter writer)
             return (null, Results.BadRequest());
         }
 
-        var (upload, errors) = ParseUpload(raw.Value.Form, raw.Value.Files);
-        if (errors.Count > 0)
+        var validation = await validator.ValidateAsync(raw, ct);
+        if (!validation.IsValid)
         {
-            var firstMessage = errors.Values.SelectMany(static m => m).First();
-            return (null, Results.BadRequest(new { error = firstMessage, errors }));
+            return (null, validation.ToBadRequest());
         }
 
-        return (upload, null);
+        var pages = raw.Pages
+            .Select(p => new UploadedPageInput(
+                p.OpenStream,
+                p.Extension ?? throw new UnreachableException(),
+                p.Full,
+                p.Corners))
+            .ToList();
+
+        return (new ParsedUpload(raw.Caption, raw.KeepOriginal, pages), null);
     }
 
-    private static async Task<(IFormCollection Form, List<RawPageFile> Files)?> ReadMultipartAsync(HttpRequest request, CancellationToken ct)
+    private static async Task<RawUploadRequest?> ReadMultipartAsync(HttpRequest request, CancellationToken ct)
     {
-        var mediaType = request.GetTypedHeaders().ContentType?.MediaType;
         if (!request.HasFormContentType ||
-            !mediaType.HasValue ||
-            !mediaType.Value.Equals(MediaTypeNames.Multipart.FormData, StringComparison.OrdinalIgnoreCase))
+            request.GetTypedHeaders().ContentType?.MediaType.Equals(
+                MediaTypeNames.Multipart.FormData, StringComparison.OrdinalIgnoreCase) != true)
         {
             return null;
         }
@@ -114,85 +110,64 @@ internal sealed class UploadEndpoints(AlbumWriter writer)
             return null;
         }
 
-        var files = new List<RawPageFile>(form.Files.Count);
-        foreach (var file in form.Files)
+        if (!TryParseMetadata(form[MetadataFieldName].ToString(), out var metadata))
         {
-            var headerBuffer = new byte[ImageHeaderSampleBytes];
-            int read;
-            await using (var stream = file.OpenReadStream())
-            {
-                read = await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, throwOnEndOfStream: false, ct);
-            }
-
-            var header = read == headerBuffer.Length ? headerBuffer : headerBuffer[..read];
-            files.Add(new RawPageFile(file.OpenReadStream, header));
+            return null;
         }
 
-        return (form, files);
+        var pageMetadata = metadata.Pages ?? [];
+        var pages = new List<RawUploadPage>(form.Files.Count);
+        for (var i = 0; i < form.Files.Count; i++)
+        {
+            var file = form.Files[i];
+            var extension = await DetectImageExtensionAsync(file, ct);
+            var meta = i < pageMetadata.Length ? pageMetadata[i] : null;
+            pages.Add(new RawUploadPage(file.OpenReadStream, extension, meta?.Full ?? false, meta?.Corners));
+        }
+
+        return new RawUploadRequest(
+            metadata.Caption ?? string.Empty,
+            metadata.KeepOriginal,
+            pages,
+            pageMetadata.Length);
     }
 
-    private static (ParsedUpload? Upload, Dictionary<string, string[]> Errors) ParseUpload(
-        IFormCollection form,
-        IReadOnlyList<RawPageFile> files)
+    private static bool TryParseMetadata(string rawJson, out UploadMetadata metadata)
     {
-        var errors = new Dictionary<string, List<string>>();
-        var caption = form[FormFields.Caption].ToString();
-
-        if (caption.Length > MaxCaptionLength)
+        if (string.IsNullOrWhiteSpace(rawJson))
         {
-            AddError(errors, nameof(ParsedUpload.Caption), $"Caption must be at most {MaxCaptionLength} characters.");
+            metadata = new UploadMetadata();
+            return true;
         }
 
-        if (files.Count == 0)
+        try
         {
-            AddError(errors, nameof(ParsedUpload.Pages), "At least one photo is required.");
-        }
-
-        var pages = new List<UploadedPageInput>(files.Count);
-        for (var i = 0; i < files.Count; i++)
-        {
-            var file = files[i];
-            var extension = FileHelpers.DetectImageExtension(file.Header);
-            if (extension is null)
+            var parsed = JsonSerializer.Deserialize<UploadMetadata>(rawJson, JsonSerializerOptions.Web);
+            if (parsed is null)
             {
-                AddError(errors, $"Pages[{i}].Header", "Unsupported or invalid image file.");
+                metadata = new UploadMetadata();
+                return false;
             }
 
-            var corners = form[$"{FormFields.CornersPrefix}{i}"].ToString();
-            if (!string.IsNullOrEmpty(corners) && !PageCorners.IsValid(corners))
-            {
-                AddError(errors, $"Pages[{i}].Corners", "Invalid crop corners.");
-            }
-
-            if (errors.Count == 0)
-            {
-                pages.Add(new UploadedPageInput(
-                    file.OpenStream,
-                    extension!,
-                    form[$"{FormFields.FullPrefix}{i}"] == FormFields.TrueValue,
-                    corners));
-            }
+            metadata = parsed;
+            return true;
         }
-
-        if (errors.Count > 0)
+        catch (JsonException)
         {
-            return (null, errors.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToArray()));
+            metadata = new UploadMetadata();
+            return false;
         }
-
-        return (new ParsedUpload(
-            caption,
-            form[FormFields.KeepOriginal] == FormFields.TrueValue,
-            pages), []);
     }
 
-    private static void AddError(Dictionary<string, List<string>> errors, string key, string message)
+    private static async Task<string?> DetectImageExtensionAsync(IFormFile file, CancellationToken ct)
     {
-        if (!errors.TryGetValue(key, out var list))
+        var headerBuffer = new byte[ImageHeaderSampleBytes];
+        int read;
+        await using (var stream = file.OpenReadStream())
         {
-            list = [];
-            errors[key] = list;
+            read = await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, throwOnEndOfStream: false, ct);
         }
 
-        list.Add(message);
+        return FileHelpers.DetectImageExtension(read == headerBuffer.Length ? headerBuffer : headerBuffer[..read]);
     }
 }

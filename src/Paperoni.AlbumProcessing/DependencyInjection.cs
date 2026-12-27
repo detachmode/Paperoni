@@ -16,6 +16,7 @@ public static class DependencyInjection
         collection.AddAlbumWorkerServices(configuration);
         collection.AddAlbumCatalogServices();
         collection.AddSingleton<IAlbumWorkRunner>(sp => sp.GetRequiredService<InProcessAlbumWorkRunner>());
+        collection.TryAddSingleton(TimeProvider.System);
         collection.AddHostedService<AlbumProcessor>();
         collection.AddHostedService<WorkingDirectoryCleanup>();
 
@@ -28,6 +29,7 @@ public static class DependencyInjection
         collection.AddAlbumProcessingSettings(configuration, logConfig: true);
         collection.AddAlbumCatalogServices();
         collection.AddSingleton<IAlbumWorkRunner, SubprocessAlbumWorkRunner>();
+        collection.TryAddSingleton(TimeProvider.System);
         collection.AddHostedService<AlbumProcessor>();
         collection.AddHostedService<WorkingDirectoryCleanup>();
 

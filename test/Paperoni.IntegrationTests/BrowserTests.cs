@@ -21,8 +21,8 @@ public class BrowserTests(ITestOutputHelper output)
     {
         await using var app = new PaperoniFixture(output);
         await app.StartAsync();
-        app.Ai.Reply("Receipt");
-        app.Ai.Reply("Revised receipt");
+        app.Ai.Reply("Receipt", "Reference ZX871");
+        app.Ai.Reply("Revised receipt", "Reference ZX871");
 
         var start = new ProcessStartInfo("node")
         {

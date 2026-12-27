@@ -27,7 +27,7 @@ internal sealed class FakeAiServer : IAsyncDisposable
 
     public Task StartAsync() => _app.StartAsync();
 
-    public void Reply(string title) => ReplyRaw(Note(title));
+    public void Reply(string title, string markdownBody = "Order details") => ReplyRaw(Note(title, markdownBody));
 
     public void ReplyRaw(string content) => _replies.Enqueue(_ => Task.FromResult(content));
 
@@ -42,11 +42,11 @@ internal sealed class FakeAiServer : IAsyncDisposable
         return release;
     }
 
-    private static string Note(string title) => JsonSerializer.Serialize(new
+    private static string Note(string title, string markdownBody = "Order details") => JsonSerializer.Serialize(new
     {
         Title = title,
         Summary = "Order summary",
-        MarkdownBody = "Reference ZX871"
+        MarkdownBody = markdownBody
     });
 
     private async Task StreamAsync(HttpContext context)

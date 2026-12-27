@@ -8,7 +8,7 @@ public sealed record UploadedPageInput(
     Func<Stream> OpenStream,
     string Extension,
     bool Full,
-    string? Corners);
+    CropPoint[]? Corners);
 
 public enum DeleteAlbumResult { Deleted, Busy, NotFound }
 
@@ -190,10 +190,7 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
     private static bool IsReplaceableArtifact(string filePath)
     {
         var name = Path.GetFileName(filePath);
-        var ext = Path.GetExtension(name).ToLowerInvariant();
         return FileHelpers.IsImageFile(filePath) ||
-            ext == FileExtensions.FullMarker ||
-            name.EndsWith(FileExtensions.CornersJson, StringComparison.OrdinalIgnoreCase) ||
             name.EndsWith(FileExtensions.CropDecisionJson, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(name, AlbumFiles.FailedMarker, StringComparison.OrdinalIgnoreCase);
     }
@@ -209,14 +206,9 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
             var input = pages[i];
             var page = 1001 + i;
 
-            if (input.Full)
+            if (input.Full || input.Corners is { Length: > 0 })
             {
-                await File.WriteAllTextAsync(Path.Combine(albumDir, $"{page}{FileExtensions.FullMarker}"), "", ct);
-            }
-
-            if (!string.IsNullOrEmpty(input.Corners))
-            {
-                await File.WriteAllTextAsync(Path.Combine(albumDir, $"{page}{FileExtensions.CornersJson}"), input.Corners, ct);
+                metadata.Pages[page] = new PageOptions(input.Full, input.Corners);
             }
 
             var targetPath = Path.Combine(albumDir, page + input.Extension);

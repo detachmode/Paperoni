@@ -134,7 +134,9 @@ internal sealed class TelegramPhotoAlbumCollector(
     {
         var metadata = existingMetadata ?? new MetaData
         {
-            MessageId = albumId, Date = replyMessage.Date, AlbumMessageIds = [albumId]
+            MessageId = albumId,
+            Date = replyMessage.Date,
+            AlbumMessageIds = [albumId]
         };
 
         metadata.ChatId = replyMessage.Chat.Id;

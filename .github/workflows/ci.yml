@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -11,6 +13,7 @@ permissions:
 
 jobs:
   version:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -73,6 +76,7 @@ jobs:
 
   publish-binaries:
     needs: [ test, version ]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -106,6 +110,7 @@ jobs:
 
   docker:
     needs: [ test, version ]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -183,7 +188,7 @@ jobs:
       - test
       - version
       - publish-binaries
-    if: needs.version.outputs.is_release == 'true'
+    if: github.event_name != 'pull_request' && needs.version.outputs.is_release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5

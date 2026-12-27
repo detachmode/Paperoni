@@ -71,7 +71,8 @@ public class ValidationTests
     {
         var aiConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Ai:MaxPages"] = "0", ["Ai:Endpoint"] = "not-a-uri"
+            ["Ai:MaxPages"] = "0",
+            ["Ai:Endpoint"] = "not-a-uri"
         }).Build();
         var aiServices = new ServiceCollection();
         aiServices.AddAiService(aiConfig);
@@ -96,7 +97,8 @@ public class ValidationTests
 
         var webConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Web:Port"] = "5080", ["Web:Address"] = "not-an-ip"
+            ["Web:Port"] = "5080",
+            ["Web:Address"] = "not-an-ip"
         }).Build();
         var webServices = new ServiceCollection();
         webServices.AddPaperoniWeb(webConfig);
@@ -105,7 +107,8 @@ public class ValidationTests
 
         var cropConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Cropping:MediumConfidenceThreshold"] = "0.9", ["Cropping:HighConfidenceThreshold"] = "0.5"
+            ["Cropping:MediumConfidenceThreshold"] = "0.9",
+            ["Cropping:HighConfidenceThreshold"] = "0.5"
         }).Build();
         var cropServices = new ServiceCollection();
         cropServices.AddImageProcessingSettings(cropConfig);

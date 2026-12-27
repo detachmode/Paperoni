@@ -9,7 +9,6 @@ using Paperoni.Ai;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
-using Paperoni.Telegram;
 using Reqnroll;
 using Xunit.Abstractions;
 
@@ -103,7 +102,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         services.AddSingleton(_queue);
         services.AddSingleton<WorkingDirectory>(_ => new WorkingDirectory { PaperoniWorkingDirectory = _tempBase });
         services.AddSingleton<AlbumIdAccessor>();
-        services.AddSingleton<ITelegramReplier>(_telegram);
+        services.AddSingleton<IAlbumNotifications>(_telegram);
         services.AddAiService(config);
         services.AddImageProcessing(config);
         services.AddAlbumProcessor(config);

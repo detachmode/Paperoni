@@ -8,10 +8,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
 using Paperoni.Telegram;
+using Paperoni.Web;
 using UglyToad.PdfPig;
 
 namespace Paperoni.Tests;
@@ -51,10 +53,10 @@ public sealed class AlbumWebTests : IAsyncLifetime
         services.AddPaperoniWorkingDirectory(config);
         services.AddAiService(config);
         services.AddSingleton<IChatClient>(_ai);
-        services.AddSingleton<ITelegramReplier, NoOpTelegramReplier>();
+        services.AddSingleton<IAlbumNotifications, NoOpTelegramReplier>();
         services.AddImageProcessing(config);
         services.AddAlbumProcessor(config);
-        services.AddSingleton<AlbumWebServer>();
+        services.AddPaperoniWeb(config);
         _services = services.BuildServiceProvider();
         _app = _services.GetRequiredService<AlbumWebServer>().Build(0);
         await _app.StartAsync();

@@ -1,17 +1,17 @@
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.AI;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
-using Paperoni.Telegram;
 using Reqnroll;
 using Serilog;
 using UglyToad.PdfPig;
@@ -177,7 +177,7 @@ public class AlbumProcessingSteps
         services.AddSingleton(_queue);
         services.AddSingleton<WorkingDirectory>(_ => new WorkingDirectory { PaperoniWorkingDirectory = _tempBase });
         services.AddSingleton<AlbumIdAccessor>();
-        services.AddSingleton<ITelegramReplier>(_telegram);
+        services.AddSingleton<IAlbumNotifications>(_telegram);
         services.AddAiService(config);
         services.AddSingleton<IChatClient>(_fakeChatClient);
         services.AddImageProcessing(config);

@@ -10,13 +10,8 @@ using Telegram.Bot.Types.ReplyMarkups;
 
 namespace Paperoni.Telegram;
 
-public interface ITelegramReplier
+public interface ITelegramReplier : IAlbumNotifications
 {
-    Task EditReply(int msgId, string text);
-    Task ReplyError(int albumId, string errorMessage);
-    Task SetReaction(int albumMsgId, string emoji);
-    Task UpdateDashboard(int albumId, string stage, int queueDepth);
-    Task DeleteDashboard();
     Task ShowDiagnostic(int albumId);
 }
 

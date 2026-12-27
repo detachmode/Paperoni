@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Paperoni.Contract;
 using Telegram.Bot;
 
 namespace Paperoni.Telegram;
@@ -32,6 +33,7 @@ public static class DependencyInjection
         });
 
         collection.AddSingleton<ITelegramReplier, TelegramReplier>();
+        collection.AddSingleton<IAlbumNotifications>(sp => sp.GetRequiredService<ITelegramReplier>());
 
         collection.AddSingleton<TelegramBotClient>(sp =>
         {

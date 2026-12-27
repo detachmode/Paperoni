@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj" />
+    <Project Path="src/Paperoni.Web/Paperoni.Web.csproj" />
     <Project Path="src/Paperoni.Ai/Paperoni.Ai.csproj" />
     <Project Path="src/Paperoni.Contract/Paperoni.Contract.csproj" />
     <Project Path="src/Paperoni.Diagnostics/Paperoni.Diagnostics.csproj" />

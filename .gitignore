@@ -89,5 +89,9 @@ Desktop.ini
 node_modules/
 /FakeDocuments
 /.codegraph/
-/src/Paperoni/Web/dist/
-/src/Paperoni/Web/test-results/
+/src/Paperoni.Web/Client/dist/
+/src/Paperoni.Web/Client/test-results/
+
+# Source folders for the log viewer
+!/src/Paperoni.Web/Features/Logs/
+!/src/Paperoni.Web/Client/src/features/logs/

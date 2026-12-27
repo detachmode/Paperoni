@@ -61,7 +61,7 @@ jobs:
         run: dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
       - name: Test web UI
         if: runner.os == 'Linux'
-        working-directory: src/Paperoni/Web
+        working-directory: src/Paperoni.Web/Client
         run: |
           npx playwright install --with-deps chromium
           npx playwright test

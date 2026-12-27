@@ -4,19 +4,26 @@ using System.IO;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
+// Load area notes from the vault's `Areas/` folder (e.g., `🏠 Home.md`, `💼 Work.md`).
+// Processed documents link back to these area notes via Obsidian wikilinks.
+// Because LLMs frequently drop emojis and return only the plain name, we give the LLM
+// the stripped names and build a lookup to restore the real filename (with emojis).
 var areasDir = Path.Combine(Environment.CurrentDirectory, "Areas");
 var areaFiles = Directory.Exists(areasDir) ? Directory.GetFiles(areasDir, "*.md") : [];
 
 var areas = areaFiles
     .Select(f => Path.GetFileNameWithoutExtension(f)).ToList();
 
+// Map emoji-free name (e.g., "Home") -> real note name with emojis (e.g., "🏠 Home")
 var areaLookup = areas.ToDictionary(
     name => Regex.Replace(name, @"[^\w\s-]", "").Trim(),
     name => name,
     StringComparer.OrdinalIgnoreCase);
 
+// Plain area names passed to the LLM in the prompt and validation error messages
 var areasCleaned = areaLookup.Keys.ToList();
 
+// Resolves an emoji-free area name returned by the LLM back to the real vault note name (with emojis)
 string? GetArea(string? areaCleaned) =>
     string.IsNullOrWhiteSpace(areaCleaned)
         ? null
@@ -124,6 +131,7 @@ void Validate(AIResponse response, ValidationContext context)
             "Amount must not be negative.");
     }
 
+    // Ensure the LLM returned a known area (matched against the emoji-free lookup keys)
     if (!string.IsNullOrWhiteSpace(response.Area))
     {
         context.Assert(GetArea(response.Area) is not null,
@@ -148,6 +156,7 @@ string GetFilename(AIResponse response)
     {
         throw new InvalidOperationException("Title is empty — the LLM must provide a title.");
     }
+    // Map the cleaned area name back to the real note name (with emojis) for the output filename
     var area = GetArea(response.Area);
 
     var date = MarkdownHelper.ResolveDate(response.DocumentDate, CurrentDate);
@@ -172,6 +181,7 @@ string Format(AIResponse response)
         ? $"\namount: {response.Amount.Value.ToString("F2", CultureInfo.InvariantCulture)}"
         : "";
 
+    // Map the cleaned area name back to the real note name (with emojis) so the wikilink resolves in the vault
     var area = GetArea(response.Area);
     var parentBlock = area is null ? "" : $"\nparent:\n  - \"[[{area}]]\"";
 

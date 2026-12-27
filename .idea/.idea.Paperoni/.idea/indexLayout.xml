@@ -3,6 +3,7 @@
   <component name="UserContentModel">
     <attachedFolders>
       <Path>FakeDocuments</Path>
+      <Path>src/Paperoni.Web/Client</Path>
     </attachedFolders>
     <explicitIncludes />
     <explicitExcludes />

@@ -20,10 +20,10 @@ const fullPage = [
 
 let currentPoints: Point[] | null = null
 
-function valid(points: Point[] | null, image = photo) {
+function valid(points: Point[] | null) {
   if (!points || points.length !== 4) return false
   const edge = (a: Point, b: Point) =>
-    Math.hypot((a.x - b.x) * image.naturalWidth, (a.y - b.y) * image.naturalHeight)
+    Math.hypot((a.x - b.x) * photo.naturalWidth, (a.y - b.y) * photo.naturalHeight)
   const [a, b, c, d] = points
   if (Math.max(edge(a, b), edge(d, c)) < 201 || Math.max(edge(a, d), edge(b, c)) < 201) return false
   return points.every((p, index) => {
@@ -128,7 +128,7 @@ function applyShadowNormalize(data: Uint8ClampedArray, w: number, h: number) {
   // Match PdfCreator.ShadowNormalize: Gaussian background division + AutoLevels(0.003).
   const kernel = Math.max(51, Math.min(301, Math.round(Math.max(w, h) / 18)))
   const sigma = 0.3 * ((kernel - 1) * 0.5 - 1) + 0.8
-  const radius = Math.max(3, Math.round(sigma))
+  const radius = Math.max(3, Math.round(sigma / Math.sqrt(3)))
   const bg = new Float32Array(gray)
   const tmp = new Float32Array(count)
   for (let pass = 0; pass < 3; pass++) {
@@ -344,7 +344,7 @@ export async function detectLocal(page: ScanPage) {
   }
 }
 
-export async function showPage(input: ScanPage | null, skip = false, onChange?: () => void) {
+export async function showPage(input: ScanPage | null, onChange?: () => void) {
   const request = ++revision
   observer.disconnect()
   currentPoints = null
@@ -353,6 +353,24 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   presetsBar.hidden = true
   presetsBar.replaceChildren()
   $('#guide').textContent = ''
+  $<HTMLButtonElement>('#resetCrop').onclick = null
+  handles.forEach((h) => {
+    h.onpointerdown = null
+    h.onpointermove = null
+    h.onlostpointercapture = null
+    h.onkeydown = null
+  })
+  edgeHandles.forEach((h) => {
+    h.onpointerdown = null
+    h.onpointermove = null
+    h.onlostpointercapture = null
+    h.onkeydown = null
+  })
+  edgeHits.forEach((l) => {
+    l.onpointerdown = null
+    l.onpointermove = null
+    l.onlostpointercapture = null
+  })
   if (!input) {
     photo.removeAttribute('src')
     return
@@ -372,7 +390,7 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   observer.observe(stage)
 
   if (page.presets === undefined) {
-    if (!skip && !page.full) $('#guide').textContent = t('editor.guideAnalyzing')
+    if (!page.full) $('#guide').textContent = t('editor.guideAnalyzing')
     await detectLocal(page)
     if (request !== revision) return
   }
@@ -385,7 +403,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
 
   function selectPreset(preset: Pick<Preset, 'id' | 'corners'> & { recommended?: boolean }) {
     if (!preset.corners) return
-    page.cropChosen = true
     page.full = false
     page.activePreset = preset.id
     points = preset.corners.map((p) => ({ ...p }))
@@ -399,7 +416,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   }
 
   function selectFull() {
-    page.cropChosen = true
     page.full = true
     box.classList.add('original')
     $<HTMLButtonElement>('#resetCrop').disabled = true
@@ -410,10 +426,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
 
   function renderPresetBar() {
     presetsBar.replaceChildren()
-    if (skip) {
-      presetsBar.hidden = true
-      return
-    }
     presetsBar.hidden = false
 
     for (const preset of presets) {
@@ -457,7 +469,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
 
   function applyManualPoints(next: Point[]) {
     if (!valid(next)) return false
-    page.cropChosen = true
     points = next
     page.corners = next
     page.activePreset = 'manual'
@@ -470,11 +481,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   }
 
   renderPresetBar()
-
-  if (skip) {
-    $('#guide').textContent = t('editor.skipEnabled')
-    return
-  }
 
   if (!valid(points)) {
     $('#guide').textContent = t('editor.tooSmall')
@@ -492,7 +498,6 @@ export async function showPage(input: ScanPage | null, skip = false, onChange?: 
   onChange?.()
 
   $<HTMLButtonElement>('#resetCrop').onclick = () => {
-    page.cropChosen = true
     points = initial.map((p) => ({ ...p }))
     page.corners = null
     page.activePreset = page.bestPreset || null

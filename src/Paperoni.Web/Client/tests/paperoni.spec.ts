@@ -18,7 +18,7 @@ const album: Album = {
   archived: false,
   report: null,
 }
-const image = '../../../test/Paperoni.Ai.Tests/Images/example-doc.png'
+const image = '../../../test/Images/example-doc.png'
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/config', (r) =>

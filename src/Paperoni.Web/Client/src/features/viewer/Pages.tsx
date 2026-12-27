@@ -130,9 +130,9 @@ function attachZoom(pdfPages: HTMLElement, signal: AbortSignal) {
     }
   }
 
-  zoomOutBtn.onclick = () => setPdfZoom(Math.round((pdfZoom - 0.25) * 100) / 100)
-  zoomInBtn.onclick = () => setPdfZoom(Math.round((pdfZoom + 0.25) * 100) / 100)
-  zoomResetBtn.onclick = () => setPdfZoom(1)
+  zoomOutBtn.addEventListener('click', () => setPdfZoom(Math.round((pdfZoom - 0.25) * 100) / 100), { signal })
+  zoomInBtn.addEventListener('click', () => setPdfZoom(Math.round((pdfZoom + 0.25) * 100) / 100), { signal })
+  zoomResetBtn.addEventListener('click', () => setPdfZoom(1), { signal })
 
   /* Desktop trackpad pinch & Ctrl/Cmd+wheel zoom inside PDF pane without zooming the whole app */
   pdfPages.addEventListener(
@@ -198,7 +198,9 @@ function attachZoom(pdfPages: HTMLElement, signal: AbortSignal) {
     'keydown',
     (event) => {
       if (document.querySelector('dialog:modal:not(#album)')) return
-      if (document.activeElement?.matches('input,textarea')) return
+      const active = document.activeElement
+      if (active?.matches('input,textarea,select,[contenteditable="true"]')) return
+      if (active && !active.closest('#album') && active !== document.body) return
       if (['+', '=', '-', '0'].includes(event.key)) {
         event.preventDefault()
         setPdfZoom(event.key === '0' ? 1 : pdfZoom + (event.key === '-' ? -0.25 : 0.25))
@@ -255,8 +257,12 @@ export function Pages({ album, photos, showError }: Props) {
     const controller = new AbortController()
     const el = ref.current!
     attachZoom(el, controller.signal)
-    if (!photos && !count) void renderPdfWithPdfJs(el, base + '/pdf' + version, controller.signal, showError)
-    return () => controller.abort()
+    const imperativePdf = !photos && !count
+    if (imperativePdf) void renderPdfWithPdfJs(el, base + '/pdf' + version, controller.signal, showError)
+    return () => {
+      controller.abort()
+      if (imperativePdf) el.replaceChildren()
+    }
   }, [count, base, version, photos, showError])
   return (
     <div id="document" className="document-desk" aria-label={t('viewer.docPagesAria')} role="group" ref={ref}>

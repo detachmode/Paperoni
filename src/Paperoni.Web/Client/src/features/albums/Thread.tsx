@@ -29,10 +29,16 @@ export function Thread({ visible, selected, loading, filtered, reset, onOpen }: 
   }
   useLayoutEffect(() => {
     const el = thread.current!
-    if (following) scrollToLatest()
-    else if (anchor.current) {
-      const item = el.querySelector('section[data-id="' + CSS.escape(String(anchor.current.id)) + '"]')
-      if (item) el.scrollTop += item.getBoundingClientRect().top - anchor.current.top
+    if (following) {
+      scrollToLatest()
+    } else {
+      if (anchor.current) {
+        const item = el.querySelector('section[data-id="' + CSS.escape(String(anchor.current.id)) + '"]')
+        if (item) el.scrollTop += item.getBoundingClientRect().top - anchor.current.top
+      }
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
+        setFollowing(true)
+      }
     }
   }, [visible, following])
   useLayoutEffect(() => {

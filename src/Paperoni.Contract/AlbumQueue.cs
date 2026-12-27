@@ -11,9 +11,9 @@ public class AlbumQueue
     private readonly Channel<WorkItem> _channel;
     private readonly ILogger<AlbumQueue> _logger;
     private int _pendingCount;
-    private readonly ConcurrentDictionary<int, string> _active = new();
+    private readonly ConcurrentDictionary<int, AlbumStatus> _active = new();
 
-    public string? Status(int id) => _active.GetValueOrDefault(id);
+    public AlbumStatus? Status(int id) => _active.TryGetValue(id, out var status) ? status : null;
 
     public void Complete(int id) => _active.TryRemove(id, out _);
 
@@ -27,7 +27,7 @@ public class AlbumQueue
 
     public int Enqueue(WorkItem item)
     {
-        if (!_active.TryAdd(item.MessageId, "Queued"))
+        if (!_active.TryAdd(item.MessageId, AlbumStatus.Queued))
         {
             return -1;
         }
@@ -46,7 +46,7 @@ public class AlbumQueue
     public async Task<WorkItem> Dequeue(CancellationToken ct = default)
     {
         var item = await _channel.Reader.ReadAsync(ct);
-        _active[item.MessageId] = "Processing";
+        _active[item.MessageId] = AlbumStatus.Processing;
         var depth = Interlocked.Decrement(ref _pendingCount);
         _logger.LogInformation("📥 Dequeued album {AlbumId}, depth: {Depth}", item.MessageId, depth);
         return item;

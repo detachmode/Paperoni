@@ -11,14 +11,20 @@ public static class Telemetry
 {
     public static void AddPaperoniTelemetry(this IServiceCollection services, WorkingDirectory workingDir)
     {
-        services.AddSerilog(config =>
+        services.AddSerilog((sp, config) =>
         {
+            var logDir = sp.GetService<DiagnosticsSettings>()?.LogPath;
+            if (string.IsNullOrWhiteSpace(logDir))
+            {
+                logDir = workingDir.BasePath;
+            }
+
             config
                 .Enrich.FromLogContext()
                 .WriteTo.Console(
                     outputTemplate: "[{Timestamp:HH:mm:ss}] [{Level:u3}] [AlbumId={AlbumId}] {Message:lj}{NewLine}{Exception}")
                 .WriteTo.File(
-                    Path.Combine(workingDir.BasePath, "paperoni.log"),
+                    Path.Combine(logDir, "paperoni.log"),
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 7,
                     outputTemplate:

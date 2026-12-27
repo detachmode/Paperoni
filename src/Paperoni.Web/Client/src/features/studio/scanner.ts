@@ -27,7 +27,7 @@ function failed() {
   error.hidden = false
   error.textContent = t('studio.errorOpen')
 }
-export function onRedo(album: Album, trigger: HTMLElement) {
+export function onRedo(album: Album, trigger: HTMLElement | null = null) {
   void load()
     .then((s) => s.openRedo(album, trigger))
     .catch(failed)

@@ -1,14 +1,12 @@
 namespace Paperoni.ImageProcessing;
 
-public record ProcessedImageResult
+internal sealed record ProcessedImageResult
 {
     public required byte[] ProcessedImage { get; init; }
     public bool DocumentDetected { get; init; }
     public TimeSpan ProcessingTime { get; init; }
-    public int OriginalWidth { get; init; }
-    public int OriginalHeight { get; init; }
-    public CropStrategy CropStrategy { get; init; } = CropStrategy.NoCrop;
-    public CropDetectionConfidence CropConfidence { get; init; } = CropDetectionConfidence.Low;
+    public CropStrategy CropStrategy { get; init; }
+    public CropDetectionConfidence CropConfidence { get; init; }
     public double CropScore { get; init; }
-    public string CropStatus { get; init; } = "NoCrop";
+    public required string CropStatus { get; init; }
 }

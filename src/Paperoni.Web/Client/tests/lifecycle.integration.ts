@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('upload, preview, redo, search, download and delete a real album', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#files').setInputFiles('../../../test/Paperoni.Ai.Tests/Images/example-doc.png')
+  await page.locator('#files').setInputFiles('../../../test/Images/example-doc.png')
   await page.locator('#generate').click()
   const title = page.locator('.card-title')
   await expect(title).toHaveText('Receipt', { timeout: 30000 })

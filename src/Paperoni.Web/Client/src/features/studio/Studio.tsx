@@ -3,7 +3,7 @@ import { t } from '../../i18n'
 export function Studio() {
   return (
     <>
-      <dialog id="cameraModal" className="sheet-dialog camera-dialog" aria-labelledby="camTitle">
+      <dialog id="cameraModal" className="sheet-dialog" aria-labelledby="camTitle">
         <div className="dialog-surface camera-surface">
           <progress
             id="uploadProgress"
@@ -140,7 +140,7 @@ export function Studio() {
             hidden
           ></div>
 
-          <label id="captionRow" className="caption-field studio-caption" htmlFor="caption" hidden>
+          <label id="captionRow" className="studio-caption" htmlFor="caption" hidden>
             <span className="caption-label">{t('studio.aiHint')}</span>
             <input
               type="text"
@@ -203,7 +203,7 @@ export function Studio() {
           </div>
         </div>
       </dialog>
-      <dialog id="editor" className="sheet-dialog editor-dialog" aria-labelledby="summary">
+      <dialog id="editor" className="sheet-dialog" aria-labelledby="summary">
         <div className="dialog-surface editor-surface">
           <div className="editor-head">
             <div className="page-nav" role="group" aria-label={t('editor.switchPageAria')}>
@@ -240,11 +240,11 @@ export function Studio() {
               <img alt={t('editor.imageAlt')} width="900" height="1200" />
               <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
                 <path fillRule="evenodd" />
-                <polygon className="crop-outline" vector-effect="non-scaling-stroke" />
-                <line className="edge-hit" vector-effect="non-scaling-stroke" />
-                <line className="edge-hit" vector-effect="non-scaling-stroke" />
-                <line className="edge-hit" vector-effect="non-scaling-stroke" />
-                <line className="edge-hit" vector-effect="non-scaling-stroke" />
+                <polygon className="crop-outline" vectorEffect="non-scaling-stroke" />
+                <line className="edge-hit" vectorEffect="non-scaling-stroke" />
+                <line className="edge-hit" vectorEffect="non-scaling-stroke" />
+                <line className="edge-hit" vectorEffect="non-scaling-stroke" />
+                <line className="edge-hit" vectorEffect="non-scaling-stroke" />
               </svg>
               <button type="button" className="edge-handle" aria-label={t('editor.edgeTop')}></button>
               <button type="button" className="edge-handle" aria-label={t('editor.edgeRight')}></button>

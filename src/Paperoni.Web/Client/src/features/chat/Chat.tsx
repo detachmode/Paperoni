@@ -21,6 +21,7 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const log = useRef<HTMLDivElement>(null)
+  const inflight = useRef<AbortController | null>(null)
   const [history, setHistory] = useState<Message[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -29,8 +30,13 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
       setError('')
       dialog.current!.showModal()
       document.getElementById('aiChatTitle')?.focus()
-    } else dialog.current!.close()
+    } else {
+      inflight.current?.abort()
+      inflight.current = null
+      dialog.current!.close()
+    }
   }, [open])
+  useEffect(() => () => inflight.current?.abort(), [])
   useEffect(() => {
     log.current!.scrollTop = log.current!.scrollHeight
   }, [history, busy, open])
@@ -42,26 +48,42 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
     setBusy(true)
     setError('')
     input.current!.value = ''
+    const controller = new AbortController()
+    inflight.current = controller
     try {
       const response = await fetch('/chat', {
         method: 'POST',
         headers: { 'X-Paperoni': '1', 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })) }),
+        signal: controller.signal,
       })
-      const data: { reply: string; html: string; sources: Message['sources']; error?: string } =
-        await response.json()
-      if (!response.ok) throw new Error(data.error || t('chat.error'))
+      const data = (await response.json().catch(() => null)) as {
+        reply?: string
+        html?: string
+        sources?: Message['sources']
+        error?: string
+      } | null
+      if (!response.ok || !data?.reply) {
+        throw new Error(data?.error || t('chat.error'))
+      }
       setHistory([
         ...next,
         { role: 'assistant', content: data.reply, html: data.html, sources: data.sources },
       ])
     } catch (e) {
+      if (controller.signal.aborted) {
+        setHistory(history)
+        return
+      }
       setHistory(history)
       input.current!.value = content
       setError(e instanceof Error && e.constructor === Error ? e.message : t('viewer.connectionError'))
     } finally {
+      if (inflight.current === controller) inflight.current = null
       setBusy(false)
-      requestAnimationFrame(() => input.current?.focus())
+      if (dialog.current?.open) {
+        requestAnimationFrame(() => input.current?.focus())
+      }
     }
   }
   return (
@@ -70,7 +92,7 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
       ref={dialog}
       onClose={close}
       onClick={backdrop}
-      className="sheet-dialog ai-chat-dialog"
+      className="sheet-dialog"
       aria-labelledby="aiChatTitle"
     >
       <div className="dialog-surface ai-chat-surface">

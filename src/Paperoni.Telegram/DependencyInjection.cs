@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Paperoni.Contract;
+using Paperoni.Contract.Validation;
 using Telegram.Bot;
 
 namespace Paperoni.Telegram;
@@ -9,16 +10,15 @@ namespace Paperoni.Telegram;
 public static class DependencyInjection
 {
     public static bool IsTelegramEnabled(this IConfiguration configuration) =>
-        configuration.GetValue<bool?>("Telegram:Enabled")
-        ?? !string.IsNullOrWhiteSpace(configuration["Telegram:BotToken"]);
+        configuration.GetValue<bool?>(TelegramSettings.EnabledKey)
+        ?? !string.IsNullOrWhiteSpace(configuration[TelegramSettings.BotTokenKey]);
 
     public static IServiceCollection AddTelegramClient(this IServiceCollection collection,
         IConfiguration configuration, bool logConfig = true)
     {
         collection.AddOptions<TelegramSettings>()
-            .Bind(configuration.GetSection("Telegram"))
-            .Validate(settings => !string.IsNullOrWhiteSpace(settings.BotToken),
-                "Telegram:BotToken is required")
+            .Bind(configuration.GetSection(TelegramSettings.SectionName))
+            .ValidateWithFluentValidation<TelegramSettings, TelegramSettingsValidator>()
             .ValidateOnStart();
         collection.AddSingleton<TelegramSettings>(sp =>
         {

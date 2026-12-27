@@ -32,13 +32,13 @@
 
 Paperoni is a self-hosted document scanner that turns photos of receipts, invoices, and letters into clean A4 PDFs and structured Markdown notes. **Paperoni requires a vision-capable LLM with an OpenAI-compatible API.**
 
-Upload photos through the built-in web app or send them to the optional Telegram bot. Paperoni detects page edges locally with OpenCV, straightens each page, and improves its contrast.
+Upload photos through the built-in web app or send them to the optional Telegram bot.
 
 ## How the default pipeline works
 
-The PDF includes every page. By default, the LLM sees only the first 6 pages in album order. Set `Ai__MaxPages` to change how many pages it reads. The web app accepts any number of photos up to 30 MB each.
+It generates a PDF that includes every scanned page.
 
-The LLM reads the date printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and generates 3–6 relevant tags.
+The LLM reads the first 6 pages by default (adjust `Ai__MaxPages` depending on your model), tries to extract the date printed on the document, identifies the counterparty, assigns one area (such as Finance, Health, or Insurance), and generates 3–6 relevant tags.
 
 The LLM suggests a short title using the counterparty and a few keywords. Paperoni prefixes it with the document date and area to name both files. If the date is missing or in the future, Paperoni uses the current date for the filename.
 
@@ -48,6 +48,10 @@ The LLM suggests a short title using the counterparty and a few keywords. Papero
 ```
 
 Everything is written as plain `.pdf` and `.md` files on disk. There is no proprietary database, so you can point the output folders directly at an Obsidian vault.
+
+> You can customize the Markdown structure, prompt, validation rules, and filename pattern in [`defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx). See [Pipeline script](#pipeline-script) for details.
+>
+> For a real-world example, see [my personal pipeline](examples/personalPipeline.csx). It uses the filenames in my Obsidian `Areas` folder to choose a parent note.
 
 ### Example Markdown note
 
@@ -79,10 +83,6 @@ Vehicle repair invoice for an oil change and filter replacement at Smith Auto Re
 | Oil change | 89.00 |
 | Filter | 25.00 |
 ```
-
-You can customize the schema, prompt, validation rules, filename pattern, and Markdown layout in [`defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx). See [Pipeline script](#pipeline-script) for details.
-
-For a real-world example, see [my personal pipeline](examples/personalPipeline.csx). It generates German notes and uses the filenames in my Obsidian `Areas` folder to choose a parent note. The [setup guide](docs/guide.md#personal-pipeline-example) shows how to use it with your own vault.
 
 ## Highlights
 
@@ -229,11 +229,11 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 | `Cropping__Mode` | `Auto` | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |
 | `Cropping__HighConfidenceThreshold` | `0.75` | OpenCV score cutoff for high-confidence crops |
 | `Cropping__MediumConfidenceThreshold` | `0.45` | OpenCV score cutoff for medium-confidence crops |
-| `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels` or `ShadowNormalized` |
+| `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels`, `ShadowNormalized`, or `None` |
 | `AlbumProcessing__WorkingDirectoryRetentionDays` | `7` | Days to retain per-album working directories (`<= 0` keeps forever) |
 | `AlbumProcessing__TestMode` | `false` | Route all output to `TestModeOutputPath` |
 | `AlbumProcessing__TestModeOutputPath` | None | Output directory when test mode is enabled |
-| `PaperoniWorkingDirectory` | System temp | Root folder for per-album working directories and cached PDF thumbnails |
+| `PaperoniWorkingDirectory` | `~/.paperoni` | Root folder for per-album working directories and cached PDF thumbnails |
 | `Diagnostics__LogPath` | Working directory | Directory for log files |
 
 </details>

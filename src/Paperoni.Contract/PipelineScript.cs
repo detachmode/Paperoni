@@ -15,7 +15,6 @@ public sealed class PipelineScript
     public Delegate GetFilenameDelegate { get; init; } = null!;
     public Delegate FormatDelegate { get; init; } = null!;
     public Delegate? ValidateDelegate { get; init; }
-    public ScriptGlobals ScriptGlobals { get; init; } = null!;
     public string ScriptPath { get; init; } = "";
     public IReadOnlyList<string> SourceLines { get; init; } = [];
     public Func<int, int> MapLineNumber { get; init; } = static line => line;

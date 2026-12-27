@@ -33,7 +33,7 @@ export function detectBrowserLanguage() {
   return 'en'
 }
 
-export function getSavedLanguagePreference() {
+function getSavedLanguagePreference() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
     if (saved === 'auto' || (saved && SUPPORTED_CODES.has(saved))) return saved
@@ -75,10 +75,10 @@ export function t(key: string, vars?: Record<string, string | number>) {
   return value
 }
 export function translateStatus(status: string) {
-  return dictionary['status.' + status] ?? status
+  return dictionary['status.' + status] ?? (en as Dictionary)['status.' + status] ?? status
 }
 export function translateStepState(state: string) {
-  return dictionary['stepState.' + state] ?? state
+  return dictionary['stepState.' + state] ?? (en as Dictionary)['stepState.' + state] ?? state
 }
 
 export async function loadLanguage() {

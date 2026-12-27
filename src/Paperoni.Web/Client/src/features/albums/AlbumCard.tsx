@@ -11,7 +11,7 @@ interface Props {
 }
 export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Props) {
   useLanguage()
-  const [failed, setFailed] = useState('')
+  const [failedKey, setFailedKey] = useState('')
   const done = album.status === 'Ready' && !!album.version
   const pdf = done && album.hasPdf
   const src = pdf
@@ -19,6 +19,7 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
     : album.photoCount
       ? '/albums/' + album.id + '/photos/1?thumb=true'
       : ''
+  const imgKey = src + '|' + album.status + '|' + (album.version ?? '')
   const count = album.photoCount || album.pages
   const telegram = Number(album.id) > 0
   const name = done
@@ -44,7 +45,7 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
         data-mode={done ? 'output' : 'input'}
         data-status={album.status}
       >
-        {src && failed !== src && (
+        {src && failedKey !== imgKey && (
           <div className="card-hero">
             <button
               className="hero-trigger"
@@ -58,7 +59,7 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
                 width="420"
                 height="440"
                 alt={pdf ? t('card.firstPdfPage') : ''}
-                onError={() => setFailed(src)}
+                onError={() => setFailedKey(imgKey)}
               />
             </button>
             <div className="hero-top">
@@ -116,7 +117,7 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
                 ))}
               </span>
             )}
-            {(!src || src === failed) && !album.archived && (
+            {(!src || failedKey === imgKey) && !album.archived && (
               <time className="fallback-time" dateTime={album.date}>
                 {timeLabel(album.date)}
               </time>
@@ -130,10 +131,6 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
             hidden={!album.version || !album.hasPdf}
             onClick={(e) => onOpen(album, 'pdf', e.currentTarget)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 3.5h8l4 4v13H6Z" />
-              <path d="M14 3.5v4h4" />
-            </svg>
             <span>{t('card.pdf')}</span>
           </button>
           <button
@@ -142,9 +139,6 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
             hidden={!album.version || !album.hasMarkdown}
             onClick={(e) => onOpen(album, 'md', e.currentTarget)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9.5" />
-            </svg>
             <span>{t('card.markdown')}</span>
           </button>
           <button
@@ -153,10 +147,6 @@ export const AlbumCard = memo(function AlbumCard({ album, selected, onOpen }: Pr
             hidden={album.archived || !!album.version}
             onClick={(e) => onOpen(album, 'logs', e.currentTarget)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 7h14M5 12h10M5 17h12" />
-              <circle cx="19" cy="12" r="1.2" />
-            </svg>
             <span>{t('card.logs')}</span>
           </button>
           <button

@@ -291,7 +291,7 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
                      ```
 
                      """;
-        var path = CreateScriptFile(script,"md");
+        var path = CreateScriptFile(script, "md");
 
         try
         {

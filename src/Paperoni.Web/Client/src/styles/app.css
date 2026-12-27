@@ -175,13 +175,8 @@ button, a, input, select {
 /* R-39: Pointer cursor on enabled interactive controls, not-allowed on disabled */
 button,
 a[href],
-summary,
 select,
-input[type="checkbox"],
-input[type="radio"],
-label[for],
-label:has(input[type="checkbox"]),
-label:has(input[type="radio"]) {
+label[for] {
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -269,10 +264,6 @@ svg {
   display: contents;
 }
 
-.detail-empty {
-  display: none;
-}
-
 /* Header */
 .topbar {
   display: flex;
@@ -349,17 +340,6 @@ h1 {
 .icon-btn[aria-expanded="true"] {
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-.icon-btn .dot {
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--panel);
 }
 
 /* Theme icon visibility: light shows moon (switch to darkroom), dark shows sun (switch to paper) */
@@ -1168,14 +1148,6 @@ main {
   color: var(--muted);
 }
 
-.text-btn {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
 /* Bright Unified Floating Pill: nested Scan group (gallery + camera) | AI Chat */
 .composer-actions {
   display: inline-flex;
@@ -1375,9 +1347,8 @@ main {
   line-height: 1.5;
 }
 
-/* Select & Switch Rows */
-.select-row,
-.switch-row {
+/* Select Row */
+.select-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1385,10 +1356,6 @@ main {
   padding: 12px 0;
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
-}
-
-.select-row + .switch-row {
-  border-top: 0;
 }
 
 .settings-select {
@@ -1425,43 +1392,10 @@ main {
   font-weight: 400;
 }
 
-.toggle {
-  appearance: none;
-  flex: none;
-  width: 48px;
-  height: 28px;
-  margin: 0;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--rule-strong);
-  border: 1px solid transparent;
-  transition: background-color 150ms ease;
-}
-
-.toggle::before {
-  content: "";
-  display: block;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--panel);
-  box-shadow: 0 1px 3px #00000033;
-  transition: transform 150ms ease;
-}
-
-.toggle:checked {
-  background: var(--accent);
-}
-
-.toggle:checked::before {
-  transform: translateX(20px);
-  background: var(--accent-ink);
-}
-
 /* Fullscreen Editor, Camera Shoot & Document Viewer Dialogs */
 #editor,
 #cameraModal,
-#album:not(.retrying) {
+#album {
   height: 100dvh;
   max-height: 100dvh;
   width: min(100%, 960px);
@@ -1470,7 +1404,7 @@ main {
 
 #editor .editor-surface,
 #cameraModal .camera-surface,
-#album:not(.retrying) .viewer-surface {
+#album .viewer-surface {
   height: 100%;
   max-height: 100%;
   border-radius: 0;
@@ -1540,10 +1474,6 @@ main {
 
 .cam-icon-btn {
   color: #faf6ef;
-}
-
-.cam-icon-btn .dot {
-  border-color: #141013;
 }
 
 .cam-torch-btn[aria-pressed="true"] {
@@ -2585,8 +2515,8 @@ main {
   height: 17px;
 }
 
-/* Album Viewer & Retry: minimal chrome, maximum PDF & Markdown reading space */
-#album:not(.retrying) .viewer-surface {
+/* Album Viewer: minimal chrome, maximum PDF & Markdown reading space */
+#album .viewer-surface {
   padding: var(--top) 0 0;
   gap: 0;
 }
@@ -2605,10 +2535,6 @@ main {
   padding: 0 var(--side);
   min-height: 46px;
   flex: none;
-}
-
-#album.retrying .viewer-bar {
-  padding: 0;
 }
 
 .viewer-title {
@@ -2684,8 +2610,8 @@ main {
 #copyBtn.copied .icon-copy { display: none; }
 #copyBtn.copied .icon-check { display: block; color: var(--ok); }
 
-#album:not(.retrying) .inline-alert,
-#album:not(.retrying) .inline-status {
+#album .inline-alert,
+#album .inline-status {
   margin: 0 var(--side) 6px;
 }
 
@@ -2694,29 +2620,6 @@ main {
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.retry-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.retry-note {
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-
-.retry-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.retry-actions .primary {
-  flex: 1;
 }
 
 .preview-shell {
@@ -2828,16 +2731,6 @@ main {
   font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.document-desk iframe {
-  display: block;
-  width: 100%;
-  min-height: 76dvh;
-  flex: 1;
-  border: 0;
-  border-radius: var(--radius-paper);
-  background: #ffffff;
 }
 
 /* Editorial Markdown Preview Sheet: full-height calm reading canvas */
@@ -3002,39 +2895,6 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
-.crop-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.crop-row {
-  background: var(--bg);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: 9px 11px;
-}
-
-.crop-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.crop-strategy {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.crop-reason {
-  margin-top: 4px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
 .log-console {
   margin: 0;
   padding: 12px;
@@ -3188,7 +3048,7 @@ main {
 
   #editor,
   #cameraModal,
-  #album:not(.retrying) {
+  #album {
     height: min(92dvh, 920px);
     max-height: 92dvh;
     width: min(94vw, 960px);
@@ -3201,7 +3061,7 @@ main {
     padding: 18px 24px 20px;
   }
 
-  #album:not(.retrying) .viewer-surface {
+  #album .viewer-surface {
     border-radius: var(--radius-sheet);
     border: 1px solid var(--rule);
     padding: 10px 0 0;
@@ -3330,35 +3190,7 @@ main {
     display: flex;
   }
 
-  .detail-empty {
-    display: none;
-  }
-
-  .detail-empty[hidden] {
-    display: none;
-  }
-
-  .detail-empty img {
-    width: 48px;
-    height: 48px;
-    opacity: 0.9;
-  }
-
-  .detail-empty h2 {
-    font-family: var(--font-serif);
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--text);
-  }
-
-  .detail-empty p {
-    max-width: 300px;
-    font-size: 14px;
-    line-height: 1.5;
-  }
-
-  #album,
-  #album:not(.retrying) {
+  #album {
     position: static;
     inset: auto;
     width: 100%;
@@ -3374,8 +3206,7 @@ main {
     flex-direction: column;
   }
 
-  #album .viewer-surface,
-  #album:not(.retrying) .viewer-surface {
+  #album .viewer-surface {
     flex: 1;
     min-height: 0;
     height: 100%;
@@ -3384,11 +3215,6 @@ main {
     box-shadow: none;
     padding: 10px 0 0;
     overflow: hidden;
-  }
-
-  #album.retrying .viewer-surface {
-    padding: 20px 28px calc(96px + var(--foot));
-    overflow: auto;
   }
 
   .document-desk,
@@ -3442,7 +3268,6 @@ main {
 @media (hover: hover) {
   .icon-btn:enabled:hover,
   .icon-btn:hover,
-  .text-btn:enabled:hover,
   .close:enabled:hover,
   .search-clear:enabled:hover,
   .viewer-tabs button:enabled:hover {

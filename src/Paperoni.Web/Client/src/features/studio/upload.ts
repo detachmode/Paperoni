@@ -1,4 +1,5 @@
 import { client, type Album, type Config, type CorrectionMode } from '../../shared/api'
+import { formatBytes } from '../../shared/format'
 import {
   showPage,
   rotatePageCorners,
@@ -40,13 +41,21 @@ let lastTrigger: HTMLElement | null = null
 let hasHistoryGuard = false
 let ignoreNextPop = false
 let redoAlbumId: Album['id'] | null = null
-let cropPreviewTimer: number | undefined
+const cropPreviewTimers = new WeakMap<ScanPage, number>()
 
 const camera = setupCamera()
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB'
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+function isSupportedImageFile(file: File) {
+  if (['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) {
+    return true
+  }
+  return !file.type && /\.(jpe?g|png|webp)$/i.test(file.name)
+}
+
+function fileExtensionFor(mime: string) {
+  if (mime === 'image/png') return 'png'
+  if (mime === 'image/webp') return 'webp'
+  return 'jpg'
 }
 
 function totalBytes() {
@@ -118,8 +127,14 @@ function refreshAllPreviews() {
 }
 
 function scheduleCropPreview(page: ScanPage) {
-  clearTimeout(cropPreviewTimer)
-  cropPreviewTimer = setTimeout(() => refreshCropPreview(page), 110)
+  clearTimeout(cropPreviewTimers.get(page))
+  cropPreviewTimers.set(
+    page,
+    window.setTimeout(() => {
+      cropPreviewTimers.delete(page)
+      if (pages.includes(page)) void refreshCropPreview(page)
+    }, 110),
+  )
 }
 
 function triggerFlash() {
@@ -158,8 +173,7 @@ function lock(value: boolean) {
     '#camShutter',
     '#camShootMore',
   ]) {
-    const el = $<HTMLButtonElement>(selector)
-    if (el) el.disabled = busy
+    $<HTMLButtonElement>(selector).disabled = busy
   }
   $<HTMLButtonElement>('#generate').disabled = busy || !pages.length
   captionInput.readOnly = busy
@@ -179,7 +193,7 @@ function syncEditorPage() {
   $<HTMLButtonElement>('#nextPage').hidden = !multi
   $<HTMLButtonElement>('#prevPage').disabled = index === 0
   $<HTMLButtonElement>('#nextPage').disabled = index >= pages.length - 1
-  showPage(page, false, () => {
+  showPage(page, () => {
     renderStudio()
     scheduleCropPreview(page)
   })
@@ -675,7 +689,13 @@ async function rotateCurrentPage() {
   if (!page || busy) return
   $<HTMLButtonElement>('#rotate').disabled = $<HTMLButtonElement>('#camRotate').disabled = true
   try {
-    page.rotation = ((page.rotation || 0) + 90) % 360
+    const nextRotation = ((page.rotation || 0) + 90) % 360
+    const rotatedUrl = nextRotation === 0 ? null : await renderRotatedPreview(page.originalUrl, nextRotation)
+    if (!pages.includes(page)) {
+      if (rotatedUrl) URL.revokeObjectURL(rotatedUrl)
+      return
+    }
+    page.rotation = nextRotation
     rotatePageCorners(page)
     if (page.previewUrl) {
       URL.revokeObjectURL(page.previewUrl)
@@ -683,12 +703,9 @@ async function rotateCurrentPage() {
     }
     if (page.rotation === 0) {
       page.url = page.originalUrl
-    } else {
-      const rotatedUrl = await renderRotatedPreview(page.originalUrl, page.rotation)
-      if (rotatedUrl) {
-        page.previewUrl = rotatedUrl
-        page.url = rotatedUrl
-      }
+    } else if (rotatedUrl) {
+      page.previewUrl = rotatedUrl
+      page.url = rotatedUrl
     }
     renderStudio()
     refreshCropPreview(page)
@@ -698,7 +715,7 @@ async function rotateCurrentPage() {
   }
 }
 
-async function add(files: File[], openReview = true) {
+async function add(files: File[]) {
   if (!files.length || busy) return []
   if (files.some((file) => file.size > MAX_PHOTO_BYTES)) {
     showError(t('studio.errorSize'))
@@ -710,7 +727,7 @@ async function add(files: File[], openReview = true) {
   const added = []
   try {
     for (const file of files) {
-      if (!['image/jpeg', 'image/png'].includes(file.type)) throw new Error()
+      if (!isSupportedImageFile(file)) throw new Error()
       const url = URL.createObjectURL(file)
       added.push({ file, url, originalUrl: url, previewUrl: null, rotation: 0 })
       const image = new Image()
@@ -719,12 +736,8 @@ async function add(files: File[], openReview = true) {
     }
     pages.push(...added)
     index = pages.length - 1
-    if (openReview) {
-      camera.stop(video)
-      openStudio('review')
-    } else {
-      renderStudio()
-    }
+    camera.stop(video)
+    openStudio('review')
     added.forEach(prefetchPage)
     stripEl.scrollLeft = stripEl.scrollWidth
     return added
@@ -812,8 +825,8 @@ function upload(url: string, body: FormData) {
         setHint(t('studio.hintUploadingPct', { pct }))
       }
     }
-    request.onerror = reject
-    request.onload = () => (request.status === 202 ? resolve() : reject())
+    request.onerror = () => reject(new Error('network'))
+    request.onload = () => (request.status === 202 ? resolve() : reject(request.status))
     request.send(body)
   })
 }
@@ -821,7 +834,7 @@ function upload(url: string, body: FormData) {
 export function setupUpload(onUploaded: () => Promise<void>) {
   async function openRedo(album: Album, trigger: HTMLElement | null = null) {
     if (busy || !album || !album.hasImages) return
-    if (studio.open) closeStudioAndClear(true)
+    if (studio.open) closeStudioAndClear(false)
     lastTrigger = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     redoAlbumId = album.id
     keepOriginal = Boolean(album.keepOriginal)
@@ -830,21 +843,23 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     openStudio('review', trigger)
     lock(true)
     setHint(t('studio.hintLoadingPhotos'))
-    const loaded = []
+    const loaded: ScanPage[] = []
     try {
       const total = Math.max(1, album.photoCount || album.pages || 1)
       for (let n = 1; n <= total; n++) {
         const res = await fetch('/albums/' + album.id + '/photos/' + n)
         if (!res.ok) throw new Error()
         const blob = await res.blob()
-        const type = blob.type === 'image/png' ? 'image/png' : 'image/jpeg'
-        const ext = type === 'image/png' ? 'png' : 'jpg'
+        const type =
+          blob.type === 'image/png' || blob.type === 'image/webp' ? blob.type : 'image/jpeg'
+        const ext = fileExtensionFor(type)
         const file = new File([blob], 'photo-' + n + '.' + ext, { type })
         const url = URL.createObjectURL(file)
+        const page: ScanPage = { file, url, originalUrl: url, previewUrl: null, croppedUrl: null, rotation: 0 }
+        loaded.push(page)
         const img = new Image()
         img.src = url
         await img.decode()
-        loaded.push({ file, url, originalUrl: url, previewUrl: null, croppedUrl: null, rotation: 0 })
       }
       pages.push(...loaded)
       index = 0
@@ -875,7 +890,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
       if (caption) body.append('caption', caption)
       if (keepOriginal) body.append('keepOriginal', 'true')
       pages.forEach((page, i) => {
-        body.append('files', page.file, page.file.type === 'image/png' ? 'page.png' : 'page.jpg')
+        body.append('files', page.file, 'page.' + fileExtensionFor(page.file.type))
         if (page.rotation) body.append('rotate' + i, String(page.rotation))
         if (page.full) body.append('full' + i, 'true')
         else {
@@ -885,26 +900,15 @@ export function setupUpload(onUploaded: () => Promise<void>) {
       })
 
       await upload(targetUrl, body)
-    } catch {
-      showError(t('studio.errorUpload'))
+    } catch (err) {
+      showError(err === 409 ? t('viewer.deleteBusyError') : t('studio.errorUpload'))
       return
     } finally {
       progressBar.hidden = true
       lock(false)
     }
 
-    pages.splice(0).forEach(revokePageUrls)
-    index = 0
-    redoAlbumId = null
-    keepOriginal = false
-    captionInput.value = ''
-    studioMode = 'review'
-    if (discardDialog.open) discardDialog.close()
-    if (editor.open) editor.close()
-    if (studio.open) studio.close()
-    popHistoryGuard()
-    if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus()
-    lastTrigger = null
+    closeStudioAndClear(true)
     await onUploaded()
   }
 
@@ -1167,8 +1171,10 @@ export function setupUpload(onUploaded: () => Promise<void>) {
   $<HTMLButtonElement>('#rotate').onclick = rotateCurrentPage
 
   onLanguageChange(() => {
-    if (studio.open) renderStudio()
-    if (editor.open) syncEditorPage()
+    requestAnimationFrame(() => {
+      if (studio.open) renderStudio()
+      if (editor.open) syncEditorPage()
+    })
   })
 
   return {
@@ -1176,7 +1182,7 @@ export function setupUpload(onUploaded: () => Promise<void>) {
     launchCamera,
     stage(files: File[], trigger: HTMLElement | null) {
       if (trigger) lastTrigger = trigger
-      return add(files, true)
+      return add(files)
     },
   }
 }

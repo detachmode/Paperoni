@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -32,7 +33,7 @@ internal sealed class PipelineService(
                     metaData?.Caption.Where(c => c is not null).Cast<string>().ToList() ?? [],
                     DateTime.Now);
 
-                script = await scriptLoader.LoadAsync(aiSettings.ScriptFilePath, globals);
+                script = await scriptLoader.LoadAsync(aiSettings.ScriptFilePath!, globals);
             }
             catch (InvalidPipelineScriptException ex)
             {
@@ -45,10 +46,13 @@ internal sealed class PipelineService(
                 .ToList();
 
             scope.SetTag("fileCount", files.Count);
-            var fileContents = files.Select(f => new FileContent(
-                File.ReadAllBytes(f),
-                GetMediaType(f)
-            )).ToList();
+            var fileContents = new List<DataContent>(files.Count);
+            foreach (var f in files)
+            {
+                fileContents.Add(new DataContent(
+                    await File.ReadAllBytesAsync(f, stoppingToken),
+                    FileHelpers.GetMediaType(f)));
+            }
 
             var chatOptions = new ChatOptions
             {
@@ -165,12 +169,12 @@ internal sealed class PipelineService(
         });
     }
 
-    private static List<ChatMessage> BuildInitialConversation(string prompt, IEnumerable<FileContent> files)
+    private static List<ChatMessage> BuildInitialConversation(string prompt, IEnumerable<DataContent> files)
     {
         var message = new ChatMessage(ChatRole.User, prompt);
         foreach (var file in files)
         {
-            message.Contents.Add(new DataContent(file.Data, file.MediaType));
+            message.Contents.Add(file);
         }
 
         return [message];
@@ -213,16 +217,16 @@ internal sealed class PipelineService(
     {
         var sawFirstChunk = false;
         var st = System.Diagnostics.Stopwatch.StartNew();
-        var fullResponse = "";
+        var fullResponse = new StringBuilder();
         var sentPartialOutput = false;
         var chunkCount = 0;
 
         await foreach (var update in chatClient.GetStreamingResponseAsync(conversation,
                            chatOptions, cancellationToken))
         {
-            fullResponse += update.Text;
             if (!string.IsNullOrEmpty(update.Text))
             {
+                fullResponse.Append(update.Text);
                 chunkCount++;
             }
 
@@ -232,7 +236,7 @@ internal sealed class PipelineService(
                 sentPartialOutput = true;
             }
 
-            var reasoning = update.Contents.FirstOrDefault() as TextReasoningContent;
+            var reasoning = update.Contents.OfType<TextReasoningContent>().FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(reasoning?.Text))
             {
                 debugOutput?.Invoke(DebugOutputType.Reasoning, reasoning.Text);
@@ -241,32 +245,17 @@ internal sealed class PipelineService(
             if (!sawFirstChunk)
             {
                 sawFirstChunk = true;
-                var ttf = st.ElapsedMilliseconds;
-                logger.TimeToFirstChunk(ttf);
-                debugOutput?.Invoke(DebugOutputType.Timing,
-                    $"[Debug]time to first chunk: {ttf} ms" + Environment.NewLine);
+                logger.TimeToFirstChunk(st.ElapsedMilliseconds);
             }
         }
 
         logger.AiStreamingDone(chunkCount, st.Elapsed.TotalSeconds);
-        return fullResponse;
+        return fullResponse.ToString();
     }
 
     private static object DeserializeToType(string json, Type type)
     {
         return JsonSerializer.Deserialize(json, type, JsonSerializerOptions.Web)
                ?? throw new InvalidOperationException($"Failed to deserialize AI response as {type.Name}");
-    }
-
-    private static string GetMediaType(string path)
-    {
-        return Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".gif" => "image/gif",
-            ".webp" => "image/webp",
-            _ => "application/octet-stream"
-        };
     }
 }

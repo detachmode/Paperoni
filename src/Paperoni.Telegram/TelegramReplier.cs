@@ -29,20 +29,19 @@ public class TelegramReplier(
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly Dictionary<int, AlbumStatusCard> _albumStatuses = new();
     private DashboardMetadata? _cached;
-    private bool _loaded;
 
     private string MetadataPath => Path.Combine(workingDirectory.BasePath, "Metadata.json");
 
     public async Task EditReply(int msgId, string text)
     {
         var metadata = await workingDirectory.RequireData<MetaData>(msgId);
-        var chatId = metadata.ChatId;
-        var replyMessageId = metadata.ReplyMessageId;
-        ArgumentNullException.ThrowIfNull(replyMessageId);
+        if (metadata.ChatId == 0 || metadata.ReplyMessageId is not { } replyMessageId)
+        {
+            return;
+        }
 
         var markup = BuildAlbumMarkup(msgId);
-
-        await bot.EditMessageText(chatId, replyMessageId.Value, text, replyMarkup: markup);
+        await bot.EditMessageText(metadata.ChatId, replyMessageId, text, replyMarkup: markup);
     }
 
     public async Task ReplyError(int albumId, string errorMessage)
@@ -85,6 +84,11 @@ public class TelegramReplier(
     public async Task SetReaction(int albumMsgId, string emoji)
     {
         var metadata = await workingDirectory.RequireData<MetaData>(albumMsgId);
+        if (metadata.ChatId == 0)
+        {
+            return;
+        }
+
         await bot.SetMessageReaction(metadata.ChatId, albumMsgId, [emoji]);
     }
 
@@ -117,40 +121,22 @@ public class TelegramReplier(
         }
     }
 
-    public async Task DeleteDashboard()
+    public async Task ShowDiagnostic(int albumId)
     {
+        long chatId = 0;
         await _lock.WaitAsync();
         try
         {
-            var dm = await GetOrCreateMetadata();
-            if (dm.DashboardMessageId is { } msgId && dm.ChatId != 0)
-            {
-                await SafeDeleteMessage(dm.ChatId, msgId);
-            }
-
-            dm.DashboardMessageId = null;
-            dm.CurrentAlbumId = null;
-            await SaveMetadata(dm);
+            chatId = (await GetOrCreateMetadata()).ChatId;
+        }
+        catch
+        {
         }
         finally
         {
             _lock.Release();
         }
-    }
 
-    public async Task ShowDiagnostic(int albumId)
-    {
-        DashboardMetadata dm;
-        try
-        {
-            dm = await GetOrCreateMetadata();
-        }
-        catch
-        {
-            dm = new DashboardMetadata();
-        }
-
-        var chatId = dm.ChatId;
         if (chatId == 0)
         {
             try
@@ -204,7 +190,7 @@ public class TelegramReplier(
         await _lock.WaitAsync();
         try
         {
-            dm = await GetOrCreateMetadata();
+            var dm = await GetOrCreateMetadata();
 
             if (dm.DiagnosticMessageId is { } oldDiagId)
             {
@@ -212,7 +198,7 @@ public class TelegramReplier(
             }
 
             var markup = new InlineKeyboardMarkup([
-                [InlineKeyboardButton.WithCallbackData("✖️ Close", "close_diag")]
+                [InlineKeyboardButton.WithCallbackData("✖️ Close", TelegramCallbacks.CloseDiagnostic)]
             ]);
 
             var sent = await bot.SendMessage(chatId, $"<pre>{encoded}</pre>", parseMode: ParseMode.Html,
@@ -229,7 +215,7 @@ public class TelegramReplier(
 
     private async Task<DashboardMetadata> GetOrCreateMetadata()
     {
-        if (!_loaded)
+        if (_cached is null)
         {
             var path = MetadataPath;
             if (File.Exists(path))
@@ -239,10 +225,9 @@ public class TelegramReplier(
             }
 
             _cached ??= new DashboardMetadata();
-            _loaded = true;
         }
 
-        return _cached!;
+        return _cached;
     }
 
     private AlbumStatusCard GetStatusCard(int albumId, bool reset = false)
@@ -269,7 +254,7 @@ public class TelegramReplier(
     private sealed class AlbumStatusCard(int albumId)
     {
         private readonly DateTime _startedAt = DateTime.Now;
-        private string _current = "Queued";
+        private string _current = "";
         private string _summary = "⬜";
         private string _pdf = "⬜";
         private string _publish = "⬜";
@@ -282,19 +267,9 @@ public class TelegramReplier(
 
             if (stage.StartsWith("🤖", StringComparison.Ordinal))
             {
-                _summary = stage.Contains("done", StringComparison.OrdinalIgnoreCase) ? "✅" : "⏳";
-                if (stage.StartsWith("🤖 AI is reading", StringComparison.Ordinal))
-                {
-                    _pdf = "⬜";
-                    _publish = "⬜";
-                }
+                _summary = "⏳";
             }
-            else if (stage.StartsWith("📄", StringComparison.Ordinal))
-            {
-                _summary = "✅";
-                _pdf = "⏳";
-            }
-            else if (stage.StartsWith("✂️", StringComparison.Ordinal))
+            else if (stage.StartsWith("📄", StringComparison.Ordinal) || stage.StartsWith("✂️", StringComparison.Ordinal))
             {
                 _summary = "✅";
                 _pdf = "⏳";
@@ -335,9 +310,8 @@ public class TelegramReplier(
 
         private static string FormatStage(string stage) => stage switch
         {
-            var s when s.StartsWith("📄", StringComparison.Ordinal) => "📄 Creating PDF..",
+            var s when s.StartsWith("📄", StringComparison.Ordinal) || s.StartsWith("✂️", StringComparison.Ordinal) => "📄 Creating PDF..",
             var s when s.StartsWith("📤", StringComparison.Ordinal) => "📤 Publishing files..",
-            var s when s.StartsWith("✂️", StringComparison.Ordinal) => "📄 Creating PDF..",
             _ => stage.Replace(" ..", "..", StringComparison.Ordinal)
         };
 
@@ -372,7 +346,7 @@ public class TelegramReplier(
 
     private async Task<TimeSpan?> GetTraceDuration(int albumId)
     {
-        var traceDir = workingDirectory.RequireWorkingDirectory(albumId);
+        var traceDir = workingDirectory.GetAlbumDirectory(albumId);
         var tracePath = Path.Combine(traceDir, "traces.log");
         if (!File.Exists(tracePath))
         {

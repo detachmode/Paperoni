@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Paperoni.Contract;
 
 namespace Paperoni.Web.Infrastructure;
 
@@ -7,24 +8,21 @@ internal static class EmbeddedAssets
 {
     public static void MapEmbeddedAssets(this WebApplication app)
     {
-        app.MapGet("/", () => Asset("Web.index.html", "text/html"));
-        app.MapGet("/flash-test.html", () => Asset("Web.flash-test.html", "text/html"));
-        app.MapGet("/flash-test.css", () => Asset("Web.flash-test.css", "text/css"));
-        app.MapGet("/flash-test.js", () => Asset("Web.flash-test.js", "text/javascript"));
-        app.MapGet("/theme.js", () => Asset("Web.theme.js", "text/javascript"));
+        app.MapGet("/", () => Asset("Web.index.html", MediaTypes.Html));
+        app.MapGet("/theme.js", () => Asset("Web.theme.js", MediaTypes.JavaScript));
         app.MapGet("/assets/{file}", Bundle);
-        app.MapGet("/pdf.min.mjs", () => Asset("Web.pdf.min.mjs", "text/javascript"));
-        app.MapGet("/pdf.worker.min.mjs", () => Asset("Web.pdf.worker.min.mjs", "text/javascript"));
-        app.MapGet("/manifest.webmanifest", () => Asset("Web.manifest.webmanifest", "application/manifest+json"));
-        app.MapGet("/icon.svg", () => Asset("icon.svg", "image/svg+xml"));
+        app.MapGet("/pdf.min.mjs", (HttpContext ctx) => CachedAsset("Web.pdf.min.mjs", MediaTypes.JavaScript, ctx));
+        app.MapGet("/pdf.worker.min.mjs", (HttpContext ctx) => CachedAsset("Web.pdf.worker.min.mjs", MediaTypes.JavaScript, ctx));
+        app.MapGet("/manifest.webmanifest", () => Asset("Web.manifest.webmanifest", MediaTypes.WebManifest));
+        app.MapGet("/icon.svg", () => Asset("icon.svg", MediaTypes.Svg));
     }
 
     private static IResult Bundle(string file, HttpContext context)
     {
         var type = Path.GetExtension(file) switch
         {
-            ".js" => "text/javascript",
-            ".css" => "text/css",
+            FileExtensions.JavaScript => MediaTypes.JavaScript,
+            FileExtensions.Css => MediaTypes.Css,
             _ => null
         };
         if (type is null)
@@ -36,10 +34,22 @@ internal static class EmbeddedAssets
             .Where(e => e.Quality != 0)
             .OrderByDescending(e => e.Quality ?? 1)
             .Select(e => e.Value.ToString().ToLowerInvariant())
-            .FirstOrDefault(e => e is "br" or "gzip");
-        var extension = encoding switch { "br" => ".br", "gzip" => ".gz", _ => "" };
-        var name = "Paperoni.Assets." + file + extension;
-        var stream = typeof(AlbumWebServer).Assembly.GetManifestResourceStream(name);
+            .FirstOrDefault(e => e is ContentEncodings.Brotli or ContentEncodings.Gzip);
+        var extension = encoding switch
+        {
+            ContentEncodings.Brotli => FileExtensions.Brotli,
+            ContentEncodings.Gzip => FileExtensions.Gzip,
+            _ => ""
+        };
+        var assembly = typeof(AlbumWebServer).Assembly;
+        var baseName = AssetPaths.AssetsPrefix + file;
+        var stream = encoding is not null ? assembly.GetManifestResourceStream(baseName + extension) : null;
+        if (stream is null)
+        {
+            encoding = null;
+            stream = assembly.GetManifestResourceStream(baseName);
+        }
+
         if (stream is null)
         {
             return Results.NotFound();
@@ -55,6 +65,21 @@ internal static class EmbeddedAssets
         return Results.Stream(stream, type);
     }
 
-    private static IResult Asset(string name, string contentType) =>
-        Results.Stream(typeof(AlbumWebServer).Assembly.GetManifestResourceStream("Paperoni." + name)!, contentType);
+    private static IResult CachedAsset(string name, string contentType, HttpContext context)
+    {
+        var stream = typeof(AlbumWebServer).Assembly.GetManifestResourceStream(AssetPaths.ResourcePrefix + name);
+        if (stream is null)
+        {
+            return Results.NotFound();
+        }
+
+        context.Response.Headers.CacheControl = "public, max-age=604800";
+        return Results.Stream(stream, contentType);
+    }
+
+    private static IResult Asset(string name, string contentType)
+    {
+        var stream = typeof(AlbumWebServer).Assembly.GetManifestResourceStream(AssetPaths.ResourcePrefix + name);
+        return stream is null ? Results.NotFound() : Results.Stream(stream, contentType);
+    }
 }

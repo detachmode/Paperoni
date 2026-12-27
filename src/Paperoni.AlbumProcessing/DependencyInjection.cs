@@ -1,10 +1,11 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Paperoni.Ai;
 using Paperoni.AlbumProcessing.Library;
 using Paperoni.AlbumProcessing.Processing;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.AlbumProcessing.Storage;
-using Paperoni.Diagnostics;
+using Paperoni.Contract.Validation;
 
 namespace Paperoni.AlbumProcessing;
 
@@ -13,6 +14,7 @@ public static class DependencyInjection
     public static IServiceCollection AddAlbumProcessor(this IServiceCollection collection, IConfiguration configuration)
     {
         collection.AddAlbumWorkerServices(configuration);
+        collection.AddAlbumCatalogServices();
         collection.AddSingleton<IAlbumWorkRunner>(sp => sp.GetRequiredService<InProcessAlbumWorkRunner>());
         collection.AddHostedService<AlbumProcessor>();
         collection.AddHostedService<WorkingDirectoryCleanup>();
@@ -24,7 +26,7 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         collection.AddAlbumProcessingSettings(configuration, logConfig: true);
-        collection.AddMetricsServer(LlmUsageLedger.FormatPrometheus);
+        collection.AddAlbumCatalogServices();
         collection.AddSingleton<IAlbumWorkRunner, SubprocessAlbumWorkRunner>();
         collection.AddHostedService<AlbumProcessor>();
         collection.AddHostedService<WorkingDirectoryCleanup>();
@@ -43,34 +45,33 @@ public static class DependencyInjection
         {
             var settings = sp.GetRequiredService<AlbumProcessingSettings>();
             var logger = sp.GetRequiredService<ILogger<FilePublisher>>();
-            var outputPath = ResolveOutputPath(settings, settings.MarkdownOutputPath);
-            return new FilePublisher(outputPath, logger);
+            return new FilePublisher(settings.EffectiveMarkdownOutputPath!, logger);
         });
 
         collection.AddKeyedSingleton<IFilePublisher, FilePublisher>(PublisherTarget.Pdf, (sp, _) =>
         {
             var settings = sp.GetRequiredService<AlbumProcessingSettings>();
             var logger = sp.GetRequiredService<ILogger<FilePublisher>>();
-            var outputPath = ResolveOutputPath(settings, settings.PdfOutputPath);
-            return new FilePublisher(outputPath, logger);
+            return new FilePublisher(settings.EffectivePdfOutputPath!, logger);
         });
 
+        return collection;
+    }
+
+    private static IServiceCollection AddAlbumCatalogServices(this IServiceCollection collection)
+    {
+        collection.TryAddSingleton<AlbumStore>();
+        collection.TryAddSingleton<PublishedLibrary>();
+        collection.TryAddSingleton<AlbumCatalog>();
         return collection;
     }
 
     private static IServiceCollection AddAlbumProcessingSettings(this IServiceCollection collection,
         IConfiguration configuration, bool logConfig)
     {
-        collection.AddSingleton<AlbumStore>();
-        collection.AddSingleton<PublishedLibrary>();
         collection.AddOptions<AlbumProcessingSettings>()
-            .Bind(configuration.GetSection("AlbumProcessing"))
-            .Validate(settings => !settings.TestMode || !string.IsNullOrWhiteSpace(settings.TestModeOutputPath),
-                "AlbumProcessing:TestModeOutputPath is required when AlbumProcessing:TestMode is true")
-            .Validate(settings => !string.IsNullOrWhiteSpace(settings.MarkdownOutputPath),
-                "AlbumProcessing:MarkdownOutputPath is required")
-            .Validate(settings => !string.IsNullOrWhiteSpace(settings.PdfOutputPath),
-                "AlbumProcessing:PdfOutputPath is required")
+            .Bind(configuration.GetSection(AlbumProcessingSettings.SectionName))
+            .ValidateWithFluentValidation<AlbumProcessingSettings, AlbumProcessingSettingsValidator>()
             .ValidateOnStart();
 
         collection.AddSingleton<AlbumProcessingSettings>(sp =>
@@ -94,15 +95,5 @@ public static class DependencyInjection
         });
 
         return collection;
-    }
-
-    private static string ResolveOutputPath(AlbumProcessingSettings settings, string? normalPath)
-    {
-        if (settings.TestMode)
-        {
-            return settings.TestModeOutputPath!;
-        }
-
-        return normalPath!;
     }
 }

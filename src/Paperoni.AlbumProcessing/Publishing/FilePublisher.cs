@@ -1,3 +1,4 @@
+using Paperoni.Contract;
 using static Paperoni.Diagnostics.ActivityExtensions;
 
 namespace Paperoni.AlbumProcessing.Publishing;
@@ -6,28 +7,31 @@ public sealed class FilePublisher(
     string outputPath,
     ILogger<FilePublisher> logger) : IFilePublisher
 {
+    private const string MarkdownTypeLabel = "MD";
+    private const string PdfTypeLabel = "PDF";
+
     public async Task PublishStringAsync(string content, string filename, CancellationToken stoppingToken)
     {
         await Tracer.TraceAsync<FilePublisher>(async scope =>
         {
-            scope.SetTag("type", "MD");
+            scope.SetTag("type", MarkdownTypeLabel);
 
             Directory.CreateDirectory(outputPath);
-            var destPath = Path.Combine(outputPath, $"{filename}.md");
+            var destPath = Path.Combine(outputPath, $"{filename}{FileExtensions.Markdown}");
             await File.WriteAllTextAsync(destPath, content, stoppingToken);
 
             scope.SetTag("dest", destPath);
             scope.SetTag("sizeKb", content.Length / 1024);
 
-            logger.FilePublished("MD", filename + ".md", destPath, content.Length / 1024);
+            logger.FilePublished(MarkdownTypeLabel, filename + FileExtensions.Markdown, destPath, content.Length / 1024);
         });
     }
 
-    public async Task PublishFileAsync(string sourcePath, string filename, CancellationToken stoppingToken)
+    public Task PublishFileAsync(string sourcePath, string filename, CancellationToken stoppingToken)
     {
-        await Tracer.TraceAsync<FilePublisher>(async scope =>
+        return Tracer.TraceAsync<FilePublisher>(scope =>
         {
-            scope.SetTag("type", "PDF");
+            scope.SetTag("type", PdfTypeLabel);
 
             if (!File.Exists(sourcePath))
             {
@@ -35,20 +39,21 @@ public sealed class FilePublisher(
             }
 
             Directory.CreateDirectory(outputPath);
-            var destPath = Path.Combine(outputPath, $"{filename}.pdf");
+            var destPath = Path.Combine(outputPath, $"{filename}{FileExtensions.Pdf}");
             File.Copy(sourcePath, destPath, overwrite: true);
 
             var fileInfo = new FileInfo(sourcePath);
             scope.SetTag("dest", destPath);
             scope.SetTag("sizeKb", fileInfo.Length / 1024);
 
-            logger.FilePublished("PDF", filename + ".pdf", destPath, fileInfo.Length / 1024);
+            logger.FilePublished(PdfTypeLabel, filename + FileExtensions.Pdf, destPath, fileInfo.Length / 1024);
+            return Task.CompletedTask;
         });
     }
 
-    public async Task DeletePreviousAsync(string filename, string extension, CancellationToken stoppingToken)
+    public Task DeletePreviousAsync(string filename, string extension, CancellationToken stoppingToken)
     {
-        await Tracer.TraceAsync<FilePublisher>(async scope =>
+        return Tracer.TraceAsync<FilePublisher>(scope =>
         {
             scope.SetTag("type", extension.TrimStart('.').ToUpperInvariant());
 
@@ -60,6 +65,8 @@ public sealed class FilePublisher(
                 File.Delete(filePath);
                 logger.FileDeleted(extension.TrimStart('.').ToUpperInvariant(), filePath);
             }
+
+            return Task.CompletedTask;
         });
     }
 }

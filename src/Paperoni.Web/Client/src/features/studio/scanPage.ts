@@ -22,7 +22,6 @@ export interface ScanPage {
   croppedUrl?: string | null
   rotation: number
   cropRev?: number
-  cropChosen?: boolean
   full?: boolean
   activePreset?: string | null
   corners?: Point[] | null

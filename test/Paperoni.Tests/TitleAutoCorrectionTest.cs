@@ -26,12 +26,4 @@ public class TitleAutoCorrectionTest
         var result = MarkdownHelper.SanitizeFilename(input);
         Assert.Equal(expected, result);
     }
-
-    [Fact]
-    public void FixMarkdownFromAi_ReplacesDatePlaceholders()
-    {
-        var now = DateTime.Parse("2026-01-01");
-        var result = MarkdownHelper.FixMarkdownFromAi("Due by DATE-UNKNOWN", now);
-        Assert.Contains("2026-01-01", result);
-    }
 }

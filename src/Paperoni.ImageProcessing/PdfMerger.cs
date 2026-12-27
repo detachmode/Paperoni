@@ -5,7 +5,7 @@ using QuestPDF.Infrastructure;
 
 namespace Paperoni.ImageProcessing;
 
-internal sealed class PdfMerger
+internal static class PdfMerger
 {
     static PdfMerger()
     {
@@ -34,8 +34,17 @@ internal sealed class PdfMerger
         foreach (var bytes in document.GenerateImages(settings))
         {
             var path = Path.Combine(previewDirectory, $"{++page}.jpg");
-            File.WriteAllBytes(path + ".tmp", bytes);
-            File.Move(path + ".tmp", path, overwrite: true);
+            var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(tempPath, bytes);
+            File.Move(tempPath, path, overwrite: true);
+        }
+
+        foreach (var existing in Directory.EnumerateFiles(previewDirectory, "*.jpg"))
+        {
+            if (int.TryParse(Path.GetFileNameWithoutExtension(existing), out var existingPage) && existingPage > page)
+            {
+                File.Delete(existing);
+            }
         }
 
         return pdf;

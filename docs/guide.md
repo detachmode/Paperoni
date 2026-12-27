@@ -112,11 +112,11 @@ Use double underscores in environment variables. For example, `Ai__Endpoint` cor
 | `Cropping__Mode` | `Auto` | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |
 | `Cropping__HighConfidenceThreshold` | `0.75` | OpenCV score cutoff for high-confidence crops |
 | `Cropping__MediumConfidenceThreshold` | `0.45` | OpenCV score cutoff for medium-confidence crops |
-| `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels` or `ShadowNormalized` |
+| `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels`, `ShadowNormalized`, or `None` |
 | `AlbumProcessing__TestMode` | `false` | Route all output to `TestModeOutputPath` |
 | `AlbumProcessing__TestModeOutputPath` | — | Output directory in test mode |
 | `AlbumProcessing__WorkingDirectoryRetentionDays` | `7` | Days to keep per-album working directories (≤0 = never clean) |
-| `PaperoniWorkingDirectory` | system temp | Root for per-album working directories |
+| `PaperoniWorkingDirectory` | `~/.paperoni` | Root for per-album working directories |
 | `Diagnostics__LogPath` | working directory | Log file directory |
 
 ## Pipeline Script
@@ -134,18 +134,7 @@ The script is reloaded on every album, so changes take effect immediately. Also 
 
 ### Personal pipeline example
 
-The [personal pipeline](../examples/personalPipeline.csx) uses a German prompt and generates notes with **Zusammenfassung** and **Wichtige Fakten** sections. It reads the filenames in an `Areas` folder to build the list of areas the LLM can choose from. For example, a match for `Auto.md` adds `Auto` to both output filenames and `[[Auto]]` to the note’s `parent` field. The model can leave the area blank.
-
-Put one note per area in `Areas`. The folder must exist when Paperoni loads the script. The prompt includes cleaned filenames from every file directly in that folder, so use names you’re comfortable sharing with your LLM provider. The script does not read the notes’ contents.
-
-For Docker Compose, save the script beside your Compose file and add these entries to the Paperoni service’s existing `volumes` list. Adjust the host path to your vault and leave `Ai__ScriptFilePath` at its default.
-
-```yaml
-- ./personalPipeline.csx:/app/defaultPipeline.csx:ro
-- ./vault/Areas:/app/Areas:ro
-```
-
-For a native install, set `Ai__ScriptFilePath` to the script’s path and place or symlink `Areas` in Paperoni’s working directory.
+See [`examples/personalPipeline.csx`](../examples/personalPipeline.csx) for a real-world example. It uses a German prompt and reads filenames from an `Areas` folder to choose a parent note.
 
 ### Script conventions
 

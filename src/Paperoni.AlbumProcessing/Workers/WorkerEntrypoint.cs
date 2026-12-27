@@ -5,7 +5,6 @@ using Paperoni.AlbumProcessing.Processing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
-using Serilog;
 
 namespace Paperoni.AlbumProcessing.Workers;
 
@@ -71,7 +70,6 @@ public static class WorkerEntrypoint
         var success = await runner.RunAsync(item, () => pendingCount, CancellationToken.None);
 
         tracerProvider.ForceFlush();
-        await Log.CloseAndFlushAsync();
 
         return success ? 0 : 1;
     }
@@ -86,6 +84,7 @@ public static class WorkerEntrypoint
 
         int? albumId = null;
         var isRetry = false;
+        var skipCrop = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -102,6 +101,9 @@ public static class WorkerEntrypoint
                 case RetryArg:
                     isRetry = true;
                     break;
+                case SkipCropArg:
+                    skipCrop = true;
+                    break;
             }
         }
 
@@ -110,7 +112,7 @@ public static class WorkerEntrypoint
             return false;
         }
 
-        item = new WorkItem(albumId.Value, isRetry, args.Contains(SkipCropArg));
+        item = new WorkItem(albumId.Value, isRetry, skipCrop);
         return true;
     }
 }

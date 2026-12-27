@@ -44,7 +44,9 @@ internal sealed class FakeAiServer : IAsyncDisposable
 
     private static string Note(string title) => JsonSerializer.Serialize(new
     {
-        Title = title, Summary = "Order summary", MarkdownBody = "Reference ZX871"
+        Title = title,
+        Summary = "Order summary",
+        MarkdownBody = "Reference ZX871"
     });
 
     private async Task StreamAsync(HttpContext context)
@@ -65,7 +67,10 @@ internal sealed class FakeAiServer : IAsyncDisposable
         {
             var json = JsonSerializer.Serialize(new
             {
-                id = "chatcmpl-test", @object = "chat.completion.chunk", created = 1700000000, model = "local-test",
+                id = "chatcmpl-test",
+                @object = "chat.completion.chunk",
+                created = 1700000000,
+                model = "local-test",
                 choices = new[] { new { index = 0, delta, finish_reason = finish } }
             });
             await context.Response.WriteAsync($"data: {json}\n\n", ct);

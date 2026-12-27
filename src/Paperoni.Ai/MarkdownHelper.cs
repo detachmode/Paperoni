@@ -47,14 +47,4 @@ public static class MarkdownHelper
             return title;
         }
     }
-
-    public static string FixMarkdownFromAi(string markdown, DateTime? now = null)
-    {
-        var nowFormatted = (now ?? DateTime.Now).ToString("yyyy-MM-dd");
-        return markdown
-            .Replace("DATE-UNKNOWN", nowFormatted, StringComparison.InvariantCultureIgnoreCase)
-            .Replace("DATUM-UNKNOWN", nowFormatted, StringComparison.InvariantCultureIgnoreCase)
-            .Replace("DATE-UNBEKANNT", nowFormatted, StringComparison.InvariantCultureIgnoreCase)
-            .Replace("DATUM-UNBEKANNT", nowFormatted, StringComparison.InvariantCultureIgnoreCase);
-    }
 }

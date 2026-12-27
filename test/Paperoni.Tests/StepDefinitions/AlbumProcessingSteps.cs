@@ -135,12 +135,6 @@ public class AlbumProcessingSteps
             .Build();
     }
 
-    [Given("the pipeline script is:")]
-    public async Task GivenPipelineScript(string script)
-    {
-        await File.WriteAllTextAsync(_scriptFilePath, script);
-    }
-
     [Given("the processing pipeline is built")]
     public void GivenPipelineIsBuilt()
     {
@@ -298,14 +292,6 @@ public class AlbumProcessingSteps
         Assert.True(File.Exists(pdfPath), $"Expected PDF at {pdfPath}");
     }
 
-    [Then("a PDF is created")]
-    public void ThenPdfCreated()
-    {
-        var workDir = Path.Combine(_tempBase, TestMessageId.ToString());
-        var pdfFiles = Directory.GetFiles(workDir, "*.pdf");
-        Assert.NotEmpty(pdfFiles);
-    }
-
     [Then("the PDF is published to the output directory")]
     public void ThenPdfPublishedToOutputDirectory()
     {
@@ -322,18 +308,6 @@ public class AlbumProcessingSteps
 
         using var pdf = PdfDocument.Open(pdfPath);
         Assert.Equal(expectedPages, pdf.NumberOfPages);
-    }
-
-    [Then("the diagnostic was shown for the album")]
-    public void ThenDiagnosticWasShownForTheAlbum()
-    {
-        Assert.Contains(TestMessageId, _telegram.DiagnosticAlbumIds);
-    }
-
-    [Then("the dashboard was deleted")]
-    public void ThenDashboardWasDeleted()
-    {
-        Assert.Equal(1, _telegram.DeleteDashboardCount);
     }
 
     [Then("the old published files were cleaned before re-publishing")]

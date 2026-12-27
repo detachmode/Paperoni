@@ -5,7 +5,8 @@ namespace Paperoni.AlbumProcessing.Storage;
 public sealed class WorkingDirectoryCleanup(
     WorkingDirectory workingDirectory,
     ILogger<WorkingDirectoryCleanup> logger,
-    AlbumProcessingSettings settings) : BackgroundService
+    AlbumProcessingSettings settings,
+    AlbumQueue? queue = null) : BackgroundService
 {
     private static readonly TimeSpan s_interval = TimeSpan.FromHours(24);
 
@@ -48,7 +49,7 @@ public sealed class WorkingDirectoryCleanup(
         foreach (var dir in Directory.GetDirectories(basePath))
         {
             var dirName = Path.GetFileName(dir);
-            if (!int.TryParse(dirName, out var albumId))
+            if (!int.TryParse(dirName, out var albumId) || queue?.Status(albumId) is not null)
             {
                 continue;
             }

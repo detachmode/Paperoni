@@ -13,7 +13,8 @@ using Paperoni.Web.Infrastructure;
 namespace Paperoni.Web;
 
 internal sealed class AlbumWebServer(
-    IConfiguration configuration,
+    WebSettings settings,
+    ScannerEndpoints scanner,
     AlbumsEndpoints albums,
     PreviewEndpoints preview,
     UploadEndpoints upload,
@@ -23,10 +24,10 @@ internal sealed class AlbumWebServer(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var address = configuration["Web:Address"] is { } configured
-            ? IPAddress.Parse(configured)
-            : configuration.GetValue("Web:Container", false) ? IPAddress.Any : IPAddress.Loopback;
-        await using var app = Build(configuration.GetValue("Web:Port", 5080), address);
+        var address = !string.IsNullOrWhiteSpace(settings.Address)
+            ? IPAddress.Parse(settings.Address)
+            : settings.Container ? IPAddress.Any : IPAddress.Loopback;
+        await using var app = Build(settings.Port, address);
         await app.RunAsync(stoppingToken);
     }
 
@@ -38,12 +39,12 @@ internal sealed class AlbumWebServer(
         builder.WebHost.ConfigureKestrel(server =>
         {
             server.Listen(address ?? IPAddress.Loopback, port);
-            server.Limits.MaxRequestBodySize = 30_000_000;
+            server.Limits.MaxRequestBodySize = UploadLimits.MaxImageBytes;
         });
         var app = builder.Build();
-        app.UseRequestSecurity(address, configuration);
+        app.UseRequestSecurity(address, settings);
         app.MapEmbeddedAssets();
-        ScannerEndpoints.Map(app);
+        scanner.Map(app);
         albums.Map(app);
         preview.Map(app);
         upload.Map(app);

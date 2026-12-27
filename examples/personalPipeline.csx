@@ -1,20 +1,27 @@
 using System.ComponentModel;
-using System.Text.Json.Serialization;
-using Paperoni.Ai;
+using System.Globalization;
 using System.IO;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Paperoni.Ai;
 
-
-var areaFiles = Directory.GetFiles(Path.Combine(Environment.CurrentDirectory, "Areas"));
+var areasDir = Path.Combine(Environment.CurrentDirectory, "Areas");
+var areaFiles = Directory.Exists(areasDir) ? Directory.GetFiles(areasDir, "*.md") : [];
 
 var areas = areaFiles
     .Select(f => Path.GetFileNameWithoutExtension(f)).ToList();
 
-var areasCleaned = areas
-    .Select(name => Regex.Replace(name, @"[^\w\s-]", "")).ToList();
+var areaLookup = areas.ToDictionary(
+    name => Regex.Replace(name, @"[^\w\s-]", "").Trim(),
+    name => name,
+    StringComparer.OrdinalIgnoreCase);
 
-string? GetArea(string areaCleaned) =>
-	string.IsNullOrWhiteSpace(areaCleaned) ? null : areas.FirstOrDefault(a => a.EndsWith(areaCleaned));
+var areasCleaned = areaLookup.Keys.ToList();
+
+string? GetArea(string? areaCleaned) =>
+    string.IsNullOrWhiteSpace(areaCleaned)
+        ? null
+        : areaLookup.TryGetValue(areaCleaned.Trim(), out var match) ? match : null;
 
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -58,19 +65,19 @@ Du bist ein Dokumenten-Assistent für private Dokumenten-Verwaltung (Rechnung, Q
 1. **Titel-Format**: `Kategorie Gegenpart Tag1 Tag2`
 - Beispiel: `Rechnung MusterGmbH Werkstatt Reparatur`
 - Maximal 8 Wörter.
-1. **Beträge**: Immer den Brutto-Endbetrag als Dezimalzahl. Keine Währungssymbole.
-2. **MarkdownBody**:
+2. **Beträge**: Immer den Brutto-Endbetrag als Dezimalzahl. Keine Währungssymbole.
+3. **MarkdownBody**:
 - Absolut präzise Zusammenfassung (ca. 50 Wörter).
 - Tabellen für Artikelauflistungen oder Rechnungsdaten verwenden.
 - Vor jeder Tabelle MUSS eine Leerzeile stehen.
-1. **Validierung**: Wenn Daten nicht auffindbar sind, lasse sie null oder leer. Erfinde nichts.
+4. **Validierung**: Wenn Daten nicht auffindbar sind, lasse sie null oder leer. Erfinde nichts.
 
 ### Area
 Einer aus diesen: {string.Join(", ", areasCleaned)}
 
 ### Regeln für die Wichtigkeitsbewertung (importance)
 - **high**: Betrag > 400 €, oder wichtige Verträge (Mietvertrag, Arbeitsvertrag), oder Garantie-/Gewährleistungsdokumente, oder Kündigungen/Mahnungen
-- **medium**: Betrag 100 - 300 €, oder wiederkehrende Dokumente (Nebenkostenabrechnung), oder allgemeine Briefe mit Relevanz
+- **medium**: Betrag 100 - 400 €, oder wiederkehrende Dokumente (Nebenkostenabrechnung), oder allgemeine Briefe mit Relevanz
 - **low**: Kleinstbeträge, oder Werbung, oder rein informative Dokumente ohne finanzielle/vertragliche Relevanz
 
 
@@ -126,23 +133,32 @@ void Validate(AIResponse response, ValidationContext context)
 }
 
 
+string YamlQuote(string? value) =>
+    "\"" + (value ?? "").Trim()
+        .Replace("\\", "\\\\")
+        .Replace("\"", "\\\"")
+        .Replace("\r", "\\r")
+        .Replace("\n", "\\n") + "\"";
+
 string GetFilename(AIResponse response)
 {
-	Log("The AI returned following response:");
-	Log(response);
+    Log("The AI returned following response:");
+    Log(response);
 
-	if (string.IsNullOrWhiteSpace(response.Title))
-	{
-	    throw new InvalidOperationException("Title is empty — the LLM must provide a title.");
-	}
+    if (string.IsNullOrWhiteSpace(response.Title))
+    {
+        throw new InvalidOperationException("Title is empty — the LLM must provide a title.");
+    }
     var area = GetArea(response.Area);
 
-	var date = response.DocumentDate?.Trim() ?? DateTime.Now.ToString("yyyy-MM-dd");
-	var parts = new[] { date, area, response.Title.Trim() }
+    var date = string.IsNullOrWhiteSpace(response.DocumentDate)
+        ? CurrentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        : response.DocumentDate.Trim();
+    var parts = new[] { date, area, response.Title.Trim() }
         .Where(p => !string.IsNullOrWhiteSpace(p));
 
     string safeTitle = string.Join(" ", parts);
-	return MarkdownHelper.SanitizeFilename(safeTitle);
+    return MarkdownHelper.SanitizeFilename(MarkdownHelper.AutoFixDate(safeTitle, CurrentDate));
 }
 
 string Format(AIResponse response)
@@ -151,30 +167,28 @@ string Format(AIResponse response)
 
     var tagList = string.Join("\n",
         (response.Tags ?? [])
-        .Select(t => t.ToLower().Replace(" ", "-"))
-        .Select(t => $"""  - "{t}" """)
+        .Select(t => t.Trim().ToLowerInvariant().Replace(" ", "-"))
+        .Distinct()
+        .Select(t => $"  - {YamlQuote(t)}")
     );
 
-    var amountStr = response.Amount.HasValue ? $"amount: {response.Amount.Value:F2}" : "";
+    var amountLine = response.Amount.HasValue
+        ? $"\namount: {response.Amount.Value.ToString("F2", CultureInfo.InvariantCulture)}"
+        : "";
 
     var area = GetArea(response.Area);
+    var parentBlock = area is null ? "" : $"\nparent:\n  - \"[[{area}]]\"";
 
-    var parent = area == null ? "" : $"""  - "[[{area}]]" """;
+    return $"""
+---
+pdf: "[[{filename}.pdf]]"
+counterparty: {YamlQuote(response.Counterparty)}
+document_type: {YamlQuote(response.DocumentType)}
+importance: {response.Importance}{amountLine}{parentBlock}
+tags:
+{tagList}
+---
 
-    return
-	$"""
-	---
-	pdf: "[[{filename}.pdf]]"
-	counterparty: {response.Counterparty}
-	document_type: {response.DocumentType}
-	importance: {response.Importance}
-	{amountStr}
-	parent:
-	{parent}
-	tags:
-	{tagList}
-	---
-
-	{response.MarkdownBody}
-	""";
+{response.MarkdownBody.Trim()}
+""";
 }

@@ -6,29 +6,34 @@ namespace Paperoni.Web.Infrastructure;
 
 internal static class RequestSecurity
 {
-    public static void UseRequestSecurity(this WebApplication app, IPAddress? address, IConfiguration configuration)
+    public static void UseRequestSecurity(this WebApplication app, IPAddress? address, WebSettings settings)
     {
-        var allowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "localhost", "127.0.0.1" };
-        if (address is not null && !address.Equals(IPAddress.Any))
+        var allowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            SecurityHeaders.Localhost,
+            SecurityHeaders.LoopbackV4,
+            SecurityHeaders.LoopbackV6
+        };
+        if (address is not null && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any))
         {
             allowedHosts.Add(address.ToString());
         }
-        if (configuration["Web:AllowedHosts"] is { } hosts)
+        if (!string.IsNullOrWhiteSpace(settings.AllowedHosts))
         {
-            allowedHosts.UnionWith(hosts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            allowedHosts.UnionWith(settings.AllowedHosts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
 
         app.Use(async (context, next) =>
         {
             var request = context.Request;
             var headers = context.Response.Headers;
-            headers.CacheControl = "no-store";
-            headers.XContentTypeOptions = "nosniff";
-            headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
-            headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            headers.CacheControl = SecurityHeaders.NoStoreValue;
+            headers.XContentTypeOptions = SecurityHeaders.NoSniffValue;
+            headers.ContentSecurityPolicy = SecurityHeaders.ContentSecurityPolicyValue;
+            headers[SecurityHeaders.CrossOriginResourcePolicyHeader] = SecurityHeaders.SameOriginValue;
             if (!allowedHosts.Contains(request.Host.Host) ||
                 ((HttpMethods.IsPost(request.Method) || HttpMethods.IsDelete(request.Method)) &&
-                 request.Headers["X-Paperoni"] != "1"))
+                 request.Headers[SecurityHeaders.PaperoniHeaderName] != SecurityHeaders.PaperoniHeaderValue))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;

@@ -163,8 +163,7 @@ public class AlbumProcessingSteps
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
                 ["AlbumProcessing:PdfOutputPath"] = _outputDir,
                 ["Ai:Endpoint"] = "http://localhost:2276",
-                ["Ai:Model"] = "fake-model",
-                ["Cropping:Mode"] = "OpenCvOnly"
+                ["Ai:Model"] = "fake-model"
             })
             .Build();
 

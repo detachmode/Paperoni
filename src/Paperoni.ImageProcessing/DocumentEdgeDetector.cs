@@ -56,34 +56,6 @@ internal static partial class DocumentEdgeDetector
         return (originalWidth, originalHeight, [lines], best);
     }
 
-    internal static OpenCvDetectionResult DetectBest(Mat src, CroppingOptions options)
-    {
-        var minimumScore = Math.Min(MinimumAutomaticScore, options.HighConfidenceThreshold);
-        var (width, height, _, best) = Analyze(src, minimumScore);
-        if (width == 0 || height == 0)
-        {
-            return OpenCvDetectionResult.None("Unable to decode image");
-        }
-
-        if (best?.PixelCorners is null)
-        {
-            return OpenCvDetectionResult.None("No reliable document boundary found");
-        }
-
-        var confidence = best.Score >= options.HighConfidenceThreshold
-            ? CropDetectionConfidence.High
-            : best.Score >= options.MediumConfidenceThreshold
-                ? CropDetectionConfidence.Medium
-                : CropDetectionConfidence.Low;
-
-        return new OpenCvDetectionResult(
-            best.PixelCorners,
-            confidence,
-            best.Score,
-            best.AreaRatio,
-            $"Detected via {best.Label} preset");
-    }
-
     internal static CropDetectionSet DetectPresets(byte[] imageData)
     {
         var (width, height, presets, best) = Analyze(imageData);

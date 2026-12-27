@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Paperoni.Ai;
-using Paperoni.ImageProcessing;
 using Paperoni.Telegram;
 using Paperoni.Web;
 
@@ -48,16 +47,5 @@ public class ValidationTests
         webServices.AddPaperoniWeb(webConfig);
         using var webProvider = webServices.BuildServiceProvider();
         Assert.Throws<OptionsValidationException>(() => webProvider.GetRequiredService<IOptions<WebSettings>>().Value);
-
-        var cropConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Cropping:MediumConfidenceThreshold"] = "0.9",
-            ["Cropping:HighConfidenceThreshold"] = "0.5"
-        }).Build();
-        var cropServices = new ServiceCollection();
-        cropServices.AddImageProcessingSettings(cropConfig);
-        using var cropProvider = cropServices.BuildServiceProvider();
-        Assert.Throws<OptionsValidationException>(() =>
-            cropProvider.GetRequiredService<IOptions<CroppingOptions>>().Value);
     }
 }

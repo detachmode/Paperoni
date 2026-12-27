@@ -58,8 +58,7 @@ public sealed class WebFixture
             ["Ai:Endpoint"] = "http://localhost",
             ["Ai:Model"] = "fake",
             ["Ai:MaxPages"] = "2",
-            ["Web:AllowedHosts"] = "192.168.0.50; paperoni.example.test",
-            ["Cropping:Mode"] = "OpenCvOnly"
+            ["Web:AllowedHosts"] = "192.168.0.50; paperoni.example.test"
         }).Build();
 
         var serilogLogger = new LoggerConfiguration()

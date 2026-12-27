@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using Paperoni.Contract.Validation;
 
 namespace Paperoni.ImageProcessing;
 
@@ -11,17 +10,12 @@ public static class DependencyInjection
     public static IServiceCollection AddImageProcessingSettings(this IServiceCollection services,
         IConfiguration? configuration = null)
     {
-        var cropping = services.AddOptions<CroppingOptions>();
         var processing = services.AddOptions<ImageProcessingOptions>();
         if (configuration is not null)
         {
-            cropping.Bind(configuration.GetSection(CroppingOptions.SectionName));
             processing.Bind(configuration.GetSection(ImageProcessingOptions.SectionName));
         }
 
-        cropping.ValidateWithFluentValidation<CroppingOptions, CroppingOptionsValidator>();
-
-        services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<CroppingOptions>>().Value);
         services.TryAddSingleton(sp =>
         {
             var opts = sp.GetRequiredService<IOptions<ImageProcessingOptions>>().Value;

@@ -25,7 +25,7 @@ export function Logs({
     const cancelDeleteRef = useRef<HTMLButtonElement>(null)
     const report = data.report ?? album.report
     const details = [
-        Number(album.id) > 0 ? 'Telegram' : t('card.webUpload'),
+        album.isTelegram ? 'Telegram' : t('card.webUpload'),
         dateLabel(album.date),
         album.pages === 1 ? t('card.pageOne') : t('card.pageMany', {count: album.pages}),
         formatBytes(album.pdfSize),

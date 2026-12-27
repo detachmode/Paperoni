@@ -56,7 +56,7 @@ export function dayLabel(isoDate: string) {
 
 export function title(album: Album) {
     return (
-        album.name || (Number(album.id) > 0 ? t('card.telegramAlbum', {id: album.id}) : t('card.photoAlbum'))
+        album.name || (album.isTelegram ? t('card.telegramAlbum', {id: album.id}) : t('card.photoAlbum'))
     )
 }
 

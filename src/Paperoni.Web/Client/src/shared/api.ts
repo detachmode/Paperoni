@@ -31,6 +31,7 @@ export interface Album {
     hasMarkdown: boolean
     keepOriginal?: boolean
     pageOptions?: (AlbumPageOptions | null)[] | null
+    isTelegram?: boolean
 }
 
 export type CorrectionMode = 'AutoLevels' | 'ShadowNormalized' | 'None'

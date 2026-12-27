@@ -86,8 +86,8 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
         await _mutationLock.WaitAsync(ct);
         try
         {
-            id = GenerateUniqueWebAlbumId();
-            albumDir = Directory.CreateDirectory(directory.GetAlbumDirectory(id)).FullName;
+            id = directory.AllocateAlbumId();
+            albumDir = directory.GetAlbumDirectory(id);
         }
         finally
         {
@@ -184,17 +184,6 @@ public sealed class AlbumWriter(WorkingDirectory directory, AlbumQueue queue, Al
         {
             _mutationLock.Release();
         }
-    }
-
-    private int GenerateUniqueWebAlbumId()
-    {
-        int id;
-        do
-        {
-            id = Random.Shared.Next(int.MinValue, 0);
-        } while (Directory.Exists(directory.GetAlbumDirectory(id)));
-
-        return id;
     }
 
     private static bool IsReplaceableArtifact(string filePath)

@@ -89,7 +89,8 @@ public class TelegramReplier(
             return;
         }
 
-        await bot.SetMessageReaction(metadata.ChatId, albumMsgId, [emoji]);
+        var messageId = metadata.MessageId != 0 ? metadata.MessageId : albumMsgId;
+        await bot.SetMessageReaction(metadata.ChatId, messageId, [emoji]);
     }
 
     public async Task UpdateDashboard(int albumId, string stage, int queueDepth)

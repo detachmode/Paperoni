@@ -21,7 +21,8 @@ public sealed record AlbumSummary(
     bool HasPdf = true,
     bool HasMarkdown = true,
     bool KeepOriginal = false,
-    IReadOnlyList<PageOptions?>? PageOptions = null);
+    IReadOnlyList<PageOptions?>? PageOptions = null,
+    bool IsTelegram = false);
 
 public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, AlbumProcessingSettings settings)
 {
@@ -70,7 +71,8 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
             photos.Count,
             report,
             KeepOriginal: metadata.KeepOriginal,
-            PageOptions: pageOptions);
+            PageOptions: pageOptions,
+            IsTelegram: metadata.ChatId != 0);
     }
 
     private FileInfo? FindReadyPdf(string albumPath, string? name, bool hasPublishedRecord)

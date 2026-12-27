@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-namespace Paperoni.Tests;
+namespace Paperoni.Shared;
 
 internal sealed class FakeChatClient : IChatClient
 {

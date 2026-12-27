@@ -1,0 +1,27 @@
+using Xunit.Abstractions;
+
+namespace Paperoni.IntegrationTests.Infrastructure;
+
+[Binding]
+public sealed class DaemonHooks(DaemonScenario state, ITestOutputHelper output)
+{
+    [BeforeScenario("daemon")]
+    public Task StartAsync(ScenarioContext context)
+    {
+        state.App = new PaperoniFixture(output);
+        return state.App.StartAsync(context.ScenarioInfo.Tags.Contains("timeout") ? 4 : 30);
+    }
+
+    [AfterScenario("daemon")]
+    public async Task StopAsync() => await state.App.DisposeAsync();
+}
+
+[Binding]
+public sealed class WebHooks(WebFixture web)
+{
+    [BeforeScenario("web")]
+    public Task StartAsync() => web.InitializeAsync();
+
+    [AfterScenario("web")]
+    public Task StopAsync() => web.StopAsync();
+}

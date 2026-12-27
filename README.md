@@ -47,7 +47,7 @@ Paperoni uses this information to automatically name both generated files. If no
 
 Everything is written as plain `.pdf` and `.md` files on disk. There is no proprietary database, so you can point the output folders directly at an Obsidian vault.
 
-## What comes out
+### Example Markdown note
 
 For every document you scan, Paperoni saves a matching A4 PDF and Markdown note with YAML frontmatter, wikilinks, a concise summary, and extracted key facts:
 
@@ -78,7 +78,7 @@ Vehicle repair invoice for an oil change and filter replacement at Smith Auto Re
 | Filter | 25.00 |
 ```
 
-You can change the schema, prompt, validation rules, filename pattern, and Markdown layout by editing a single C# script (`.csx`).
+You can customize the schema, prompt, validation rules, filename pattern, and Markdown layout in [`defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx). See [Pipeline script](#pipeline-script) for details.
 
 ## Highlights
 

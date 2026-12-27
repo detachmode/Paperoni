@@ -59,7 +59,7 @@ Send photos to the bot and check the same output folders. For a native install, 
 
 Drop files into the chat or use the camera on a phone. You can add any number of JPEG or PNG photos, up to 30 MB each. Add an optional **AI hint** to give the model context for the summary.
 
-The PDF includes every page. With `Ai__MaxPages: 5`, for example, only the first five pages inform the filename and Markdown note. Drag important pages to the front before sending. Large albums need more memory and temporary disk space. If you use a reverse proxy, check its request size limit.
+The PDF includes every page. By default, the model reads the first six pages to generate the filename and Markdown note. Set `Ai__MaxPages` to change this limit. Drag important pages to the front before sending. Large albums need more memory and temporary disk space. If you use a reverse proxy, check its request size limit.
 
 Select a thumbnail to review the detected outline. If detection is uncertain, Paperoni keeps the full photo. Drag the corners or edges to adjust the crop, choose **Reset** to restore the recommendation or **Full** to keep the whole page. Rotate pages as needed and drag thumbnails to reorder them. Choose **Send** before leaving the draft.
 
@@ -106,7 +106,7 @@ Use double underscores in environment variables. For example, `Ai__Endpoint` cor
 | `Web__AllowedHosts` | — | Additional HTTP hostnames or IPs separated by semicolons, without ports. For LAN or Tailscale links, list the addresses the dashboard uses. Host matching provides no authentication. Restrict the published port to trusted networks. |
 | `Ai__ApiKey` | — | API key (required for remote/cloud endpoints) |
 | `Ai__TimeoutSeconds` | `600` | Request timeout |
-| `Ai__MaxPages` | `20` | Number of pages sent to the model, starting with the first page. Must be positive. |
+| `Ai__MaxPages` | `6` | Number of pages sent to the model, starting with the first page. Must be positive. |
 | `Ai__MaxRetries` | `2` | Retries on failure |
 | `Ai__ScriptFilePath` | `defaultPipeline.csx` | Path to the [pipeline script](#pipeline-script) |
 | `Cropping__Mode` | `Auto` | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |

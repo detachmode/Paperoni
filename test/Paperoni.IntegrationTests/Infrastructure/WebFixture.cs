@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Paperoni.Ai;
 using Paperoni.AlbumProcessing;
-using Paperoni.AlbumProcessing.Processing;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
@@ -23,7 +22,7 @@ namespace Paperoni.IntegrationTests.Infrastructure;
 public sealed class WebFixture
 {
     private WebApplication _app = null!;
-    private AlbumProcessor? _processor;
+    private IHostedService? _processor;
     internal DirectoryInfo Root { get; } = Directory.CreateTempSubdirectory("paperoni-web-");
     internal FakeChatClient Ai { get; } = new();
     internal MutableTimeProvider Clock { get; } = new();
@@ -83,7 +82,7 @@ public sealed class WebFixture
         services.AddAlbumProcessor(config);
         services.AddPaperoniWeb(config);
         Services = services.BuildServiceProvider();
-        _app = Services.GetRequiredService<AlbumWebServer>().Build(0);
+        _app = Services.BuildPaperoniWebApplication(0);
         await _app.StartAsync();
         Client.BaseAddress = new Uri(_app.Urls.Single());
         Client.DefaultRequestHeaders.Add("X-Paperoni", "1");
@@ -106,7 +105,7 @@ public sealed class WebFixture
     internal async Task StartProcessorAsync()
     {
         // The test already owns the listener started on port zero. Only start the queue consumer.
-        _processor = Services.GetServices<IHostedService>().OfType<AlbumProcessor>().Single();
+        _processor = Services.GetAlbumProcessor();
         await _processor.StartAsync(default);
     }
 

@@ -25,7 +25,7 @@ public class ValidationTests
         var albumConfig = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["AlbumProcessing:TestMode"] = "true" }).Build();
         var albumServices = new ServiceCollection();
-        albumServices.AddAlbumWorkerServices(albumConfig, false);
+        albumServices.AddAlbumProcessor(albumConfig, false);
         using var albumProvider = albumServices.BuildServiceProvider();
         Assert.Throws<OptionsValidationException>(() =>
             albumProvider.GetRequiredService<IOptions<AlbumProcessingSettings>>().Value);

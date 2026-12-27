@@ -21,7 +21,6 @@ RUN case "$TARGETARCH" in \
         -r "$RID" \
         -o /app \
         --self-contained false \
-        -p:PublishSingleFile=true \
         -p:Version="${VERSION}" \
         -p:GitSha="${GIT_SHA}"
 
@@ -30,6 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV DOTNET_gcServer=0 \
-    DOTNET_GCConserveMemory=9
+    DOTNET_GCConserveMemory=9 \
+    MALLOC_ARENA_MAX=2
 COPY --from=build /app .
 ENTRYPOINT ["./Paperoni"]

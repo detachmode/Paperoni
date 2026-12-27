@@ -124,12 +124,16 @@ public class AlbumProcessingSteps
 
         var meta = new MetaData
         {
+            AlbumId = TestMessageId,
             Date = DateTime.Now,
-            Caption = ["Test document"],
-            MessageId = TestMessageId,
-            ChatId = 12345,
-            ReplyMessageId = 100,
-            AlbumMessageIds = [TestMessageId]
+            UserInstruction = "Test document",
+            PageIds = [TestMessageId],
+            Telegram = new TelegramMetadata
+            {
+                ChatId = 12345,
+                MessageId = TestMessageId,
+                ReplyMessageId = 100
+            }
         };
         await File.WriteAllTextAsync(
             Path.Combine(msgDir, "MetaData.json"),

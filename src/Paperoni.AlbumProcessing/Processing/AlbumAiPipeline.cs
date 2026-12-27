@@ -28,7 +28,7 @@ internal sealed class AlbumAiPipeline(
             try
             {
                 var globals = new ScriptGlobals(
-                    metaData?.Caption.Where(c => c is not null).Cast<string>().ToList() ?? [],
+                    string.IsNullOrWhiteSpace(metaData?.UserInstruction) ? [] : [metaData.UserInstruction],
                     DateTime.Now);
 
                 script = await scriptLoader.LoadAsync(albumSettings.ScriptFilePath!, globals);

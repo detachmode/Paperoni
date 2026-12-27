@@ -31,7 +31,7 @@ public class AlbumQueue
 
     public int Enqueue(WorkItem item)
     {
-        if (!_active.TryAdd(item.MessageId, AlbumStatus.Queued))
+        if (!_active.TryAdd(item.AlbumId, AlbumStatus.Queued))
         {
             return -1;
         }
@@ -40,11 +40,11 @@ public class AlbumQueue
         if (!_channel.Writer.TryWrite(item))
         {
             Interlocked.Decrement(ref _pendingCount);
-            Complete(item.MessageId);
-            throw new InvalidOperationException($"Failed to enqueue album {item.MessageId}");
+            Complete(item.AlbumId);
+            throw new InvalidOperationException($"Failed to enqueue album {item.AlbumId}");
         }
 
-        _logger.LogInformation("📥 Enqueued album {AlbumId} (retry: {IsRetry}), depth: {Depth}", item.MessageId,
+        _logger.LogInformation("📥 Enqueued album {AlbumId} (retry: {IsRetry}), depth: {Depth}", item.AlbumId,
             item.IsRetry, depth);
         return depth;
     }
@@ -52,9 +52,9 @@ public class AlbumQueue
     public async Task<WorkItem> Dequeue(CancellationToken ct = default)
     {
         var item = await _channel.Reader.ReadAsync(ct);
-        _active[item.MessageId] = AlbumStatus.Processing;
+        _active[item.AlbumId] = AlbumStatus.Processing;
         var depth = Interlocked.Decrement(ref _pendingCount);
-        _logger.LogInformation("📥 Dequeued album {AlbumId}, depth: {Depth}", item.MessageId, depth);
+        _logger.LogInformation("📥 Dequeued album {AlbumId}, depth: {Depth}", item.AlbumId, depth);
         return item;
     }
 }

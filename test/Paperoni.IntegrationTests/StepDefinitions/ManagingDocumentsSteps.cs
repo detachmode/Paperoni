@@ -91,7 +91,7 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
         var image = await WebFixture.ImageAsync();
         form.Add(new ByteArrayContent(image), "files", "one.png");
         form.Add(new ByteArrayContent(image), "files", "two.png");
-        form.Add(new StringContent("""{"caption":"Two pages"}"""), "metadata");
+        form.Add(new StringContent("""{"userInstruction":"Two pages"}"""), "metadata");
         await web.UploadAsync(form);
         await web.StartProcessorAsync();
         await web.WaitForStatusAsync(web.AlbumId, "Ready");
@@ -144,7 +144,7 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     {
         using var initial = new MultipartFormDataContent();
         initial.Add(new ByteArrayContent(await WebFixture.ImageAsync()), "files", "one.png");
-        initial.Add(new StringContent("""{"caption":"Original caption"}"""), "metadata");
+        initial.Add(new StringContent("""{"userInstruction":"Original caption"}"""), "metadata");
         await web.UploadAsync(initial);
         await web.StartProcessorAsync();
         await web.WaitForStatusAsync(web.AlbumId, "Ready");
@@ -162,7 +162,7 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
             redoForm.Add(new ByteArrayContent(extra), "files", $"page{page}.png");
         }
 
-        redoForm.Add(new StringContent(JsonSerializer.Serialize(new { caption })), "metadata");
+        redoForm.Add(new StringContent(JsonSerializer.Serialize(new { userInstruction = caption })), "metadata");
         using var response = await web.Client.PutAsync($"/albums/{web.AlbumId}", redoForm);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         await web.WaitForStatusAsync(web.AlbumId, "Ready");
@@ -174,7 +174,7 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
         var albums = await web.Client.GetFromJsonAsync<JsonElement[]>("/albums");
         Assert.NotNull(albums);
         var updated = albums.Single(a => a.GetProperty("id").GetInt32() == web.AlbumId);
-        Assert.Equal(caption, updated.GetProperty("caption").GetString());
+        Assert.Equal(caption, updated.GetProperty("userInstruction").GetString());
     }
 
     [Then("the document has {int} pages")]
@@ -250,7 +250,12 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     public async Task RetainedTelegramDocumentAsync(string name)
     {
         var directory = web.Services.GetRequiredService<WorkingDirectory>();
-        await directory.WriteData(42, new MetaData { MessageId = 42, ChatId = 123, AlbumMessageIds = [42] });
+        await directory.WriteData(42, new MetaData
+        {
+            AlbumId = 42,
+            PageIds = [42],
+            Telegram = new TelegramMetadata { ChatId = 123, MessageId = 42 }
+        });
         await directory.WriteData(42, new PipelineResult(name, []));
         var path = directory.RequireWorkingDirectory(42);
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Images", "example-doc.png"), Path.Combine(path, "42.png"));
@@ -307,7 +312,12 @@ public sealed class ManagingDocumentsSteps(DaemonScenario daemon, WebFixture web
     {
         Directory.CreateDirectory(web.Output);
         var directory = web.Services.GetRequiredService<WorkingDirectory>();
-        await directory.WriteData(77, new MetaData { MessageId = 77, ChatId = 1, AlbumMessageIds = [77] });
+        await directory.WriteData(77, new MetaData
+        {
+            AlbumId = 77,
+            PageIds = [77],
+            Telegram = new TelegramMetadata { ChatId = 1, MessageId = 77 }
+        });
         await directory.WriteData(77, new PublishedAlbum(name, $"# {name}"));
         _retainedWorkingDir = directory.RequireWorkingDirectory(77);
         _retainedMdPath = Path.Combine(web.Output, name + ".md");

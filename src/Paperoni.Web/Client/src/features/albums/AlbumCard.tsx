@@ -96,7 +96,7 @@ export const AlbumCard = memo(function AlbumCard({album, selected, onOpen}: Prop
                 )}
                 <button className="title-btn" onClick={(e) => onOpen(album, result, e.currentTarget)}>
                     <strong className="card-title">{name}</strong>
-                    {album.caption && <span className="caption">{album.caption}</span>}
+                    {album.userInstruction && <span className="caption">{album.userInstruction}</span>}
                     <span className="micro-status">
             <span className="status-dot" aria-hidden="true"/>
             <span className="micro-text">{message}</span>

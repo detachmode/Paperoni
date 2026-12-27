@@ -30,7 +30,7 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
             return error;
         }
 
-        var id = await writer.PublishAsync(upload!.Pages, upload.Caption, upload.KeepOriginal, ct);
+        var id = await writer.PublishAsync(upload!.Pages, upload.UserInstruction, upload.KeepOriginal, ct);
         return Results.Accepted(value: new { id });
     }
 
@@ -42,7 +42,7 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
             return error;
         }
 
-        return await writer.ReplaceAsync(id, upload!.Pages, upload.Caption, upload.KeepOriginal, ct) switch
+        return await writer.ReplaceAsync(id, upload!.Pages, upload.UserInstruction, upload.KeepOriginal, ct) switch
         {
             ReplaceAlbumResult.Accepted => Results.Accepted(value: new { id }),
             ReplaceAlbumResult.Busy => Results.Conflict(),
@@ -74,7 +74,7 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
                 p.Corners))
             .ToList();
 
-        return (new ParsedUpload(raw.Caption, raw.KeepOriginal, pages), null);
+        return (new ParsedUpload(raw.UserInstruction, raw.KeepOriginal, pages), null);
     }
 
     private static async Task<RawUploadRequest?> ReadMultipartAsync(HttpRequest request, CancellationToken ct)
@@ -123,7 +123,7 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
         }
 
         return new RawUploadRequest(
-            metadata.Caption ?? string.Empty,
+            metadata.UserInstruction ?? string.Empty,
             metadata.KeepOriginal,
             pages,
             pageMetadata.Length);
@@ -169,7 +169,7 @@ internal sealed class UploadEndpoints(AlbumWriter writer, IValidator<RawUploadRe
     }
 
     private sealed record ParsedUpload(
-        string Caption,
+        string UserInstruction,
         bool KeepOriginal,
         IReadOnlyList<UploadedPageInput> Pages);
 }

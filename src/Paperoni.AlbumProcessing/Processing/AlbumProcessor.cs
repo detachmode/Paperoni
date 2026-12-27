@@ -21,13 +21,13 @@ internal sealed class AlbumProcessor(
             {
                 item = await queue.Dequeue(stoppingToken);
 
-                albumIdAccessor.Id = item.MessageId;
+                albumIdAccessor.Id = item.AlbumId;
 
                 await ActivityExtensions.Tracer.TraceAsync<AlbumProcessor>(async scope =>
                 {
                     scope.SetTag("isRetry", item.IsRetry);
 
-                    using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.MessageId });
+                    using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.AlbumId });
                     logger.ProcessingAlbum(item.IsRetry);
                     success = await workRunner.RunAsync(item, () => queue.PendingCount, stoppingToken);
                 });
@@ -39,7 +39,7 @@ internal sealed class AlbumProcessor(
             }
             catch (Exception e)
             {
-                logger.AlbumProcessingFailed(e, item?.MessageId);
+                logger.AlbumProcessingFailed(e, item?.AlbumId);
             }
             finally
             {
@@ -48,10 +48,10 @@ internal sealed class AlbumProcessor(
                 {
                     if (!cancelled)
                     {
-                        RecordOutcome(item.MessageId, success);
+                        RecordOutcome(item.AlbumId, success);
                     }
 
-                    queue.Complete(item.MessageId);
+                    queue.Complete(item.AlbumId);
                 }
             }
         }

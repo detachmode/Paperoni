@@ -20,7 +20,7 @@ internal sealed class InProcessAlbumWorkRunner(
 {
     public async Task<bool> RunAsync(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken)
     {
-        var albumId = item.MessageId;
+        var albumId = item.AlbumId;
         var progress = new AlbumProgress(workingDirectory.GetAlbumDirectory(albumId));
 
         try

@@ -134,22 +134,27 @@ internal sealed class TelegramPhotoAlbumCollector(
     {
         var metadata = existingMetadata ?? new MetaData
         {
-            MessageId = albumId,
+            AlbumId = albumId,
             Date = replyMessage.Date,
-            AlbumMessageIds = [albumId]
+            PageIds = [albumId]
         };
 
-        metadata.ChatId = replyMessage.Chat.Id;
-        metadata.ReplyMessageId = replyMessage.MessageId;
-
-        if (metadata.MessageId == 0)
+        if (metadata.AlbumId == 0)
         {
-            metadata.MessageId = albumId;
+            metadata.AlbumId = albumId;
         }
 
-        if (metadata.AlbumMessageIds.Count == 0)
+        metadata.Telegram ??= new TelegramMetadata();
+        metadata.Telegram.ChatId = replyMessage.Chat.Id;
+        metadata.Telegram.ReplyMessageId = replyMessage.MessageId;
+        if (metadata.Telegram.MessageId == 0)
         {
-            metadata.AlbumMessageIds.Add(albumId);
+            metadata.Telegram.MessageId = albumId;
+        }
+
+        if (metadata.PageIds.Count == 0)
+        {
+            metadata.PageIds.Add(albumId);
         }
 
         await workingDirectory.WriteData(albumId, metadata);
@@ -330,14 +335,20 @@ internal sealed class TelegramPhotoAlbumCollector(
     private async Task SaveMetaData(int albumId, List<TelegramPhotoFile> photos, int? replyMessageId = null)
     {
         var first = photos[0];
+        var userInstruction = string.Join("\n",
+            photos.Select(photo => photo.Caption).Where(c => !string.IsNullOrWhiteSpace(c)));
         var metaData = new MetaData
         {
+            AlbumId = albumId,
             Date = first.Date,
-            Caption = photos.Select(photo => photo.Caption).ToList(),
-            MessageId = first.MessageId,
-            ChatId = first.ChatId,
-            ReplyMessageId = replyMessageId,
-            AlbumMessageIds = photos.Select(photo => photo.MessageId).ToList()
+            UserInstruction = string.IsNullOrWhiteSpace(userInstruction) ? null : userInstruction,
+            PageIds = photos.Select(photo => photo.MessageId).ToList(),
+            Telegram = new TelegramMetadata
+            {
+                ChatId = first.ChatId,
+                MessageId = first.MessageId,
+                ReplyMessageId = replyMessageId
+            }
         };
 
         await workingDirectory.WriteData(albumId, metaData);

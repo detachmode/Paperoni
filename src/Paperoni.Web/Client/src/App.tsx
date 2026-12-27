@@ -47,7 +47,7 @@ function useSearch(albums: Album[] | undefined, search: string) {
             const source = a.archived ? 'library' : a.isTelegram ? 'telegram' : 'web'
             const text = [
                 title(a),
-                a.caption,
+                a.userInstruction,
                 a.status,
                 a.report?.message,
                 dateLabel(a.date),

@@ -3,7 +3,7 @@ using Paperoni.Contract;
 namespace Paperoni.Web.Features.Upload;
 
 internal sealed record UploadMetadata(
-    string? Caption = null,
+    string? UserInstruction = null,
     bool KeepOriginal = false,
     UploadPageMetadata[]? Pages = null);
 
@@ -18,7 +18,7 @@ internal sealed record RawUploadPage(
     CropPoint[]? Corners);
 
 internal sealed record RawUploadRequest(
-    string Caption,
+    string UserInstruction,
     bool KeepOriginal,
     IReadOnlyList<RawUploadPage> Pages,
     int MetadataPageCount);

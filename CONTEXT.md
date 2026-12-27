@@ -9,8 +9,12 @@ A set of photos uploaded via the web app or sent together as a Telegram media gr
 _Avoid_: Message group, batch
 
 **AlbumId**:
-The primary key throughout the pipeline — a positive incremental integer starting from 1 for all albums (web uploads and optional Telegram uploads alike), allocated monotonically via `.next-album-id`. Keys the working directory, web routes, span tags, and trace log routing.
+The primary key throughout the pipeline — a positive incremental integer starting from 1 for all albums (web uploads and optional Telegram uploads alike), allocated as `maxExistingId + 1`. Keys the working directory, web routes, span tags, and per-album log routing.
 _Avoid_: msgId, MessageId
+
+**UserInstruction**:
+Optional user-provided instructions for the AI attached to an **Album** (entered in the web UI or sent as a Telegram caption). Stored in `MetaData.json` and passed to the **Pipeline Script** via `UserInstructions`.
+_Avoid_: Caption (except when referring specifically to Telegram's incoming message field)
 
 **Photo**:
 A single source image file belonging to an **Album** (uploaded via the web app or received from Telegram).
@@ -33,7 +37,7 @@ The final A4 document combining all processed photos, one per page with 1cm marg
 A photo that has passed through the OpenCV pipeline: optional perspective warp (from user-confirmed corners) and configurable correction (`AutoLevels`, `ShadowNormalized`, or `None`), encoded for PDF embedding.
 
 **Telegram Replier**:
-An optional component (active when Telegram is enabled and the album has a non-zero `ChatId` in `MetaData.json`) that edits the bot's reply message with progress status and reacts to the source Telegram message.
+An optional component (active when Telegram is enabled and `MetaData.Telegram` is present) that edits the bot's reply message with progress status and reacts to the source Telegram message.
 _Avoid_: Notifier, status updater
 
 **File Publisher**:
@@ -59,12 +63,12 @@ _Avoid_: Passing `msgId` as a parameter to every trace call.
 - The **Pipeline Result** stores the LLM record and computed filename for retry/delete without re-running the script
 - The Markdown output is published via the **File Publisher** (Markdown target)
 - The **PDF** is published via the **File Publisher** (PDF target)
-- The **Telegram Replier** optionally sends progress updates for Telegram-sourced albums (identified by `ChatId != 0` in `MetaData.json`)
+- The **Telegram Replier** optionally sends progress updates for Telegram-sourced albums (identified by `Telegram` metadata in `MetaData.json`)
 
 ## Example dialogue
 
-> **Dev:** "If an **Album** has no caption, does the formatted output still get written?"
-> **User:** "Yes — the **Pipeline Script** determines how captions are included. The pipeline injects them as script globals regardless."
+> **Dev:** "If an **Album** has no **UserInstruction**, does the formatted output still get written?"
+> **User:** "Yes — the **Pipeline Script** determines how user instructions are included. The pipeline injects `UserInstructions` as script globals regardless."
 
 ## Flagged ambiguities
 

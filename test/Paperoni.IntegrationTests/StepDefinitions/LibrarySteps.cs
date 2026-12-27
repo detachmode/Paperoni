@@ -41,7 +41,12 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     {
         Directory.CreateDirectory(web.Output);
         var directory = web.Services.GetRequiredService<WorkingDirectory>();
-        await directory.WriteData(42, new MetaData { MessageId = 42, ChatId = 123, AlbumMessageIds = [42] });
+        await directory.WriteData(42, new MetaData
+        {
+            AlbumId = 42,
+            PageIds = [42],
+            Telegram = new TelegramMetadata { ChatId = 123, MessageId = 42 }
+        });
         await directory.WriteData(42, new PublishedAlbum("Letter", "# Contents"));
         _working = directory.RequireWorkingDirectory(42);
         await File.WriteAllTextAsync(Path.Combine(_working, "Letter.pdf"), "PDF");

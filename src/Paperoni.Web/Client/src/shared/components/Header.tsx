@@ -51,7 +51,7 @@ export function Header({ search, setSearch, visible, total, active }: Props) {
         <img className="brand-mark" src="/icon.svg" alt="" width="30" height="30" fetchPriority="high" />
         <div className="brand-copy">
           <h1>Paperoni</h1>
-          <p id="headerMeta" className="header-meta" aria-live="polite">
+          <p className="header-meta" aria-live="polite">
             {meta}
           </p>
         </div>
@@ -88,7 +88,7 @@ export function Header({ search, setSearch, visible, total, active }: Props) {
             placeholder={t('topbar.searchPlaceholder')}
             autoComplete="off"
           />
-          <span id="filterSummary" className="filter-summary" aria-live="polite" hidden={!search.trim()}>
+          <span className="filter-summary" aria-live="polite" hidden={!search.trim()}>
             {t('filter.summary', { visible, total })}
           </span>
           <button

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { backdrop, closeDialog } from '../../shared/dialogs'
-import type { Album, OpenAlbum } from '../../shared/api'
+import type { Album, ChatSource, OpenAlbum, OpenChatDocument } from '../../shared/api'
 import { Markdown } from '../viewer/Markdown'
 
 interface Message {
   role: 'assistant' | 'user'
   content: string
   html?: string
-  sources?: { name: string; albumId?: Album['id'] }[]
+  sources?: ChatSource[]
 }
 interface Props {
   open: boolean
@@ -16,8 +16,9 @@ interface Props {
   albums: Album[]
   model?: string | null
   onOpen: OpenAlbum
+  onOpenDocument: OpenChatDocument
 }
-export default function Chat({ open, close, albums, model, onOpen }: Props) {
+export default function Chat({ open, close, albums, model, onOpen, onOpenDocument }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const log = useRef<HTMLDivElement>(null)
@@ -102,7 +103,7 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
               <h2 id="aiChatTitle" tabIndex={-1}>
                 {t('chat.title')}
               </h2>
-              <code id="aiChatModel" className="model-chip" hidden={!model}>
+              <code className="model-chip" hidden={!model}>
                 {model}
               </code>
             </div>
@@ -140,11 +141,11 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
           </div>
         </div>
 
-        <p id="aiChatError" className="inline-alert" role="alert" hidden={!error}>
+        <p className="inline-alert" role="alert" hidden={!error}>
           {error}
         </p>
 
-        <div id="aiChatLog" ref={log} className="ai-chat-log" role="log" aria-live="polite">
+        <div ref={log} className="ai-chat-log" role="log" aria-live="polite">
           <div id="aiChatEmpty" hidden={!!history.length} className="ai-chat-empty">
             <p>{t('chat.empty')}</p>
             <div className="ai-suggestions">
@@ -180,19 +181,23 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
                   {item.sources.map((source, j) => {
                     const candidates = albums.filter((a) => a.version && a.name === source.name)
                     const album = candidates.find((a) => a.id === source.albumId) ?? candidates[0]
-                    const query = new URLSearchParams({ name: source.name })
+                    const query = new URLSearchParams({ name: source.name, download: 'true' })
                     if (source.albumId != null && !album) query.set('id', String(source.albumId))
-                    const href = album?.hasPdf ? '/albums/' + album.id + '/pdf' : '/chat/document?' + query
+                    const href = album?.hasPdf
+                      ? '/albums/' + album.id + '/pdf'
+                      : album
+                        ? '/albums/' + album.id + '/md?download=true'
+                        : '/chat/document?' + query
                     return (
                       <a
                         key={j}
                         href={href}
-                        target={album ? undefined : '_blank'}
                         rel="noopener"
                         onClick={(e) => {
-                          if (!album || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+                          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
                           e.preventDefault()
-                          onOpen(album, album.hasPdf ? 'pdf' : 'md', e.currentTarget)
+                          if (album) onOpen(album, album.hasPdf ? 'pdf' : 'md', e.currentTarget)
+                          else onOpenDocument(source, e.currentTarget)
                         }}
                       >
                         {source.name}
@@ -207,7 +212,6 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
         </div>
 
         <form
-          id="aiChatForm"
           onSubmit={(e) => {
             e.preventDefault()
             void send(input.current!.value)
@@ -229,7 +233,6 @@ export default function Chat({ open, close, albums, model, onOpen }: Props) {
           />
           <button
             type="submit"
-            id="aiChatSend"
             disabled={busy}
             className="primary ai-send-btn"
             aria-label={t('chat.sendAria')}

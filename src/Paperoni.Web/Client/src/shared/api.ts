@@ -32,8 +32,13 @@ export interface Config {
   chatModel: string | null
   correctionMode?: CorrectionMode
 }
+export interface ChatSource {
+  name: string
+  albumId?: Album['id']
+}
 export type Format = 'pdf' | 'md' | 'photos' | 'logs'
 export type OpenAlbum = (album: Album, format: Format, trigger: HTMLElement) => void
+export type OpenChatDocument = (source: ChatSource, trigger: HTMLElement) => void
 export const busy = (a: Album) => a.status === 'Queued' || a.status === 'Processing'
 export async function get<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal })

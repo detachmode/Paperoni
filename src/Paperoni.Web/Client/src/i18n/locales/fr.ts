@@ -63,7 +63,6 @@ export default {
     'stepState.pending': 'en attente',
     'stepState.running': 'en cours',
     'stepState.failed': 'échec',
-    'stepState.skipped': 'ignoré',
     'msg.Queued': 'En attente de numérisation...',
     'msg.Processing': 'Traitement des pages et rédaction de la note...',
     'msg.Failed': 'Échec du traitement. Consultez les journaux ou cliquez sur Refaire.',

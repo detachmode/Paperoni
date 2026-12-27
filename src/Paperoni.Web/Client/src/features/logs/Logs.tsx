@@ -74,7 +74,7 @@ export function Logs({
   }
 
   return (
-    <div id="logsPane" className="logs-pane" tabIndex={0} aria-label={t('viewer.logsPaneAria')}>
+    <div className="logs-pane" tabIndex={0} aria-label={t('viewer.logsPaneAria')}>
       <section className="diag-card">
         <div className="diag-head">
           <h3>{t('viewer.statusReport')}</h3>

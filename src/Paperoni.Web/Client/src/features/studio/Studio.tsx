@@ -268,7 +268,7 @@ export function Studio() {
 
           <p id="guide" className="editor-guide" role="status"></p>
 
-          <div id="toolbar" className="editor-toolbar" role="group" aria-label={t('editor.toolbarAria')}>
+          <div className="editor-toolbar" role="group" aria-label={t('editor.toolbarAria')}>
             <button
               type="button"
               id="rotate"

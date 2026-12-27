@@ -63,7 +63,6 @@ export default {
     'stepState.pending': 'pendiente',
     'stepState.running': 'en curso',
     'stepState.failed': 'fallido',
-    'stepState.skipped': 'omitido',
     'msg.Queued': 'En cola para escanear...',
     'msg.Processing': 'Procesando páginas y redactando nota...',
     'msg.Failed': 'Error de procesamiento. Revisa los registros o prueba Rehacer.',

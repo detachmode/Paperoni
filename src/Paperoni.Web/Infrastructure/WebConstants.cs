@@ -52,5 +52,4 @@ internal static class AssetPaths
 {
     public const string ResourcePrefix = "Paperoni.";
     public const string AssetsPrefix = "Paperoni.Assets.";
-    public const string IndexStylesheetPrefix = "Paperoni.Assets.index-";
 }

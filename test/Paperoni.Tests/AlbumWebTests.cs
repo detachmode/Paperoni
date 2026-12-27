@@ -461,9 +461,14 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal("72.31 EUR", json.GetProperty("reply").GetString());
         var source = Assert.Single(json.GetProperty("sources").EnumerateArray());
         Assert.Equal("2026-12-25 Invoice", source.GetProperty("name").GetString());
-        var note = await _client.GetStringAsync("/chat/document?name=2026-12-25%20Invoice");
-        Assert.Contains("72.31 EUR", note);
-        Assert.Contains("/assets/index-", note);
+        var note = await _client.GetFromJsonAsync<JsonElement>("/chat/document?name=2026-12-25%20Invoice");
+        Assert.Equal("2026-12-25 Invoice", note.GetProperty("name").GetString());
+        Assert.Contains("72.31 EUR", note.GetProperty("html").GetString());
+        Assert.Contains("# Invoice", note.GetProperty("markdown").GetString());
+        using var download = await _client.GetAsync("/chat/document?name=2026-12-25%20Invoice&download=true");
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Equal("text/markdown", download.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("72.31 EUR", await download.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/chat/document?name=..%2Finvoice")).StatusCode);
     }
 

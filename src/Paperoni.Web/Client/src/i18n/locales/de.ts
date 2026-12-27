@@ -63,7 +63,6 @@ export default {
     'stepState.pending': 'ausstehend',
     'stepState.running': 'läuft',
     'stepState.failed': 'fehlgeschlagen',
-    'stepState.skipped': 'übersprungen',
     'msg.Queued': 'In der Warteschlange zum Scannen...',
     'msg.Processing': 'Seiten werden verarbeitet und Notiz erstellt...',
     'msg.Failed': 'Verarbeitung fehlgeschlagen. Protokoll prüfen oder Neu versuchen.',

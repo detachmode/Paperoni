@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { busy, client, get, type Album, type Format } from '../../shared/api'
+import { busy, client, get, type Album, type ChatSource, type Format } from '../../shared/api'
 import { t } from '../../i18n'
 import { backdrop, closeDialog, desktop } from '../../shared/dialogs'
 import { statusMessage, title } from '../../shared/format'
@@ -10,38 +10,57 @@ import { Markdown } from './Markdown'
 import { Pages, ZoomControls } from './Pages'
 
 interface Props {
-  album: Album
+  album?: Album
+  chatDocument?: ChatSource
   selection: { format: Format; trigger: HTMLElement }
   close: () => void
 }
-export default function Viewer({ album, selection, close }: Props) {
+export default function Viewer({ album, chatDocument, selection, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [mode, setMode] = useState(selection.format)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
-  const format = (mode === 'pdf' || mode === 'md') && !album.version ? 'logs' : mode
-  const base = '/albums/' + album.id + '/'
-  const pages = format === 'pdf' || format === 'photos'
+  const format = album ? ((mode === 'pdf' || mode === 'md') && !album.version ? 'logs' : mode) : 'md'
+  const base = album ? '/albums/' + album.id + '/' : ''
+  const chatQuery = chatDocument
+    ? new URLSearchParams(
+        chatDocument.albumId != null
+          ? { name: chatDocument.name, id: String(chatDocument.albumId) }
+          : { name: chatDocument.name },
+      ).toString()
+    : ''
+  const pages = !!album && (format === 'pdf' || format === 'photos')
   const download = format === 'md' || format === 'pdf'
   const logs = useQuery({
-    queryKey: ['logs', album.id, album.status, album.report?.message],
-    enabled: format === 'logs',
+    queryKey: ['logs', album?.id, album?.status, album?.report?.message],
+    enabled: !!album && format === 'logs',
     queryFn: ({ signal }) => get<LogData>(base + 'logs', signal),
     placeholderData: keepPreviousData,
-    refetchInterval: busy(album) ? 1000 : false,
+    refetchInterval: album && busy(album) ? 1000 : false,
     gcTime: 0,
   })
   const md = useQuery({
-    queryKey: ['md', album.id, album.version],
-    enabled: format === 'md',
-    queryFn: ({ signal }) => get<{ html: string; markdown: string }>(base + 'md?v=' + album.version, signal),
+    queryKey: album
+      ? ['md', album.id, album.version]
+      : ['chat-document', chatDocument?.name, chatDocument?.albumId],
+    enabled: format === 'md' && (!!album || !!chatDocument),
+    queryFn: ({ signal }) =>
+      get<{ html: string; markdown: string }>(
+        album ? base + 'md?v=' + album.version : '/chat/document?' + chatQuery,
+        signal,
+      ),
     gcTime: 0,
   })
   const payload = format === 'md' ? md.data?.markdown : logs.data?.logText
   const copyLabel = t(copied || (format === 'logs' ? 'viewer.copyLogs' : 'viewer.copyMarkdown'))
   const downloadLabel = t(format === 'pdf' ? 'viewer.downloadPdf' : 'viewer.downloadMarkdown')
+  const downloadHref = !download
+    ? undefined
+    : album
+      ? base + format + '?download=true'
+      : '/chat/document?' + chatQuery + '&download=true'
   const message =
-    format === 'logs'
+    !album || format === 'logs'
       ? ''
       : [
           album.status !== 'Ready' ? album.report?.message || statusMessage(album.status) : '',
@@ -111,7 +130,7 @@ export default function Viewer({ album, selection, close }: Props) {
       <div className="dialog-surface viewer-surface">
         <div className="viewer-bar">
           <h2 id="title" className="viewer-title" tabIndex={-1}>
-            {title(album)}
+            {album ? title(album) : chatDocument?.name}
           </h2>
           <div className="viewer-bar-actions">
             <button
@@ -127,18 +146,17 @@ export default function Viewer({ album, selection, close }: Props) {
             </button>
           </div>
         </div>
-        <p id="error" className="inline-alert" role="alert" hidden={!error}>
+        <p className="inline-alert" role="alert" hidden={!error}>
           {error}
         </p>
-        <p id="status" className="inline-status" role="status">
+        <p className="inline-status" role="status">
           {message}
         </p>
-        <div id="preview" className="preview-shell">
+        <div className="preview-shell">
           <div className="viewer-tabs" role="group" aria-label={t('viewer.tabsAria')}>
             <button
               type="button"
-              id="pdf"
-              hidden={!album.hasPdf || !album.version}
+              hidden={!album?.hasPdf || !album.version}
               aria-pressed={format === 'pdf'}
               onClick={() => change('pdf')}
             >
@@ -147,7 +165,7 @@ export default function Viewer({ album, selection, close }: Props) {
             <button
               type="button"
               id="md"
-              hidden={!album.hasMarkdown || !album.version}
+              hidden={album ? !album.hasMarkdown || !album.version : false}
               aria-pressed={format === 'md'}
               onClick={() => change('md')}
             >
@@ -156,7 +174,7 @@ export default function Viewer({ album, selection, close }: Props) {
             <button
               type="button"
               id="photosTab"
-              hidden={!album.photoCount}
+              hidden={!album?.photoCount}
               aria-pressed={format === 'photos'}
               onClick={() => change('photos')}
             >
@@ -165,7 +183,7 @@ export default function Viewer({ album, selection, close }: Props) {
             <button
               type="button"
               id="logsTab"
-              hidden={album.archived}
+              hidden={!album || album.archived}
               aria-pressed={format === 'logs'}
               onClick={() => change('logs')}
             >
@@ -173,7 +191,7 @@ export default function Viewer({ album, selection, close }: Props) {
             </button>
             {pages && <ZoomControls />}
           </div>
-          {pages && (
+          {album && pages && (
             <Pages
               key={format + album.version + album.photoCount + String(album.hasPreview) + album.pages}
               album={album}
@@ -181,7 +199,7 @@ export default function Viewer({ album, selection, close }: Props) {
               showError={setError}
             />
           )}
-          {format === 'logs' &&
+          {album && format === 'logs' &&
             (logs.data ? (
               <Logs
                 data={logs.data}
@@ -224,7 +242,7 @@ export default function Viewer({ album, selection, close }: Props) {
               id="download"
               className="viewer-fab download-icon"
               hidden={!download}
-              href={download ? base + format + '?download=true' : undefined}
+              href={downloadHref}
               title={downloadLabel}
               aria-label={downloadLabel}
               download

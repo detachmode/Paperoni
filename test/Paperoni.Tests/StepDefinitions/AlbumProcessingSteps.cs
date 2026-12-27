@@ -12,6 +12,7 @@ using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 using Paperoni.Shared;
 using Reqnroll;
 using Serilog;
@@ -26,18 +27,18 @@ public class AlbumProcessingSteps
     private const int TestMessageId = 42;
     private const int UnknownMessageId = 999;
     private readonly ITestOutputHelper _output;
+    private int _activeMessageId = TestMessageId;
     private CancellationTokenSource? _cts;
-    private string _outputDir = null!;
-    private string _scriptFilePath = null!;
-    private AlbumQueue _queue = null!;
     private FakeChatClient _fakeChatClient = null!;
+    private string _outputDir = null!;
+    private AlbumQueue _queue = null!;
+    private string _scriptFilePath = null!;
 
     private bool _servicesStarted;
     private ServiceProvider _sp = null!;
     private FakeTelegramReplier _telegram = null!;
     private string _tempBase = null!;
     private TracerProvider? _tracerProvider;
-    private int _activeMessageId = TestMessageId;
 
     public AlbumProcessingSteps(ITestOutputHelper output)
     {
@@ -54,7 +55,17 @@ public class AlbumProcessingSteps
         for (var i = 0; i < count - 1 && i < extraImages.Length; i++)
         {
             File.Copy(Path.Combine(assemblyDir, "Images", extraImages[i]),
-                Path.Combine(msgDir, $"{i + 2}.jpg"), overwrite: true);
+                Path.Combine(msgDir, $"{i + 2}.jpg"), true);
+        }
+    }
+
+    [Given("the album images are removed")]
+    public void GivenAlbumImagesAreRemoved()
+    {
+        var msgDir = Path.Combine(_tempBase, TestMessageId.ToString());
+        foreach (var file in Directory.GetFiles(msgDir).Where(FileHelpers.IsImageFile))
+        {
+            File.Delete(file);
         }
     }
 
@@ -106,10 +117,10 @@ public class AlbumProcessingSteps
 
         // Copy the test pipeline script
         var testScriptPath = Path.Combine(assemblyDir, "TestPipeline.csx");
-        File.Copy(testScriptPath, _scriptFilePath, overwrite: true);
+        File.Copy(testScriptPath, _scriptFilePath, true);
 
         File.Copy(Path.Combine(assemblyDir, "Images", "example-doc.png"),
-            Path.Combine(msgDir, "1.jpg"), overwrite: true);
+            Path.Combine(msgDir, "1.jpg"), true);
 
         var meta = new MetaData
         {
@@ -142,7 +153,7 @@ public class AlbumProcessingSteps
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Ai:ScriptFilePath"] = _scriptFilePath,
+                ["AlbumProcessing:ScriptFilePath"] = _scriptFilePath,
                 ["AlbumProcessing:TestMode"] = "true",
                 ["AlbumProcessing:TestModeOutputPath"] = _outputDir,
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
@@ -176,6 +187,7 @@ public class AlbumProcessingSteps
         services.AddAiService(config);
         services.AddSingleton<IChatClient>(_fakeChatClient);
         services.AddImageProcessing(config);
+        services.AddPdf();
         services.AddAlbumProcessor(config);
         services.AddDiagnostics(config);
 
@@ -342,7 +354,7 @@ public class AlbumProcessingSteps
 
         var traceLogPath = Path.Combine(_tempBase, TestMessageId.ToString(), "traces.log");
         var lines = File.ReadAllLines(traceLogPath);
-        var autoCorrectCount = lines.Count(l => l.Contains("PdfCreator.AutoCorrect"));
+        var autoCorrectCount = lines.Count(l => l.Contains("ImageProcessor.AutoCorrect"));
         Assert.Equal(expectedCount, autoCorrectCount);
     }
 
@@ -539,7 +551,7 @@ public class AlbumProcessingSteps
         var lines = File.ReadAllLines(traceLogPath);
         var joined = string.Join("\n", lines);
         Assert.Contains("AlbumProcessor.ExecuteAsync", joined);
-        Assert.Contains("PipelineService.RunAsync", joined);
+        Assert.Contains("AlbumAiPipeline.RunAsync", joined);
         Assert.Contains("PdfCreator.CreatePdf", joined);
     }
 

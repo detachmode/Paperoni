@@ -3,7 +3,6 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Paperoni.Ai;
 
 var areasDir = Path.Combine(Environment.CurrentDirectory, "Areas");
 var areaFiles = Directory.Exists(areasDir) ? Directory.GetFiles(areasDir, "*.md") : [];

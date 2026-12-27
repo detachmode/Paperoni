@@ -3,7 +3,7 @@ using System.Text.Json;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Paperoni.Ai;
+using Paperoni.Ai.Chat;
 using Paperoni.AlbumProcessing.Library;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;

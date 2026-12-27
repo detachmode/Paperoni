@@ -1,12 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using Microsoft.Extensions.Logging;
-
-public record ScriptGlobals(List<string> UserInstructions, DateTime CurrentDate)
-{
-    public ILogger Logger { get; set; } = null!;
-    public Action<object> Log { get; set; } = null!;
-}
 
 public sealed class PipelineScript
 {
@@ -118,16 +111,5 @@ public sealed class PipelineScript
         }
 
         return null;
-    }
-}
-
-public class InvalidPipelineScriptException : Exception
-{
-    public InvalidPipelineScriptException(string message) : base(message)
-    {
-    }
-
-    public InvalidPipelineScriptException(string message, Exception inner) : base(message, inner)
-    {
     }
 }

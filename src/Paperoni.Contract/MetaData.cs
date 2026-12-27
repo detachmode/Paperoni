@@ -1,9 +1,5 @@
 namespace Paperoni.Contract;
 
-public sealed record CropPoint(double X, double Y);
-
-public sealed record PageOptions(bool Full = false, CropPoint[]? Corners = null);
-
 public class MetaData
 {
     public DateTime Date { get; set; }

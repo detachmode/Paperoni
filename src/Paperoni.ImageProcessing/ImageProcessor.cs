@@ -8,77 +8,32 @@ using static Paperoni.Diagnostics.ActivityExtensions;
 
 namespace Paperoni.ImageProcessing;
 
-internal sealed class PdfCreator(
-    ILogger<PdfCreator> logger,
-    WorkingDirectory workingDirectory,
+internal sealed class ImageProcessor(
+    ILogger<ImageProcessor> logger,
     ImageProcessingOptions imageProcessingOptions,
-    CroppingOptions croppingOptions) : IPdfCreator
+    CroppingOptions croppingOptions) : IImageProcessor
 {
     private const int MaxProcessingLongSide = 2800;
-    private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    static PdfCreator()
+    private static readonly JsonSerializerOptions s_jsonOptions =
+        new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    static ImageProcessor()
     {
         s_jsonOptions.Converters.Add(new JsonStringEnumConverter());
     }
 
-    public async Task CreatePdf(int messageId, Func<string, Task>? statusCallback = null,
+    public async Task<List<byte[]>> AutoCorrect(IReadOnlyList<string> originalImages, MetaData? metadata,
+        string workingDirectoryPath, Func<string, Task>? statusCallback = null,
         CancellationToken cancellationToken = default)
     {
-        await Tracer.TraceAsync<PdfCreator>(async scope =>
-        {
-            var sw = Stopwatch.StartNew();
+        var correctionMode = metadata?.KeepOriginal == true
+            ? ImageCorrectionMode.None
+            : imageProcessingOptions.CorrectionMode;
+        var mode = croppingOptions.Mode;
 
-            var downloadPath = workingDirectory.RequireWorkingDirectory(messageId);
-            var aiResult = await workingDirectory.GetData<PipelineResult>(messageId, cancellationToken);
-            ArgumentNullException.ThrowIfNull(aiResult);
-
-            var metadata = await workingDirectory.GetData<MetaData>(messageId, cancellationToken);
-            var originalImages = FileHelpers.AlbumPages(downloadPath, metadata);
-            scope.SetTag("imageCount", originalImages.Count);
-            scope.SetTag("title", aiResult.Filename);
-
-            var correctionMode = metadata?.KeepOriginal == true
-                ? ImageCorrectionMode.None
-                : imageProcessingOptions.CorrectionMode;
-            var processedData = await AutoCorrect(originalImages, metadata, downloadPath, statusCallback, croppingOptions.Mode, correctionMode,
-                cancellationToken);
-
-            var pdfBytes = PdfMerger.MergeToPdf(processedData,
-                Path.Combine(downloadPath, AlbumFiles.PreviewDirectory));
-            var pdfPath = Path.Combine(downloadPath, $"{aiResult.Filename}{FileExtensions.Pdf}");
-
-            var tempPdfPath = pdfPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                await File.WriteAllBytesAsync(tempPdfPath, pdfBytes, cancellationToken);
-                File.Move(tempPdfPath, pdfPath, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(tempPdfPath))
-                {
-                    File.Delete(tempPdfPath);
-                }
-            }
-            sw.Stop();
-
-            scope.SetTag("file", Path.GetFileName(pdfPath));
-            scope.SetTag("sizeKb", pdfBytes.Length / 1024);
-            scope.SetTag("pages", originalImages.Count);
-            scope.SetTag("latencySec", sw.Elapsed.TotalSeconds);
-
-            logger.PdfCreated(Path.GetFileName(pdfPath), pdfBytes.Length / 1024,
-                originalImages.Count, sw.Elapsed.TotalSeconds);
-        });
-    }
-
-    private async Task<List<byte[]>> AutoCorrect(List<string> originalImages, MetaData? metadata, string workingDirectoryPath,
-        Func<string, Task>? statusCallback, CroppingMode mode, ImageCorrectionMode correctionMode,
-        CancellationToken cancellationToken)
-    {
         using var workers = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount, 1, 4));
-        var tasks = originalImages.Select((imageFile, index) => Tracer.TraceAsync<PdfCreator, byte[]>(async scope =>
+        var tasks = originalImages.Select((imageFile, index) => Tracer.TraceAsync<ImageProcessor, byte[]>(async scope =>
         {
             await workers.WaitAsync(cancellationToken);
             try
@@ -90,7 +45,8 @@ internal sealed class PdfCreator(
 
                 var pageOptions = GetPageOptions(metadata, imageFile);
                 var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
-                var processed = await AutoCorrectWithRouting(imageData, imageFile, pageOptions, workingDirectoryPath, mode,
+                var processed = await AutoCorrectWithRouting(imageData, imageFile, pageOptions, workingDirectoryPath,
+                    mode,
                     correctionMode, cancellationToken);
 
                 scope.SetTag("documentDetected", processed.DocumentDetected);
@@ -119,12 +75,14 @@ internal sealed class PdfCreator(
         return [.. await Task.WhenAll(tasks)];
     }
 
-    private static PageOptions? GetPageOptions(MetaData? metadata, string imageFile) =>
-        metadata?.Pages is { Count: > 0 } pages &&
-        int.TryParse(Path.GetFileNameWithoutExtension(imageFile), out var pageId) &&
-        pages.TryGetValue(pageId, out var options)
+    private static PageOptions? GetPageOptions(MetaData? metadata, string imageFile)
+    {
+        return metadata?.Pages is { Count: > 0 } pages &&
+               int.TryParse(Path.GetFileNameWithoutExtension(imageFile), out var pageId) &&
+               pages.TryGetValue(pageId, out var options)
             ? options
             : null;
+    }
 
     private async Task<ProcessedImageResult> AutoCorrectWithRouting(byte[] imageData, string imageFile,
         PageOptions? pageOptions, string workingDirectoryPath, CroppingMode mode, ImageCorrectionMode correctionMode,
@@ -308,13 +266,15 @@ internal sealed class PdfCreator(
         gray.ConvertTo(gray32, MatType.CV_32F);
         background.ConvertTo(background32, MatType.CV_32F);
         Cv2.Add(background32, Scalar.All(1), background32);
-        Cv2.Divide(gray32, background32, gray32, scale: 245);
+        Cv2.Divide(gray32, background32, gray32, 245);
         gray32.ConvertTo(gray, MatType.CV_8U);
-        AutoLevels(gray, skipFraction: 0.003);
+        AutoLevels(gray, 0.003);
     }
 
     private static Point2f[] ToPixelCorners(CropPoint[] normalizedCorners, int width, int height)
-        => [.. normalizedCorners.Select(p => new Point2f((float)(p.X * width), (float)(p.Y * height)))];
+    {
+        return [.. normalizedCorners.Select(p => new Point2f((float)(p.X * width), (float)(p.Y * height)))];
+    }
 
     private static async Task WriteCropDecision(string imageFile, string workingDirectoryPath, CroppingMode mode,
         CropStrategy finalStrategy, string reason, OpenCvDetectionResult openCv,

@@ -5,6 +5,7 @@ using Paperoni.Ai;
 using Paperoni.Contract;
 using Paperoni.Contract.Validation;
 using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 using Paperoni.Web.Features.Albums;
 using Paperoni.Web.Features.Chat;
 using Paperoni.Web.Features.Configuration;

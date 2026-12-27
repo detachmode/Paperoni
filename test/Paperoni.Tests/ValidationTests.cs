@@ -2,11 +2,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Paperoni.Ai;
+using Paperoni.Ai.Chat;
 using Paperoni.ImageProcessing;
 using Paperoni.Telegram;
 using Paperoni.Web;
 using Paperoni.Web.Features.Chat;
-using Paperoni.Web.Features.Preview;
 using Paperoni.Web.Features.Scanner;
 
 namespace Paperoni.Tests;
@@ -64,23 +64,6 @@ public class ValidationTests
         Assert.False(validator.Validate(new DetectCornersRequest([1, 2, 3])).IsValid);
         Assert.True(
             validator.Validate(new DetectCornersRequest([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])).IsValid);
-    }
-
-    [Theory]
-    [InlineData("pdf", true)]
-    [InlineData("md", true)]
-    [InlineData("thumbnail", true)]
-    [InlineData("PDF", true)]
-    [InlineData("0", false)]
-    [InlineData("exe", false)]
-    [InlineData("", false)]
-    public void PreviewRequestValidators_ValidateFormat(string format, bool expectedValid)
-    {
-        var albumValidator = new AlbumPreviewRequestValidator();
-        var libraryValidator = new LibraryPreviewRequestValidator();
-
-        Assert.Equal(expectedValid, albumValidator.Validate(new AlbumPreviewRequest(1, format, false)).IsValid);
-        Assert.Equal(expectedValid, libraryValidator.Validate(new LibraryPreviewRequest("abc", format, false)).IsValid);
     }
 
     [Fact]

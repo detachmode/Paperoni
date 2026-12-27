@@ -93,6 +93,7 @@ internal sealed class PaperoniFixture : IAsyncDisposable
         env["PaperoniWorkingDirectory"] = Work;
         env["AlbumProcessing__MarkdownOutputPath"] = env["AlbumProcessing__PdfOutputPath"] = Published;
         env["AlbumProcessing__TestMode"] = "false";
+        env["AlbumProcessing__ScriptFilePath"] = Script;
         env["Diagnostics__LogPath"] = Work;
         env["Telegram__Enabled"] = env["SmokeTestInPipeline"] = "false";
         env["Web__Address"] = "127.0.0.1";
@@ -100,7 +101,6 @@ internal sealed class PaperoniFixture : IAsyncDisposable
         env["Ai__Endpoint"] = Ai.Endpoint;
         env["Ai__ApiKey"] = "local-test";
         env["Ai__Model"] = "local-test";
-        env["Ai__ScriptFilePath"] = Script;
         env["Ai__TimeoutSeconds"] = AiTimeoutSeconds.ToString();
         env["Ai__MaxRetries"] = "1";
         env["Ai__MaxPages"] = AiMaxPages.ToString();

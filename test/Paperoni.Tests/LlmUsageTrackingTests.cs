@@ -1,4 +1,4 @@
-using Paperoni.Ai;
+using Paperoni.Ai.UsageMetric;
 
 namespace Paperoni.Tests;
 

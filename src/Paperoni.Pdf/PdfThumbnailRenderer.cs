@@ -5,7 +5,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Paperoni.Contract;
 
-namespace Paperoni.ImageProcessing;
+namespace Paperoni.Pdf;
 
 public sealed class PdfThumbnailRenderer(WorkingDirectory directory, ILogger<PdfThumbnailRenderer> logger)
 {

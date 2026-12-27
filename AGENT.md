@@ -42,7 +42,8 @@ Handle interactive, latency-sensitive UX in the browser instead of adding server
 - `src/Paperoni.Web` — Embedded ASP.NET Core HTTP server (`Features/`) and React/Vite frontend (`Client/`).
 - `src/Paperoni.AlbumProcessing` — Queue consumer, worker execution, working directory management, file publishing, and document library.
 - `src/Paperoni.Ai` — OpenAI-compatible vision extraction, `.csx` pipeline script execution, and Ask AI chat.
-- `src/Paperoni.ImageProcessing` — OpenCV document detection/correction and QuestPDF A4 PDF generation.
+- `src/Paperoni.ImageProcessing` — OpenCV document detection, cropping, correction, and photo thumbnails.
+- `src/Paperoni.Pdf` — QuestPDF A4 PDF generation and first-page PDF thumbnail rendering.
 - `src/Paperoni.Telegram` — Optional Telegram bot ingestion and progress replies.
 - `src/Paperoni.Contract` & `src/Paperoni.Diagnostics` — Shared contracts, tracing, and logging.
 

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Processing;
 using Paperoni.Contract;
 using Reqnroll;
 using Xunit.Abstractions;
@@ -12,7 +13,7 @@ public class AiIntegrationSteps
 {
     private readonly int _albumId = 1;
     private readonly ITestOutputHelper _output;
-    private readonly IPipelineService _pipelineService;
+    private readonly AlbumAiPipeline _pipeline;
     private readonly string _scriptPath;
     private readonly ServiceProvider _services;
     private readonly string _tempDir;
@@ -29,7 +30,12 @@ public class AiIntegrationSteps
         File.WriteAllText(_scriptPath, @"will be filled via steps later");
 
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:ScriptFilePath"] = _scriptPath })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AlbumProcessing:ScriptFilePath"] = _scriptPath,
+                ["AlbumProcessing:TestMode"] = "true",
+                ["AlbumProcessing:TestModeOutputPath"] = _tempDir
+            })
             .AddLiveAi(_tempDir)
             .Build();
 
@@ -39,18 +45,18 @@ public class AiIntegrationSteps
             .AddLogging();
         serviceCollection.AddSingleton(new WorkingDirectory { PaperoniWorkingDirectory = _tempDir });
         serviceCollection.AddAiService(config);
-        serviceCollection.AddSingleton<IScriptLoader, ScriptLoader>();
+        serviceCollection.AddAlbumWorkerServices(config, false);
         _services = serviceCollection.BuildServiceProvider();
-        _pipelineService = _services.GetRequiredService<IPipelineService>();
+        _pipeline = _services.GetRequiredService<AlbumAiPipeline>();
     }
 
     [When("I ask {string}")]
     public async Task WhenIAsk(string question)
     {
         await WriteScript(question);
-        var result = await _pipelineService.RunAsync(_albumId, (type, msg) =>
+        var result = await _pipeline.RunAsync(_albumId, msg =>
         {
-            _output.WriteLine($"[{type}]{msg}");
+            _output.WriteLine(msg);
             return Task.CompletedTask;
         });
         _answer = result.FormattedContent;
@@ -71,9 +77,9 @@ public class AiIntegrationSteps
     public async Task WhenIAskWithImages(string question)
     {
         await WriteScript(question);
-        var result = await _pipelineService.RunAsync(_albumId, (type, msg) =>
+        var result = await _pipeline.RunAsync(_albumId, msg =>
         {
-            _output.WriteLine($"[{type}]{msg}");
+            _output.WriteLine(msg);
             return Task.CompletedTask;
         });
         _answer = result.FormattedContent;

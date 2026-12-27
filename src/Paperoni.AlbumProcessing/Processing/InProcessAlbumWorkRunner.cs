@@ -1,14 +1,13 @@
 using System.Diagnostics;
-using Paperoni.Ai;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
-using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 
 namespace Paperoni.AlbumProcessing.Processing;
 
 internal sealed class InProcessAlbumWorkRunner(
-    IPipelineService pipeline,
+    AlbumAiPipeline aiPipeline,
     [FromKeyedServices(PublisherTarget.Markdown)]
     IFilePublisher markdownPublisher,
     [FromKeyedServices(PublisherTarget.Pdf)]
@@ -32,7 +31,8 @@ internal sealed class InProcessAlbumWorkRunner(
                 var retry = await PrepareRetryAsync(albumId, stoppingToken);
                 if (!retry.IsValid)
                 {
-                    await FailAsync(albumId, $"Unknown AlbumId {albumId} for retry.", progress, getPendingCount);
+                    await FailAsync(albumId, retry.ErrorMessage ?? $"Unknown AlbumId {albumId} for retry.",
+                        progress, getPendingCount);
                     return false;
                 }
 
@@ -62,32 +62,39 @@ internal sealed class InProcessAlbumWorkRunner(
         }
     }
 
-    private async Task<(bool IsValid, string? PreviousName)> PrepareRetryAsync(
+    private async Task<(bool IsValid, string? PreviousName, string? ErrorMessage)> PrepareRetryAsync(
         int albumId, CancellationToken stoppingToken)
     {
-        if (await workingDirectory.GetData<MetaData>(albumId, stoppingToken) is null)
+        var metaData = await workingDirectory.GetData<MetaData>(albumId, stoppingToken);
+        if (metaData is null)
         {
-            return (false, null);
+            return (false, null, $"Unknown AlbumId {albumId} for retry.");
         }
 
-        var tracePath = Path.Combine(workingDirectory.RequireWorkingDirectory(albumId), AlbumFiles.TracesLog);
+        var albumDir = workingDirectory.GetAlbumDirectory(albumId);
+        if (FileHelpers.AlbumPages(albumDir, metaData).Count == 0)
+        {
+            return (false, null, $"No images found for album {albumId}.");
+        }
+
+        var tracePath = Path.Combine(albumDir, AlbumFiles.TracesLog);
         File.Delete(tracePath);
 
         var previousName = (await workingDirectory.GetData<PublishedAlbum>(albumId, stoppingToken))?.Filename
-            ?? (await workingDirectory.GetData<PipelineResult>(albumId, stoppingToken))?.Filename;
+                           ?? (await workingDirectory.GetData<PipelineResult>(albumId, stoppingToken))?.Filename;
 
-        return (true, previousName);
+        return (true, previousName, null);
     }
 
-    private async Task<PipelineRunResult> RunAiSummaryAsync(
+    private async Task<AlbumAiResult> RunAiSummaryAsync(
         int albumId, AlbumProgress progress, Func<int> getPendingCount, CancellationToken stoppingToken)
     {
         logger.AiSummaryStarting();
         progress.Start(AlbumStepId.Ai, "AI is reading document...");
         await notifications.UpdateDashboard(albumId, "🤖 AI is reading ..", getPendingCount());
 
-        var result = await pipeline.RunAsync(albumId,
-            (_, desc) =>
+        var result = await aiPipeline.RunAsync(albumId,
+            desc =>
             {
                 progress.Update(desc);
                 return notifications.UpdateDashboard(albumId, desc, getPendingCount());
@@ -119,7 +126,7 @@ internal sealed class InProcessAlbumWorkRunner(
     }
 
     private async Task PublishAsync(
-        int albumId, PipelineRunResult result, string? previousName, AlbumProgress progress,
+        int albumId, AlbumAiResult result, string? previousName, AlbumProgress progress,
         Func<int> getPendingCount, CancellationToken stoppingToken)
     {
         if (previousName is not null)
@@ -136,9 +143,11 @@ internal sealed class InProcessAlbumWorkRunner(
         await markdownPublisher.PublishStringAsync(result.FormattedContent, result.Filename, stoppingToken);
 
         logger.PublishingPdf();
-        var pdfPath = Path.Combine(workingDirectory.RequireWorkingDirectory(albumId), $"{result.Filename}{FileExtensions.Pdf}");
+        var pdfPath = Path.Combine(workingDirectory.RequireWorkingDirectory(albumId),
+            $"{result.Filename}{FileExtensions.Pdf}");
         await pdfPublisher.PublishFileAsync(pdfPath, result.Filename, stoppingToken);
-        await workingDirectory.WriteData(albumId, new PublishedAlbum(result.Filename, result.FormattedContent), stoppingToken);
+        await workingDirectory.WriteData(albumId, new PublishedAlbum(result.Filename, result.FormattedContent),
+            stoppingToken);
 
         progress.CompleteStep();
     }
@@ -153,10 +162,10 @@ internal sealed class InProcessAlbumWorkRunner(
 
     private sealed class AlbumProgress(string albumDir)
     {
-        private readonly DateTime _startedAtUtc = DateTime.UtcNow;
-        private readonly Stopwatch _totalSw = Stopwatch.StartNew();
-        private readonly Stopwatch _stepSw = new();
         private readonly Dictionary<AlbumStepId, double> _durations = [];
+        private readonly DateTime _startedAtUtc = DateTime.UtcNow;
+        private readonly Stopwatch _stepSw = new();
+        private readonly Stopwatch _totalSw = Stopwatch.StartNew();
         private AlbumStepId? _activeStep;
 
         public void Start(AlbumStepId step, string message)
@@ -196,20 +205,19 @@ internal sealed class InProcessAlbumWorkRunner(
         {
             _totalSw.Stop();
             var duration = Math.Round(_totalSw.Elapsed.TotalSeconds, 2);
-            Persist(AlbumStage.Failed, error, error: error, totalSec: duration);
+            Persist(AlbumStage.Failed, error, error, totalSec: duration);
         }
 
         private void Persist(AlbumStage stage, string message, string? error = null,
             DateTime? completedAt = null, double? totalSec = null)
         {
             AlbumStatusStore.Write(albumDir, new AlbumStatusReport(
-                Stage: stage,
-                Message: message,
-                StartedAtUtc: _startedAtUtc,
-                CompletedAtUtc: completedAt,
-                DurationSeconds: totalSec,
-                Error: error,
-                Steps:
+                stage,
+                message,
+                _startedAtUtc,
+                completedAt,
+                totalSec,
+                error,
                 [
                     new AlbumStepStatus(AlbumStepId.Upload, AlbumStepLabels.Uploaded, AlbumStepState.Done),
                     BuildStep(AlbumStepId.Ai, AlbumStepLabels.AiSummary, stage),
@@ -225,19 +233,24 @@ internal sealed class InProcessAlbumWorkRunner(
                 AlbumStage.Done => AlbumStepState.Done,
                 _ when _activeStep is null => AlbumStepState.Pending,
                 _ when step < _activeStep => AlbumStepState.Done,
-                _ when step == _activeStep => stage == AlbumStage.Failed ? AlbumStepState.Failed : AlbumStepState.Running,
+                _ when step == _activeStep => stage == AlbumStage.Failed
+                    ? AlbumStepState.Failed
+                    : AlbumStepState.Running,
                 _ => AlbumStepState.Pending
             };
 
             return new AlbumStepStatus(step, label, state, _durations.TryGetValue(step, out var sec) ? sec : null);
         }
 
-        private static AlbumStage ToStage(AlbumStepId step) => step switch
+        private static AlbumStage ToStage(AlbumStepId step)
         {
-            AlbumStepId.Ai => AlbumStage.AiSummary,
-            AlbumStepId.Pdf => AlbumStage.Pdf,
-            AlbumStepId.Publish => AlbumStage.Publish,
-            _ => throw new ArgumentOutOfRangeException(nameof(step), step, null)
-        };
+            return step switch
+            {
+                AlbumStepId.Ai => AlbumStage.AiSummary,
+                AlbumStepId.Pdf => AlbumStage.Pdf,
+                AlbumStepId.Publish => AlbumStage.Publish,
+                _ => throw new ArgumentOutOfRangeException(nameof(step), step, null)
+            };
+        }
     }
 }

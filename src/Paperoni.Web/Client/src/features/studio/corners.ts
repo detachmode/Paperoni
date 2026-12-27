@@ -126,7 +126,7 @@ function applyShadowNormalize(data: Uint8ClampedArray, w: number, h: number) {
         const off = i * 4
         gray[i] = 0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]
     }
-    // Match PdfCreator.ShadowNormalize: Gaussian background division + AutoLevels(0.003).
+    // Match ImageProcessor.ShadowNormalize: Gaussian background division + AutoLevels(0.003).
     const kernel = Math.max(51, Math.min(301, Math.round(Math.max(w, h) / 18)))
     const sigma = 0.3 * ((kernel - 1) * 0.5 - 1) + 0.8
     const radius = Math.max(3, Math.round(sigma / Math.sqrt(3)))

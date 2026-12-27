@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Paperoni.Ai;
+namespace Paperoni.AlbumProcessing.Scripting;
 
 public static class MarkdownHelper
 {

@@ -5,6 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using OpenAI;
+using Paperoni.Ai.Chat;
+using Paperoni.Ai.Extraction;
+using Paperoni.Ai.UsageMetric;
 using Paperoni.Contract;
 using Paperoni.Contract.Validation;
 
@@ -12,13 +15,6 @@ namespace Paperoni.Ai;
 
 public static class DependencyInjection
 {
-    public static async Task ValidatePipelineScript(this IServiceProvider services)
-    {
-        var processingSettings = services.GetRequiredService<AiSettings>();
-        await services.GetRequiredService<IScriptLoader>()
-            .LoadAsync(processingSettings.ScriptFilePath!, new ScriptGlobals([], DateTime.Now));
-    }
-
     public static IServiceCollection AddAiSettings(this IServiceCollection collection, IConfiguration configuration)
     {
         collection.AddOptions<AiSettings>()
@@ -31,7 +27,7 @@ public static class DependencyInjection
     {
         collection.AddAiSettings(configuration);
         collection.TryAddSingleton<IDocumentChatService>(sp =>
-            new DocumentChatService(ResolveDocumentChatClient(sp)));
+            new Chat.DocumentChatService(ResolveDocumentChatClient(sp)));
         return collection;
     }
 
@@ -50,7 +46,6 @@ public static class DependencyInjection
             Console.WriteLine($"├─ Model: {settings.Model}");
             Console.WriteLine($"├─ ApiKey: {(!string.IsNullOrEmpty(settings.ApiKey) ? "***" : "not set")}");
             Console.WriteLine($"├─ Timeout: {settings.TimeoutSeconds} seconds");
-            Console.WriteLine($"├─ ScriptFilePath: {settings.ScriptFilePath}");
             Console.WriteLine($"├─ MaxPages: {settings.MaxPages}");
             Console.WriteLine($"└─ MaxRetries: {settings.MaxRetries}");
 
@@ -68,7 +63,7 @@ public static class DependencyInjection
             return WrapWithUsageTracking(sp, client, endpoint, aiSettings.Model!, aiSettings.ApiKey, "album");
         });
 
-        collection.AddSingleton<IPipelineService, PipelineService>();
+        collection.AddSingleton<IDocumentExtractionService, DocumentExtractionService>();
         return collection;
     }
 

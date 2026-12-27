@@ -20,5 +20,9 @@ internal sealed class AlbumProcessingSettingsValidator : AbstractValidator<Album
             .NotEmpty()
             .When(x => !x.TestMode)
             .WithMessage("AlbumProcessing:PdfOutputPath is required");
+
+        RuleFor(x => x.ScriptFilePath)
+            .Must(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            .WithMessage("AlbumProcessing:ScriptFilePath must point to an existing script file");
     }
 }

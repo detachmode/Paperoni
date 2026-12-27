@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Paperoni.Ai;
 
 public record AlbumNote(
     [property: Description("Title: YYYY-MM-DD Category Counterparty Tags")]

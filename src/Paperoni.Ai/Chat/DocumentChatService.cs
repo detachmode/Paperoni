@@ -1,35 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 
-namespace Paperoni.Ai;
-
-public enum ChatTurnRole
-{
-    User,
-    Assistant
-}
-
-public static class ChatRoleNames
-{
-    public const string User = "user";
-    public const string Assistant = "assistant";
-}
-
-public sealed record ChatDocument(int Number, string Name, int? AlbumId, string Content);
-
-public sealed record ChatTurn(ChatTurnRole Role, string Content);
-
-public sealed record ChatSource(string Name, int? AlbumId);
-
-public sealed record DocumentChatResult(string Reply, ChatSource[] Sources, int DocumentCount);
-
-public interface IDocumentChatService
-{
-    bool IsConfigured { get; }
-
-    Task<DocumentChatResult> AskAsync(IReadOnlyList<ChatTurn> turns, IReadOnlyList<ChatDocument> documents,
-        CancellationToken ct);
-}
+namespace Paperoni.Ai.Chat;
 
 internal sealed partial class DocumentChatService(IChatClient? chatClient) : IDocumentChatService
 {

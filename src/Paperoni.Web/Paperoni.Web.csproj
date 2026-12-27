@@ -20,6 +20,7 @@
     <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
     <ProjectReference Include="../Paperoni.Ai/Paperoni.Ai.csproj"/>
     <ProjectReference Include="../Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj"/>
+    <ProjectReference Include="../Paperoni.Pdf/Paperoni.Pdf.csproj"/>
     <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj"/>
   </ItemGroup>
 

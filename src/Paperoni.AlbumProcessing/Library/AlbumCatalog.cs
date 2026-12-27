@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Paperoni.Ai;
+using Paperoni.Ai.Chat;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;

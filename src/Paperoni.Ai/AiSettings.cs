@@ -14,7 +14,6 @@ public class AiSettings
     public int ChatTimeoutSeconds { get; set; } = 120;
     public int MaxPages { get; set; } = 6;
     public int MaxRetries { get; set; } = 2;
-    public string? ScriptFilePath { get; set; }
 
     public string? EffectiveModel => NullIfBlank(Model);
     public string? EffectiveChatEndpoint => NullIfBlank(ChatEndpoint) ?? NullIfBlank(Endpoint);

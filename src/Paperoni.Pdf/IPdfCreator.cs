@@ -1,4 +1,4 @@
-namespace Paperoni.ImageProcessing;
+namespace Paperoni.Pdf;
 
 public interface IPdfCreator
 {

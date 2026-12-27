@@ -208,7 +208,7 @@ Document extraction and Markdown formatting are defined by a C# script (`.csx`),
 `src/Paperoni/defaultPipeline.csx`](src/Paperoni/defaultPipeline.csx). To customize it, copy the file and either:
 
 - Mount it in `compose.yaml` as `./pipeline.csx:/app/defaultPipeline.csx:ro`, or
-- Point `Ai__ScriptFilePath` to your copy.
+- Point `AlbumProcessing__ScriptFilePath` to your copy.
 
 Paperoni reloads the script on every album, so edits take effect without restarting. Check startup logs if a script
 fails to compile. See [docs/pipeline.md](docs/pipeline.md) for the full scripting guide, available globals, and helpers.
@@ -240,7 +240,7 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 | `Web__Port`                           | `5080`                | Browser UI port (`0` disables the web UI)                                                                               |
 | `Web__Address`                        | `127.0.0.1`           | Bind address (set to a LAN IPv4 address for phone access on a trusted network; overrides `Web__Container`)              |
 | `Web__AllowedHosts`                   | `localhost;127.0.0.1` | Extra allowed HTTP hostnames or IPs separated by `;` (no ports), e.g. for LAN or Tailscale (provides no authentication) |
-| `Ai__ScriptFilePath`                  | `defaultPipeline.csx` | Path to the C# pipeline script                                                                                          |
+| `AlbumProcessing__ScriptFilePath`     | `defaultPipeline.csx` | Path to the C# pipeline script                                                                                          |
 
 <details>
 <summary><strong>All optional and tuning settings</strong></summary>

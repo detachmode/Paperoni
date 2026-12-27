@@ -12,6 +12,7 @@ using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 using Paperoni.Shared;
 using Paperoni.Telegram;
 using Paperoni.Web;
@@ -53,7 +54,7 @@ public sealed class WebFixture
             ["AlbumProcessing:MarkdownOutputPath"] = Output,
             ["AlbumProcessing:PdfOutputPath"] = Output,
             ["AlbumProcessing:WorkingDirectoryRetentionDays"] = "7",
-            ["Ai:ScriptFilePath"] = Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"),
+            ["AlbumProcessing:ScriptFilePath"] = Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"),
             ["Ai:Endpoint"] = "http://localhost",
             ["Ai:Model"] = "fake",
             ["Ai:MaxPages"] = "2",
@@ -71,6 +72,7 @@ public sealed class WebFixture
         services.AddSingleton<TimeProvider>(Clock);
         services.AddSingleton<IAlbumNotifications, NoOpTelegramReplier>();
         services.AddImageProcessing(config);
+        services.AddPdf();
         services.AddAlbumProcessor(config);
         services.AddPaperoniWeb(config);
         Services = services.BuildServiceProvider();

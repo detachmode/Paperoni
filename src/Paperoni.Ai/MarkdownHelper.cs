@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Paperoni.Ai;
 
 public static class MarkdownHelper
@@ -23,28 +25,19 @@ public static class MarkdownHelper
         });
     }
 
-    public static string AutoFixDate(string title, DateTime? now = null)
+    public static string ResolveDate(string? date, DateTime? now = null)
     {
-        var currentDate = now ?? DateTime.Now;
-        try
-        {
-            var substringDate = title.Substring(0, Math.Min(10, title.Length));
-            var substringTitle = title.Length > 10 ? title[10..].Trim() : title.Trim();
-            if (DateTime.TryParse(substringDate, out var dateForTitle))
-            {
-                if (dateForTitle > currentDate)
-                {
-                    return $"{currentDate:yyyy-MM-dd} {substringTitle}";
-                }
+        var today = DateOnly.FromDateTime(now ?? DateTime.Now);
+        var resolved = DateOnly.TryParseExact(
+                           date?.Trim(),
+                           "yyyy-MM-dd",
+                           CultureInfo.InvariantCulture,
+                           DateTimeStyles.None,
+                           out var parsed)
+                       && parsed <= today
+            ? parsed
+            : today;
 
-                return title;
-            }
-
-            return $"{currentDate:yyyy-MM-dd} {title.Trim()}";
-        }
-        catch (Exception)
-        {
-            return title;
-        }
+        return resolved.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 }

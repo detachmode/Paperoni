@@ -151,14 +151,11 @@ string GetFilename(AIResponse response)
     }
     var area = GetArea(response.Area);
 
-    var date = string.IsNullOrWhiteSpace(response.DocumentDate)
-        ? CurrentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-        : response.DocumentDate.Trim();
+    var date = MarkdownHelper.ResolveDate(response.DocumentDate, CurrentDate);
     var parts = new[] { date, area, response.Title.Trim() }
         .Where(p => !string.IsNullOrWhiteSpace(p));
 
-    string safeTitle = string.Join(" ", parts);
-    return MarkdownHelper.SanitizeFilename(MarkdownHelper.AutoFixDate(safeTitle, CurrentDate));
+    return MarkdownHelper.SanitizeFilename(string.Join(" ", parts));
 }
 
 string Format(AIResponse response)

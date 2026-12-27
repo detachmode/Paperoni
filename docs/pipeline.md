@@ -66,7 +66,7 @@ These variables are injected into every script automatically (no `using` needed)
 | Method | Signature | Description |
 |---|---|---|
 | `SanitizeFilename` | `string SanitizeFilename(string title)` | Replaces characters invalid in filenames (`< > : " / \ \| ? *` and ASCII control characters `0–31`) with `_`. |
-| `AutoFixDate` | `string AutoFixDate(string title, DateTime? now = null)` | Checks whether `title` starts with a valid date in its first 10 characters (`yyyy-MM-dd`). If missing, prefixes today's date (`yyyy-MM-dd `); if the date is in the future relative to `now` (defaults to `DateTime.Now`), replaces it with today's date. |
+| `ResolveDate` | `string ResolveDate(string? date, DateTime? now = null)` | Parses `date` as `yyyy-MM-dd` (invariant culture). Returns it when valid and not in the future relative to `now` (defaults to `DateTime.Now`); otherwise falls back to today's date in `yyyy-MM-dd` format. |
 
 ### `ValidationContext` (global namespace)
 
@@ -94,7 +94,6 @@ You can import any other standard .NET namespace (such as `System.Globalization`
 
 ```csharp
 using System.ComponentModel;
-using System.Globalization;
 using Paperoni.Ai;
 
 public record Doc(
@@ -122,11 +121,8 @@ void Validate(Doc doc, ValidationContext context)
 
 string GetFilename(Doc doc)
 {
-    var date = string.IsNullOrWhiteSpace(doc.DocumentDate)
-        ? CurrentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-        : doc.DocumentDate.Trim();
-    return MarkdownHelper.SanitizeFilename(
-        MarkdownHelper.AutoFixDate($"{date} {doc.Title.Trim()}", CurrentDate));
+    var date = MarkdownHelper.ResolveDate(doc.DocumentDate, CurrentDate);
+    return MarkdownHelper.SanitizeFilename($"{date} {doc.Title.Trim()}");
 }
 
 string Format(Doc doc) => $"""

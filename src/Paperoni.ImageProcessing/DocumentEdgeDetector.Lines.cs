@@ -136,7 +136,7 @@ internal static partial class DocumentEdgeDetector
             static IEnumerable<(Side, Side)> Pairs(Side[] near, Side[] far) =>
                 from first in near
                 from second in far
-                where Math.Abs(first.Slope - second.Slope) <= 0.2
+                where Math.Abs(first.Slope - second.Slope) <= 0.35
                 select (first, second);
 
             var vertical = Pairs(left, right);
@@ -197,8 +197,8 @@ internal static partial class DocumentEdgeDetector
                 var c = quad[(i + 2) % 4];
                 var d = quad[(i + 3) % 4];
                 deviation = Math.Max(deviation, Math.Abs(90 - Angle(a, b, c)));
-                // Avoid stretching the sheet to remove a hand or a folded corner.
-                if (deviation > 10 || Distance(a, b) > Distance(c, d) * 1.14)
+                // Allow casual handheld perspective while still rejecting severe distortion.
+                if (deviation > 18 || Distance(a, b) > Distance(c, d) * 1.30)
                 {
                     return 0;
                 }
@@ -241,7 +241,7 @@ internal static partial class DocumentEdgeDetector
             }
 
             var score = 0.40 * support + 0.15 * weakest + 0.20 * retained +
-                   0.15 * (1 - deviation / 12) + 0.10 * Math.Min(area / 0.5, 1);
+                   0.15 * Math.Max(0, 1 - deviation / 22) + 0.10 * Math.Min(area / 0.5, 1);
             return 0.94 * score + 0.06 * AspectPlausibility(ComputeDestSize(quad));
         }
 

@@ -11,6 +11,7 @@
     <Project Path="src\Paperoni\Paperoni.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/Paperoni.IntegrationTests/Paperoni.IntegrationTests.csproj" />
     <Project Path="test/Paperoni.Tests/Paperoni.Tests.csproj" />
     <Project Path="test/Paperoni.RealAi.Tests/Paperoni.RealAi.Tests.csproj" />
   </Folder>

@@ -1,0 +1,25 @@
+name: Live AI tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-ai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run live AI scenarios
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_ENDPOINT: https://models.github.ai/inference
+          AI_MODEL: gpt-4o-mini
+        run: |
+          test -n "$AI_API_KEY" || { echo "Configure AI_API_KEY before running live tests."; exit 1; }
+          dotnet test test/Paperoni.RealAi.Tests

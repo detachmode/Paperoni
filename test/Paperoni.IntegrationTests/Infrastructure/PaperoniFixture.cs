@@ -1,0 +1,192 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text.Json;
+using Xunit.Abstractions;
+
+namespace Paperoni.IntegrationTests.Infrastructure;
+
+internal sealed class PaperoniFixture(ITestOutputHelper output) : IAsyncDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("paperoni-integration-");
+    private Process? _daemon;
+    public FakeAiServer Ai { get; } = new();
+    public HttpClient Client { get; } = new() { Timeout = TimeSpan.FromSeconds(10) };
+    public string Work => Path.Combine(_root.FullName, "work");
+    public string Published => Path.Combine(_root.FullName, "published");
+    public string Script => Path.Combine(_root.FullName, "Pipeline.csx");
+
+    public async Task StartAsync(int aiTimeout = 30)
+    {
+        await Ai.StartAsync();
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "TestPipeline.csx"), Script);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        Client.BaseAddress = new Uri($"http://127.0.0.1:{port}");
+        Client.DefaultRequestHeaders.Add("X-Paperoni", "1");
+        await StartDaemonAsync(aiTimeout);
+    }
+
+    private async Task StartDaemonAsync(int aiTimeout)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { Path.Combine(AppContext.BaseDirectory, "Paperoni.dll") },
+            WorkingDirectory = _root.FullName,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        // Isolate the per-machine lock as well as the albums, log files and publishing targets.
+        // Environment keys are case-sensitive on Unix, configuration keys are not.
+        // Never inherit developer credentials or conflicting AI__Endpoint / Ai__Endpoint values.
+        var env = start.Environment;
+        env.Clear();
+        foreach (var name in new[] { "PATH", "SystemRoot", "DOTNET_ROOT", "DOTNET_ROLL_FORWARD", "LD_LIBRARY_PATH" })
+        {
+            if (Environment.GetEnvironmentVariable(name) is { } value)
+            {
+                env[name] = value;
+            }
+        }
+        env["HOME"] = env["USERPROFILE"] = _root.FullName;
+        env["HTTP_PROXY"] = env["HTTPS_PROXY"] = "http://127.0.0.1:1";
+        env["NO_PROXY"] = "127.0.0.1";
+        env["TMPDIR"] = env["TMP"] = env["TEMP"] = _root.FullName;
+        env["DOTNET_ENVIRONMENT"] = "Production";
+        env["PaperoniWorkingDirectory"] = Work;
+        env["AlbumProcessing__MarkdownOutputPath"] = env["AlbumProcessing__PdfOutputPath"] = Published;
+        env["AlbumProcessing__TestMode"] = "false";
+        env["Diagnostics__LogPath"] = Work;
+        env["Telegram__Enabled"] = env["SmokeTestInPipeline"] = "false";
+        env["Metrics__Port"] = "0";
+        env["Web__Address"] = "127.0.0.1";
+        env["Web__Port"] = Client.BaseAddress!.Port.ToString();
+        env["Ai__Endpoint"] = Ai.Endpoint;
+        env["Ai__ApiKey"] = "local-test";
+        env["Ai__Model"] = "local-test";
+        env["Ai__ScriptFilePath"] = Script;
+        env["Ai__TimeoutSeconds"] = aiTimeout.ToString();
+        env["Ai__MaxRetries"] = "1";
+        env["Ai__MaxPages"] = "1";
+
+        Assert.Equal("127.0.0.1", new Uri(env["Ai__Endpoint"]!).Host);
+        _daemon = Process.Start(start)!;
+        _daemon.OutputDataReceived += Log;
+        _daemon.ErrorDataReceived += Log;
+        _daemon.BeginOutputReadLine();
+        _daemon.BeginErrorReadLine();
+        await WaitUntilAsync(async () =>
+        {
+            try
+            {
+                using var response = await Client.GetAsync("/config");
+                return response.IsSuccessStatusCode;
+            }
+            catch (HttpRequestException)
+            {
+                return false;
+            }
+        }, "daemon startup");
+    }
+
+    private void Log(object sender, DataReceivedEventArgs args)
+    {
+        if (args.Data is not null)
+        {
+            output.WriteLine(args.Data);
+        }
+    }
+
+    public async Task RestartAsync()
+    {
+        await StopDaemonAsync();
+        await StartDaemonAsync(30);
+    }
+
+    public async Task<int> UploadAsync(params string[] images)
+    {
+        using var form = new MultipartFormDataContent();
+        foreach (var image in images)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Images", image);
+            form.Add(new ByteArrayContent(await File.ReadAllBytesAsync(path)), "files", image);
+        }
+        form.Add(new StringContent("on"), "skipCrop");
+        using var response = await Client.PostAsync("/albums", form);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    public async Task RedoAsync(int id)
+    {
+        using var response = await Client.PostAsync($"/albums/{id}/redo?skipCrop=true", null);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+    }
+
+    public async Task<JsonElement> WaitForStatusAsync(int id, string expected)
+    {
+        JsonElement album = default;
+        await WaitUntilAsync(async () =>
+        {
+            var albums = await Client.GetFromJsonAsync<JsonElement[]>("/albums");
+            album = albums!.SingleOrDefault(a => a.GetProperty("id").ToString() == id.ToString());
+            if (album.ValueKind == JsonValueKind.Undefined)
+            {
+                return false;
+            }
+
+            var status = album.GetProperty("status").GetString();
+            if (status == "Failed" && expected == "Ready")
+            {
+                Assert.Fail($"Processing failed: {album}");
+            }
+            return status == expected;
+        }, $"album {id} to reach {expected}");
+        return album;
+    }
+
+    public async Task WaitUntilAsync(Func<Task<bool>> condition, string description)
+    {
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            if (_daemon!.HasExited)
+            {
+                Assert.Fail($"Daemon exited with code {_daemon.ExitCode} while waiting for {description}.");
+            }
+            if (await condition())
+            {
+                return;
+            }
+            await Task.Delay(100);
+        }
+        Assert.Fail($"Timed out waiting for {description}. AI requests: {Ai.Requests.Count}");
+    }
+
+    private async Task StopDaemonAsync()
+    {
+        if (_daemon is null)
+        {
+            return;
+        }
+        if (!_daemon.HasExited)
+        {
+            _daemon.Kill(entireProcessTree: true);
+        }
+        await _daemon.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        _daemon.Dispose();
+        _daemon = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopDaemonAsync();
+        Client.Dispose();
+        await Ai.DisposeAsync();
+        _root.Delete(true);
+    }
+}

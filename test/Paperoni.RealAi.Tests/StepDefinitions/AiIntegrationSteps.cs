@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Paperoni.Ai;
 using Paperoni.Contract;
-using Paperoni.Telegram;
 using Reqnroll;
 using Xunit.Abstractions;
 
@@ -11,6 +10,7 @@ namespace Paperoni.RealAi.Tests.StepDefinitions;
 [Binding]
 public class AiIntegrationSteps
 {
+    private readonly ServiceProvider _services;
     private readonly IPipelineService _pipelineService;
     private readonly string _tempDir;
     private readonly string _scriptPath;
@@ -33,9 +33,8 @@ public class AiIntegrationSteps
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Ai:ScriptFilePath"] = _scriptPath,
-                ["Ai:Endpoint"] = "http://localhost:2276",
-                ["Ai:Model"] = "qwen-3.6-35b-a3b-q4",
             })
+            .AddLiveAi(_tempDir)
             .Build();
 
         IServiceCollection serviceCollection = new ServiceCollection();
@@ -43,11 +42,10 @@ public class AiIntegrationSteps
             .AddSingleton<IConfiguration>(config)
             .AddLogging();
         serviceCollection.AddSingleton(new WorkingDirectory { PaperoniWorkingDirectory = _tempDir });
-        serviceCollection.AddSingleton<ITelegramReplier>(new StubTelegramReplier());
         serviceCollection.AddAiService(config);
         serviceCollection.AddSingleton<IScriptLoader, ScriptLoader>();
-        var sp = serviceCollection.BuildServiceProvider();
-        _pipelineService = sp.GetRequiredService<IPipelineService>();
+        _services = serviceCollection.BuildServiceProvider();
+        _pipelineService = _services.GetRequiredService<IPipelineService>();
     }
 
     [When("I ask {string}")]
@@ -103,19 +101,11 @@ public class AiIntegrationSteps
         Assert.Contains(expected, _answer, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class StubTelegramReplier : ITelegramReplier
+    [AfterScenario]
+    public async Task Cleanup()
     {
-        public Task EditReply(int msgId, string text) => Task.CompletedTask;
-
-        public Task ReplyError(int albumId, string errorMessage)
-        {
-            return Task.CompletedTask;
-        }
-
-        public Task SetReaction(int albumMsgId, string emoji) => Task.CompletedTask;
-        public Task UpdateDashboard(int albumId, string stage, int queueDepth) => Task.CompletedTask;
-        public Task DeleteDashboard() => Task.CompletedTask;
-        public Task ShowDiagnostic(int albumId) => Task.CompletedTask;
+        await _services.DisposeAsync();
+        Directory.Delete(_tempDir, recursive: true);
     }
 
     private async Task WriteScript(string question)

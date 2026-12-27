@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Processing;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
@@ -28,6 +29,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
     private readonly FakeChatClient _ai = new();
     private readonly HttpClient _client = new();
     private ServiceProvider _services = null!;
+    private AlbumProcessor? _processor;
     private WebApplication _app = null!;
     private string Output => Path.Combine(_root.FullName, "published");
 
@@ -69,9 +71,9 @@ public sealed class AlbumWebTests : IAsyncLifetime
         _client.Dispose();
         await _app.StopAsync();
         await _app.DisposeAsync();
-        foreach (var service in _services.GetServices<IHostedService>())
+        if (_processor is not null)
         {
-            await service.StopAsync(default);
+            await _processor.StopAsync(default);
         }
 
         await _services.DisposeAsync();
@@ -227,12 +229,8 @@ public sealed class AlbumWebTests : IAsyncLifetime
         using var response = await _client.PostAsync("/albums", form);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        foreach (var service in _services.GetServices<IHostedService>())
-        {
-            await service.StartAsync(default);
-        }
-
-        await WaitForStatus("Ready");
+        await StartProcessorAsync();
+        await WaitForStatus(id, "Ready");
         Assert.Collection(_ai.LastImages,
             page => Assert.Equal(first, page.Data.ToArray()),
             page => Assert.Equal(second, page.Data.ToArray()));
@@ -256,12 +254,8 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync(url + "/redo?skipCrop=true", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(url + "/pdf")).StatusCode);
 
-        foreach (var service in _services.GetServices<IHostedService>())
-        {
-            await service.StartAsync(default);
-        }
-
-        await WaitForStatus("Ready");
+        await StartProcessorAsync();
+        await WaitForStatus(id, "Ready");
         var pdf = await _client.GetByteArrayAsync(url + "/pdf");
         Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(Output, "Lorem Ipsum.pdf")), pdf);
         using var document = PdfDocument.Open(pdf);
@@ -291,7 +285,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
         {
             var redo = await _client.PostAsync(url + "/redo?skipCrop=" + skip, null);
             Assert.Equal(HttpStatusCode.Accepted, redo.StatusCode);
-            await WaitForStatus("Ready");
+            await WaitForStatus(id, "Ready");
             var decision = await File.ReadAllTextAsync(Path.Combine(_root.FullName, id.ToString(), "1001.cropDecision.json"));
             using var json = JsonDocument.Parse(decision);
             Assert.Equal(skip ? "Off" : "OpenCvOnly", json.RootElement.GetProperty("mode").GetString());
@@ -299,7 +293,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
 
         _ai.ShouldThrow = true;
         Assert.Equal(HttpStatusCode.Accepted, (await _client.PostAsync(url + "/redo?skipCrop=false", null)).StatusCode);
-        await WaitForStatus("Failed");
+        await WaitForStatus(id, "Failed");
         Assert.Equal(markdown, await _client.GetStringAsync(url + "/md?download=true"));
         Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(Output, "Lorem Ipsum.pdf")),
             await _client.GetByteArrayAsync(url + "/pdf"));
@@ -328,12 +322,8 @@ public sealed class AlbumWebTests : IAsyncLifetime
         using var response = await _client.PostAsync("/albums", form);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        foreach (var service in _services.GetServices<IHostedService>())
-        {
-            await service.StartAsync(default);
-        }
-
-        await WaitForStatus("Ready");
+        await StartProcessorAsync();
+        await WaitForStatus(id, "Ready");
         var url = $"/albums/{id}";
         var original = await _client.GetByteArrayAsync(url + "/pages/1");
         Assert.Equal(original, await _client.GetByteArrayAsync(url + "/thumbnail"));
@@ -349,7 +339,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
 
         using var redo = await _client.PostAsync(url + "/redo?skipCrop=true", null);
         Assert.Equal(HttpStatusCode.Accepted, redo.StatusCode);
-        await WaitForStatus("Ready");
+        await WaitForStatus(id, "Ready");
         Assert.Equal(await _client.GetByteArrayAsync(url + "/pages/1"), await _client.GetByteArrayAsync(url + "/pages/2"));
     }
 
@@ -402,7 +392,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Directory.CreateDirectory(Output);
         await File.WriteAllTextAsync(Path.Combine(Output, "Letter.md"),
             "# Letter\n<script>alert(1)</script>\n![photo](https://example.org/pixel)\n[link](javascript:alert(1))");
-        await WaitForStatus("Ready");
+        await WaitForStatus(42, "Ready");
         var preview = await _client.GetFromJsonAsync<JsonElement>("/albums/42/md");
         var html = preview.GetProperty("html").GetString();
         Assert.Contains("<h1>Letter</h1>", html);
@@ -424,12 +414,8 @@ public sealed class AlbumWebTests : IAsyncLifetime
         using var created = await _client.PostAsync("/albums", initial);
         Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        foreach (var service in _services.GetServices<IHostedService>())
-        {
-            await service.StartAsync(default);
-        }
-
-        await WaitForStatus("Ready");
+        await StartProcessorAsync();
+        await WaitForStatus(id, "Ready");
 
         using var redoForm = new MultipartFormDataContent();
         redoForm.Add(new ByteArrayContent(image), "files", "page1.png");
@@ -444,7 +430,7 @@ public sealed class AlbumWebTests : IAsyncLifetime
         redoForm.Add(new StringContent("Updated redo caption"), "caption");
         using var redoResponse = await _client.PostAsync($"/albums/{id}/redo", redoForm);
         Assert.Equal(HttpStatusCode.Accepted, redoResponse.StatusCode);
-        await WaitForStatus("Ready");
+        await WaitForStatus(id, "Ready");
 
         var albums = await _client.GetFromJsonAsync<JsonElement[]>("/albums");
         Assert.NotNull(albums);
@@ -731,14 +717,21 @@ public sealed class AlbumWebTests : IAsyncLifetime
         Assert.True(albums.Single(a => a.GetProperty("id").GetInt32() == id).GetProperty("keepOriginal").GetBoolean());
     }
 
-    private async Task WaitForStatus(string expected)
+    private async Task StartProcessorAsync()
+    {
+        // The test already owns the listener started on port zero. Only start the queue consumer.
+        _processor = _services.GetServices<IHostedService>().OfType<AlbumProcessor>().Single();
+        await _processor.StartAsync(default);
+    }
+
+    private async Task WaitForStatus(int id, string expected)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         while (true)
         {
             var albums = await _client.GetFromJsonAsync<JsonElement[]>("/albums", timeout.Token);
-            if (albums is { Length: 1 } &&
-                albums[0].GetProperty("status").GetString() == expected)
+            if (albums?.Any(album => album.GetProperty("id").ToString() == id.ToString() &&
+                                     album.GetProperty("status").GetString() == expected) == true)
             {
                 return;
             }

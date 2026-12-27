@@ -19,6 +19,7 @@ internal sealed class PdfCreator(
     ImageProcessingOptions imageProcessingOptions,
     CroppingOptions croppingOptions) : IPdfCreator
 {
+    private const int MaxProcessingLongSide = 2800;
     private static readonly ImageProcessingOptions s_defaultOptions = new();
     private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -130,6 +131,7 @@ internal sealed class PdfCreator(
         CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
+        imageData = NormalizeForProcessing(imageData, MaxProcessingLongSide);
         var openCv = DetectOpenCvCrop(imageData, croppingOptions);
         var finalStrategy = CropStrategy.NoCrop;
         var reason = "Cropping disabled";
@@ -251,6 +253,7 @@ internal sealed class PdfCreator(
     private static ProcessedImageResult ProcessOpenCvOnly(byte[] imageData, ImageProcessingOptions options)
     {
         var sw = Stopwatch.StartNew();
+        imageData = NormalizeForProcessing(imageData, MaxProcessingLongSide);
 
         var detection = DetectOpenCvCrop(imageData, new CroppingOptions());
         var documentDetected = detection.Corners is not null;
@@ -316,6 +319,37 @@ internal sealed class PdfCreator(
         AutoLevels(gray);
     }
 
+    internal static byte[] NormalizeForProcessing(byte[] imageData, int maxLongSide = MaxProcessingLongSide)
+    {
+        var isLargeJpeg = imageData.Length > 7_000_000 && imageData[0] == 0xFF && imageData[1] == 0xD8;
+        var decodeMode = isLargeJpeg ? ImreadModes.ReducedColor2 : ImreadModes.Color;
+        using var src = Cv2.ImDecode(imageData, decodeMode);
+        if (src.Empty())
+        {
+            return imageData;
+        }
+
+        var maxSide = Math.Max(src.Width, src.Height);
+        if (!isLargeJpeg && maxSide <= maxLongSide)
+        {
+            return imageData;
+        }
+
+        if (maxSide > maxLongSide)
+        {
+            var scale = (double)maxLongSide / maxSide;
+            var newSize = new Size(Math.Max(1, (int)Math.Round(src.Width * scale)),
+                Math.Max(1, (int)Math.Round(src.Height * scale)));
+            using var resized = new Mat();
+            Cv2.Resize(src, resized, newSize, interpolation: InterpolationFlags.Area);
+            Cv2.ImEncode(".jpg", resized, out var encoded, new ImageEncodingParam(ImwriteFlags.JpegQuality, 92));
+            return encoded;
+        }
+
+        Cv2.ImEncode(".jpg", src, out var reducedEncoded, new ImageEncodingParam(ImwriteFlags.JpegQuality, 92));
+        return reducedEncoded;
+    }
+
     public static void ShadowNormalize(Mat gray)
     {
         using var background = new Mat();
@@ -326,13 +360,9 @@ internal sealed class PdfCreator(
         using var background32 = new Mat();
         gray.ConvertTo(gray32, MatType.CV_32F);
         background.ConvertTo(background32, MatType.CV_32F);
-
-        using var backgroundPlus = new Mat();
-        Cv2.Add(background32, Scalar.All(1), backgroundPlus);
-
-        using var normalized = new Mat();
-        Cv2.Divide(gray32, backgroundPlus, normalized, scale: 245);
-        normalized.ConvertTo(gray, MatType.CV_8U);
+        Cv2.Add(background32, Scalar.All(1), background32);
+        Cv2.Divide(gray32, background32, gray32, scale: 245);
+        gray32.ConvertTo(gray, MatType.CV_8U);
         AutoLevels(gray, skipFraction: 0.003);
     }
 

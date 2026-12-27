@@ -5,7 +5,7 @@ namespace Paperoni.RealAi.Tests;
 
 public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : ITelegramReplier
 {
-    private TaskCompletionSource _done = new();
+    private TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<(int MsgId, string Text)> _calls = [];
     private readonly object _lock = new();
     public readonly List<string> DashboardUpdates = [];
@@ -32,6 +32,7 @@ public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : ITelegram
 
     public Task ReplyError(int albumId, string errorMessage)
     {
+        _done.TrySetException(new InvalidOperationException(errorMessage));
         return Task.CompletedTask;
     }
 
@@ -53,7 +54,7 @@ public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : ITelegram
 
     public void Reset()
     {
-        _done = new TaskCompletionSource();
+        _done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public Task WaitForCompletionAsync(CancellationToken ct = default, int timeoutSeconds = 60) =>

@@ -43,7 +43,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
 
         var assemblyDir = Path.GetDirectoryName(typeof(AlbumProcessingSmokeSteps).Assembly.Location)!;
         File.Copy(Path.Combine(assemblyDir, "Images", "example-doc.png"),
-            Path.Combine(msgDir, "1.jpg"), overwrite: true);
+            Path.Combine(msgDir, $"{TestMessageId}.png"), overwrite: true);
 
         var meta = new MetaData
         {
@@ -90,9 +90,8 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
                 ["AlbumProcessing:PdfOutputPath"] = _outputDir,
                 ["Ai:ScriptFilePath"] = _scriptFilePath,
-                ["Ai:Endpoint"] = Environment.GetEnvironmentVariable("AI_ENDPOINT") ?? "http://localhost:2276",
-                ["Ai:Model"] = Environment.GetEnvironmentVariable("AI_MODEL") ?? "gemma-4-e4b",
             })
+            .AddLiveAi(_tempBase)
             .Build();
 
         _output.WriteLine($"Test output directory: {_tempBase}");
@@ -134,6 +133,11 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         }
 
         await _telegram.WaitForCompletionAsync(_cts!.Token);
+        // The success reply precedes completion of the outer AlbumProcessor trace.
+        while (_queue.Status(TestMessageId) is not null)
+        {
+            await Task.Delay(25, _cts.Token);
+        }
 
         var workDir = Path.Combine(_tempBase, TestMessageId.ToString());
         var content = await File.ReadAllTextAsync(Path.Combine(workDir, "aiResponse.json"));
@@ -192,11 +196,22 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
     [AfterScenario]
     public async Task Cleanup()
     {
-        _cts?.Cancel();
-        _tracerProvider?.Dispose();
-        if (_sp is IAsyncDisposable ad)
+        if (_servicesStarted)
         {
-            await ad.DisposeAsync();
+            foreach (var service in _sp.GetServices<IHostedService>().Reverse())
+            {
+                await service.StopAsync(default);
+            }
+        }
+        _cts?.Dispose();
+        _tracerProvider?.Dispose();
+        if (_sp is not null)
+        {
+            await _sp.DisposeAsync();
+        }
+        if (Directory.Exists(_tempBase))
+        {
+            Directory.Delete(_tempBase, recursive: true);
         }
     }
 }

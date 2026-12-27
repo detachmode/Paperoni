@@ -262,6 +262,30 @@ dotnet run --project src/Paperoni
 - `Paperoni.Web` hosts the optional HTTP server. Routes live under `Features/`, and `Build/Client.targets` builds and embeds the React app from `Client/`.
 - `Paperoni.Telegram` collects photos and implements the progress notifications defined in `Paperoni.Contract`.
 
+### Integration tests
+
+Run the daemon and worker tests from the repository root with `dotnet test test/Paperoni.IntegrationTests`.
+Each test starts Paperoni on loopback with temporary working and publishing directories, Telegram disabled,
+and an isolated local server that streams scripted AI responses. The tests exercise the real worker subprocess,
+image processing and PDF generation. Failures include daemon and worker output.
+
+To include the Chromium lifecycle test, install the browser once and point the test runner at the client directory.
+The .NET build installs the client dependencies.
+
+```bash
+dotnet build test/Paperoni.IntegrationTests
+(cd src/Paperoni.Web/Client && npx playwright install chromium)
+PAPERONI_BROWSER_CLIENT="$PWD/src/Paperoni.Web/Client" dotnet test test/Paperoni.IntegrationTests
+```
+
+CI runs the daemon tests on Linux, Windows and macOS. Linux also runs Chromium against the embedded client
+and the separate mocked UI suite. The browser test uploads and deletes documents in the fixture's temporary workspace.
+
+The **Live AI tests** workflow runs manually and uses the `AI_API_KEY` repository secret. Running
+`dotnet test test/Paperoni.RealAi.Tests` or testing the full solution also includes live scenarios.
+They send test prompts and sample images to `AI_ENDPOINT` (default `http://localhost:2276`).
+Set `AI_MODEL` to choose a model and `AI_API_KEY` for an explicitly configured provider.
+
 ### Frontend development
 
 With Paperoni running on port `5080`, start Vite in a second terminal (API requests proxy to Paperoni automatically):

@@ -47,8 +47,6 @@ jobs:
       matrix:
         os: [ ubuntu-latest, windows-latest, macos-latest ]
     runs-on: ${{ matrix.os }}
-    env:
-      HAS_AI_KEY: ${{ secrets.AI_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -57,7 +55,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Run unit tests
+      - name: Run unit and in-process tests
         run: dotnet test test/Paperoni.Tests/Paperoni.Tests.csproj
       - name: Test web UI
         if: runner.os == 'Linux'
@@ -65,13 +63,10 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npx playwright test
-      - name: Run RealAI tests
-        if: env.HAS_AI_KEY == 'true'
-        run: dotnet test test/Paperoni.RealAi.Tests/Paperoni.RealAi.Tests.csproj
+      - name: Test daemon, workers and recovery
         env:
-          AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          AI_ENDPOINT: https://models.github.ai/inference
-          AI_MODEL: gpt-4o-mini
+          PAPERONI_BROWSER_CLIENT: ${{ runner.os == 'Linux' && format('{0}/src/Paperoni.Web/Client', github.workspace) || '' }}
+        run: dotnet test test/Paperoni.IntegrationTests
 
   publish-binaries:
     needs: [ test, version ]

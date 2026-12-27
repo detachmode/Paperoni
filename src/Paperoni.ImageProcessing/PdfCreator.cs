@@ -17,8 +17,7 @@ internal sealed class PdfCreator(
     ILogger<PdfCreator> logger,
     WorkingDirectory workingDirectory,
     ImageProcessingOptions imageProcessingOptions,
-    CroppingOptions croppingOptions,
-    ICropLlmDetector llmCropDetector) : IPdfCreator
+    CroppingOptions croppingOptions) : IPdfCreator
 {
     private static readonly ImageProcessingOptions s_defaultOptions = new();
     private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -28,7 +27,7 @@ internal sealed class PdfCreator(
         s_jsonOptions.Converters.Add(new JsonStringEnumConverter());
     }
 
-    public async Task CreatePdf(int messageId, Func<string, Task>? statusCallback = null, bool forceLlmCrop = false,
+    public async Task CreatePdf(int messageId, Func<string, Task>? statusCallback = null,
         CancellationToken cancellationToken = default, bool skipCrop = false)
     {
         await Tracer.TraceAsync<PdfCreator>(async scope =>
@@ -40,11 +39,11 @@ internal sealed class PdfCreator(
             ArgumentNullException.ThrowIfNull(aiResult);
 
             var metadata = await workingDirectory.GetData<MetaData>(messageId, cancellationToken);
-            var originalImages = GetOriginalPhotoFiles(downloadPath, metadata);
+            var originalImages = FileHelpers.AlbumPages(downloadPath, metadata);
             scope.SetTag("imageCount", originalImages.Count);
             scope.SetTag("title", aiResult.Filename);
 
-            var mode = skipCrop ? CroppingMode.Off : forceLlmCrop ? CroppingMode.ForceLlm : croppingOptions.Mode;
+            var mode = skipCrop ? CroppingMode.Off : croppingOptions.Mode;
             var correctionMode = metadata?.KeepOriginal == true
                 ? ImageCorrectionMode.None
                 : imageProcessingOptions.CorrectionMode;
@@ -69,23 +68,6 @@ internal sealed class PdfCreator(
         });
     }
 
-    private static List<string> GetOriginalPhotoFiles(string downloadPath, MetaData? metadata)
-    {
-        if (metadata?.AlbumMessageIds.Count > 0)
-        {
-            var albumFiles = metadata.AlbumMessageIds
-                .SelectMany(id => Directory.GetFiles(downloadPath, $"{id}.*").Where(FileHelpers.IsImageFile))
-                .ToList();
-
-            if (albumFiles.Count > 0)
-            {
-                return albumFiles;
-            }
-        }
-
-        return Directory.GetFiles(downloadPath).Where(FileHelpers.IsImageFile).OrderBy(Path.GetFileName).ToList();
-    }
-
     public static Task<ProcessedImageResult> AutoCorrect(byte[] imageData, CancellationToken ct = default)
         => AutoCorrect(imageData, s_defaultOptions, ct);
 
@@ -98,35 +80,42 @@ internal sealed class PdfCreator(
         Func<string, Task>? statusCallback, CroppingMode mode, ImageCorrectionMode correctionMode,
         CancellationToken cancellationToken)
     {
-        using var llmSemaphore = new SemaphoreSlim(Math.Max(1, croppingOptions.LlmMaxConcurrency));
-
+        using var workers = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount, 1, 4));
         var tasks = originalImages.Select((imageFile, index) => Tracer.TraceAsync<PdfCreator, AutoCorrectImageResult>(async scope =>
         {
-            var fileName = Path.GetFileName(imageFile);
-            scope.SetTag("file", fileName);
-            scope.SetTag("croppingMode", mode);
-            scope.SetTag("correctionMode", correctionMode);
-
-            var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
-            var processed = await AutoCorrectWithRouting(imageData, imageFile, workingDirectoryPath, mode,
-                correctionMode, llmSemaphore, cancellationToken);
-
-            scope.SetTag("documentDetected", processed.DocumentDetected);
-            scope.SetTag("cropStrategy", processed.CropStrategy);
-            scope.SetTag("cropConfidence", processed.CropConfidence);
-            scope.SetTag("cropScore", processed.CropScore);
-            scope.SetTag("processingTimeMs", processed.ProcessingTime.TotalMilliseconds);
-
-            var status = $"✂️ Photo {index + 1}: {processed.CropStatus}";
-            if (statusCallback is not null)
+            await workers.WaitAsync(cancellationToken);
+            try
             {
-                await statusCallback(status);
+                var fileName = Path.GetFileName(imageFile);
+                scope.SetTag("file", fileName);
+                scope.SetTag("croppingMode", mode);
+                scope.SetTag("correctionMode", correctionMode);
+
+                var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
+                var processed = await AutoCorrectWithRouting(imageData, imageFile, workingDirectoryPath, mode,
+                    correctionMode, cancellationToken);
+
+                scope.SetTag("documentDetected", processed.DocumentDetected);
+                scope.SetTag("cropStrategy", processed.CropStrategy);
+                scope.SetTag("cropConfidence", processed.CropConfidence);
+                scope.SetTag("cropScore", processed.CropScore);
+                scope.SetTag("processingTimeMs", processed.ProcessingTime.TotalMilliseconds);
+
+                var status = $"✂️ Photo {index + 1}: {processed.CropStatus}";
+                if (statusCallback is not null)
+                {
+                    await statusCallback(status);
+                }
+
+                logger.ImageProcessed(fileName, processed.DocumentDetected, processed.ProcessingTime.TotalMilliseconds);
+                logger.CropProcessed(fileName, processed.CropStatus);
+
+                return new AutoCorrectImageResult(processed.ProcessedImage, imageFile);
             }
-
-            logger.ImageProcessed(fileName, processed.DocumentDetected, processed.ProcessingTime.TotalMilliseconds);
-            logger.CropProcessed(fileName, processed.CropStatus);
-
-            return new AutoCorrectImageResult(processed.ProcessedImage, imageFile);
+            finally
+            {
+                workers.Release();
+            }
         })).ToArray();
 
         return [.. await Task.WhenAll(tasks)];
@@ -138,13 +127,12 @@ internal sealed class PdfCreator(
 
     private async Task<ProcessedImageResult> AutoCorrectWithRouting(byte[] imageData, string imageFile,
         string workingDirectoryPath, CroppingMode mode, ImageCorrectionMode correctionMode,
-        SemaphoreSlim llmSemaphore, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
         var openCv = DetectOpenCvCrop(imageData, croppingOptions);
         var finalStrategy = CropStrategy.NoCrop;
         var reason = "Cropping disabled";
-        LlmCropEvidence? llmEvidence = null;
         byte[] processed;
 
         if (mode == CroppingMode.Off || File.Exists(Path.ChangeExtension(imageFile, ".full")))
@@ -161,63 +149,22 @@ internal sealed class PdfCreator(
             finalStrategy = CropStrategy.Manual;
             reason = "Corners selected in album editor";
         }
-        else if (mode == CroppingMode.OpenCvOnly)
+        else if (openCv.Corners is not null &&
+                 (mode == CroppingMode.OpenCvOnly || openCv.Confidence == CropDetectionConfidence.High))
         {
-            if (openCv.Corners is not null)
-            {
-                processed = ApplyCrop(imageData, openCv.Corners, imageProcessingOptions.JpegQuality,
-                    histogramLevels: true, correctionMode: correctionMode, preserveOrder: true);
-                finalStrategy = CropStrategy.OpenCv;
-                reason = "OpenCV-only mode";
-            }
-            else
-            {
-                processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
-                reason = openCv.Reason;
-            }
-        }
-        else if (mode == CroppingMode.ForceLlm || openCv.Confidence != CropDetectionConfidence.High)
-        {
-            var llm = await RunLlmCrop(imageData, imageFile, workingDirectoryPath, llmSemaphore, cancellationToken);
-            llmEvidence = llm.Evidence;
-            if (llm.Result.Succeeded && llm.Result.NormalizedCorners is not null)
-            {
-                var pixelCorners = ToPixelCorners(llm.Result.NormalizedCorners, openCv.OriginalWidth, openCv.OriginalHeight);
-                try
-                {
-                    processed = ApplyCrop(imageData, pixelCorners, imageProcessingOptions.JpegQuality,
-                        histogramLevels: true,
-                        correctionMode: correctionMode,
-                        brightness: llm.Result.Adjustments?.Brightness ?? 0,
-                        contrast: llm.Result.Adjustments?.Contrast ?? 1.0,
-                        gamma: llm.Result.Adjustments?.Gamma ?? 1.0);
-                    finalStrategy = CropStrategy.Llm;
-                    reason = mode == CroppingMode.ForceLlm ? "Forced LLM crop" : $"OpenCV {openCv.Confidence} confidence";
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
-                {
-                    processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
-                    finalStrategy = CropStrategy.NoCrop;
-                    reason = $"LLM crop invalid: {ex.Message}";
-                    llmEvidence = llm.Evidence with { Succeeded = false, Reason = reason };
-                }
-            }
-            else
-            {
-                processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
-                reason = llm.Result.Error ?? "LLM crop failed";
-            }
+            processed = ApplyCrop(imageData, openCv.Corners, imageProcessingOptions.JpegQuality,
+                histogramLevels: true, correctionMode: correctionMode, preserveOrder: true);
+            finalStrategy = CropStrategy.OpenCv;
+            reason = mode == CroppingMode.OpenCvOnly ? "OpenCV-only mode" : "OpenCV high confidence";
         }
         else
         {
-            processed = ApplyCrop(imageData, openCv.Corners!, imageProcessingOptions.JpegQuality,
-                histogramLevels: true, correctionMode: correctionMode, preserveOrder: true);
-            finalStrategy = CropStrategy.OpenCv;
-            reason = "OpenCV high confidence";
+            processed = ApplyNoCrop(imageData, imageProcessingOptions.JpegQuality, correctionMode);
+            reason = openCv.Corners is null ? openCv.Reason : $"OpenCV {openCv.Confidence} confidence";
         }
 
         sw.Stop();
-        await WriteCropDecision(imageFile, workingDirectoryPath, mode, finalStrategy, reason, openCv, llmEvidence,
+        await WriteCropDecision(imageFile, workingDirectoryPath, mode, finalStrategy, reason, openCv,
             cancellationToken);
 
         return new ProcessedImageResult
@@ -230,53 +177,8 @@ internal sealed class PdfCreator(
             CropStrategy = finalStrategy,
             CropConfidence = openCv.Confidence,
             CropScore = openCv.Score,
-            CropStatus = FormatCropStatus(openCv, finalStrategy, reason, llmEvidence)
+            CropStatus = FormatCropStatus(openCv, finalStrategy, reason)
         };
-    }
-
-    private async Task<(LlmCropResult Result, LlmCropEvidence Evidence)> RunLlmCrop(byte[] imageData, string imageFile,
-        string workingDirectoryPath, SemaphoreSlim semaphore, CancellationToken cancellationToken)
-    {
-        await semaphore.WaitAsync(cancellationToken);
-        try
-        {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(croppingOptions.LlmTimeoutSeconds));
-
-            LlmCropResult result;
-            try
-            {
-                var llmImageData = ResizeForLlmCrop(imageData, croppingOptions.LlmMaxDimension);
-                result = await llmCropDetector.DetectAsync(llmImageData, timeoutCts.Token);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                result = new LlmCropResult
-                {
-                    Succeeded = false,
-                    RawResponse = string.Empty,
-                    Error = $"LLM crop timed out after {croppingOptions.LlmTimeoutSeconds}s"
-                };
-            }
-
-            var rawResponseFile = await WriteRawLlmResponse(imageFile, workingDirectoryPath, result.RawResponse,
-                cancellationToken);
-            var evidence = new LlmCropEvidence
-            {
-                Attempted = true,
-                Succeeded = result.Succeeded,
-                Reason = result.Succeeded ? "LLM crop returned valid corners" : result.Error ?? "LLM crop failed",
-                Corners = result.NormalizedCorners,
-                Adjustments = result.Adjustments,
-                RawResponseFile = rawResponseFile
-            };
-
-            return (result, evidence);
-        }
-        finally
-        {
-            semaphore.Release();
-        }
     }
 
     public static byte[] ApplyCrop(byte[] imageData, Point2f[] corners, int jpegQuality = 85,
@@ -438,7 +340,7 @@ internal sealed class PdfCreator(
         => [.. normalizedCorners.Select(p => new Point2f((float)(p.X * width), (float)(p.Y * height)))];
 
     private static async Task WriteCropDecision(string imageFile, string workingDirectoryPath, CroppingMode mode,
-        CropStrategy finalStrategy, string reason, OpenCvDetectionResult openCv, LlmCropEvidence? llm,
+        CropStrategy finalStrategy, string reason, OpenCvDetectionResult openCv,
         CancellationToken cancellationToken)
     {
         var artifact = new CropDecisionArtifact
@@ -458,8 +360,7 @@ internal sealed class PdfCreator(
                 AspectPlausibility = openCv.AspectPlausibility,
                 Reason = openCv.Reason,
                 Corners = openCv.Corners?.Select(p => new CropPoint(p.X, p.Y)).ToArray()
-            },
-            Llm = llm
+            }
         };
 
         var fileName = Path.GetFileNameWithoutExtension(imageFile) + ".cropDecision.json";
@@ -467,50 +368,12 @@ internal sealed class PdfCreator(
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(artifact, s_jsonOptions), cancellationToken);
     }
 
-    private static async Task<string?> WriteRawLlmResponse(string imageFile, string workingDirectoryPath,
-        string rawResponse, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(rawResponse))
-        {
-            return null;
-        }
-
-        var fileName = Path.GetFileNameWithoutExtension(imageFile) + ".cropResponse.json";
-        await File.WriteAllTextAsync(Path.Combine(workingDirectoryPath, fileName), rawResponse, cancellationToken);
-        return fileName;
-    }
-
-    private static byte[] ResizeForLlmCrop(byte[] imageData, int maxDimension)
-    {
-        if (maxDimension <= 0)
-        {
-            return imageData;
-        }
-
-        using var src = Cv2.ImDecode(imageData, ImreadModes.Color);
-        var maxSide = Math.Max(src.Width, src.Height);
-        if (maxSide <= maxDimension)
-        {
-            return imageData;
-        }
-
-        var scale = (double)maxDimension / maxSide;
-        using var resized = new Mat();
-        Cv2.Resize(src, resized, new Size((int)(src.Width * scale), (int)(src.Height * scale)));
-        Cv2.ImEncode(".jpg", resized, out var encoded,
-            new ImageEncodingParam(ImwriteFlags.JpegQuality, 85));
-        return encoded;
-    }
-
-    private static string FormatCropStatus(OpenCvDetectionResult openCv, CropStrategy strategy, string reason,
-        LlmCropEvidence? llm)
+    private static string FormatCropStatus(OpenCvDetectionResult openCv, CropStrategy strategy, string reason)
     {
         return strategy switch
         {
             CropStrategy.Manual => "Manual crop",
             CropStrategy.OpenCv => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> kept",
-            CropStrategy.Llm => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> LLM crop",
-            _ when llm?.Attempted == true => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> NoCrop ({reason})",
             _ => $"NoCrop ({reason})"
         };
     }

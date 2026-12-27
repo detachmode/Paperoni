@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Paperoni.Contract;
 
-public sealed record WorkItem(int MessageId, bool IsRetry, bool ForceLlmCrop = false, bool SkipCrop = false);
+public sealed record WorkItem(int MessageId, bool IsRetry, bool SkipCrop = false);
 
 public class AlbumQueue
 {

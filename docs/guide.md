@@ -4,7 +4,7 @@ Start with the [browser quick start](../README.md#get-started-with-docker-compos
 
 ## AI setup
 
-Choose an OpenAI-compatible model that accepts images. Paperoni sends it the original photos, even when you crop the PDF pages.
+Choose an OpenAI-compatible model that accepts images. Paperoni sends it the first `Ai__MaxPages` photos before cropping. Crop detection runs locally with OpenCV.
 
 ### Local model
 
@@ -57,7 +57,9 @@ Send photos to the bot and check the same output folders. For a native install, 
 
 ### Edit pages
 
-Drop files into the chat or use the camera on a phone. Each album holds up to 20 JPEG or PNG images (30 MB total). Add an optional **AI hint** to give the model context for the summary.
+Drop files into the chat or use the camera on a phone. You can add any number of JPEG or PNG photos, up to 30 MB each. Add an optional **AI hint** to give the model context for the summary.
+
+The PDF includes every page. With `Ai__MaxPages: 5`, for example, only the first five pages inform the filename and Markdown note. Drag important pages to the front before sending. Large albums need more memory and temporary disk space. If you use a reverse proxy, check its request size limit.
 
 Select a thumbnail to review the detected outline. If detection is uncertain, Paperoni keeps the full photo. Drag the corners or edges to adjust the crop, choose **Reset** to restore the recommendation or **Full** to keep the whole page. Rotate pages as needed and drag thumbnails to reorder them. Choose **Send** before leaving the draft.
 
@@ -104,14 +106,12 @@ Use double underscores in environment variables. For example, `Ai__Endpoint` cor
 | `Web__AllowedHosts` | — | Additional HTTP hostnames or IPs separated by semicolons, without ports. For LAN or Tailscale links, list the addresses the dashboard uses. Host matching provides no authentication. Restrict the published port to trusted networks. |
 | `Ai__ApiKey` | — | API key (required for remote/cloud endpoints) |
 | `Ai__TimeoutSeconds` | `600` | Request timeout |
+| `Ai__MaxPages` | `20` | Number of pages sent to the model, starting with the first page. Must be positive. |
 | `Ai__MaxRetries` | `2` | Retries on failure |
 | `Ai__ScriptFilePath` | `defaultPipeline.csx` | Path to the [pipeline script](#pipeline-script) |
-| `Cropping__Mode` | `Auto` | Cropping mode: `Off`, `OpenCvOnly`, `Auto`, or `ForceLlm` |
+| `Cropping__Mode` | `Auto` | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |
 | `Cropping__HighConfidenceThreshold` | `0.75` | OpenCV score cutoff for high-confidence crops |
 | `Cropping__MediumConfidenceThreshold` | `0.45` | OpenCV score cutoff for medium-confidence crops |
-| `Cropping__LlmTimeoutSeconds` | `120` | LLM crop timeout per Photo |
-| `Cropping__LlmMaxConcurrency` | `1` | Maximum concurrent LLM crop calls |
-| `Cropping__LlmMaxDimension` | `1024` | Maximum long side sent to the LLM crop detector |
 | `ImageProcessing__CorrectionMode` | `AutoLevels` | PDF image correction mode: `AutoLevels` or `ShadowNormalized` |
 | `AlbumProcessing__TestMode` | `false` | Route all output to `TestModeOutputPath` |
 | `AlbumProcessing__TestModeOutputPath` | — | Output directory in test mode |

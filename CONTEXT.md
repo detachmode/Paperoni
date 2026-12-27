@@ -33,7 +33,7 @@ The final A4 document combining all processed photos, one per page with 1cm marg
 A photo that has passed through the OpenCV pipeline: optional document-detection + perspective warp, grayscale conversion, and histogram-based auto-levels, encoded as JPEG.
 
 **Crop Detection Confidence**:
-A classification of how trustworthy an automatically detected document crop is for a **Photo**. Used to decide whether to accept the OpenCV crop or request an LLM crop.
+A classification of how trustworthy an automatically detected document crop is for a **Photo**. Used to decide whether to accept the OpenCV crop or keep the full page.
 _Avoid_: Maybe-crop, fuzzy quality score
 
 **NoCrop Outcome**:
@@ -41,11 +41,11 @@ A processing outcome where a **Photo** is not perspective-cropped and continues 
 _Avoid_: Failure (when processing still continues)
 
 **Cropping Mode**:
-A setting that controls whether perspective cropping is disabled, limited to OpenCV, automatically routed between OpenCV and LLM crop detection, or forced through LLM crop detection for a retry run.
+A setting that disables cropping, accepts high-confidence OpenCV crops, or uses any detected OpenCV outline.
 _Avoid_: Crop toggle, AI crop switch
 
 **Crop Decision Artifact**:
-A per-photo JSON record persisted in the **Working Directory** that captures crop routing evidence (OpenCV confidence metrics, LLM crop response, and final crop strategy).
+A per-photo JSON record persisted in the **Working Directory** that captures crop routing evidence (OpenCV confidence metrics and final crop strategy).
 _Avoid_: Temp debug dump
 
 **Telegram Replier**:

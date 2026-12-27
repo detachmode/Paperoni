@@ -25,9 +25,9 @@ internal sealed class PipelineService(
         return await ActivityExtensions.Tracer.TraceAsync<PipelineService, PipelineRunResult>(async scope =>
         {
             PipelineScript script;
+            var metaData = await workingDirectory.GetData<MetaData>(albumId, stoppingToken);
             try
             {
-                var metaData = await workingDirectory.GetData<MetaData>(albumId, stoppingToken);
                 var globals = new ScriptGlobals(
                     metaData?.Caption.Where(c => c is not null).Cast<string>().ToList() ?? [],
                     DateTime.Now);
@@ -40,9 +40,8 @@ internal sealed class PipelineService(
                 throw;
             }
             var workingDir = workingDirectory.RequireWorkingDirectory(albumId);
-            var files = Directory.GetFiles(workingDir)
-                .Where(FileHelpers.IsImageFile)
-                .OrderBy(Path.GetFileName, StringComparer.Ordinal)
+            var files = FileHelpers.AlbumPages(workingDir, metaData)
+                .Take(aiSettings.MaxPages)
                 .ToList();
 
             scope.SetTag("fileCount", files.Count);

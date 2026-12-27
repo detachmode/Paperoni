@@ -7,6 +7,7 @@ internal sealed class FakeChatClient : IChatClient
     public bool ShouldThrow { get; set; }
     public List<string> Responses { get; set; } = [];
     public Func<IEnumerable<ChatMessage>, ChatOptions?, ChatResponse>? Handler { get; set; }
+    public DataContent[] LastImages { get; private set; } = [];
     public int InvocationCount { get; private set; }
     public ChatClientMetadata Metadata { get; } = new("FakeChatClient", new Uri("http://localhost"), "fake-model");
 
@@ -53,6 +54,7 @@ internal sealed class FakeChatClient : IChatClient
         var responseJson = GetResponseJson();
         InvocationCount++;
 
+        LastImages = chatMessages.SelectMany(m => m.Contents).OfType<DataContent>().ToArray();
         yield return new ChatResponseUpdate(ChatRole.Assistant, new List<AIContent>
         {
             new TextReasoningContent("some fake thoughts")

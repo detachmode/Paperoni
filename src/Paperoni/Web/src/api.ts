@@ -27,6 +27,7 @@ export interface Album {
 }
 export type CorrectionMode = 'AutoLevels' | 'ShadowNormalized' | 'None'
 export interface Config {
+  aiMaxPages: number
   summaryModel: string | null
   chatModel: string | null
   correctionMode?: CorrectionMode

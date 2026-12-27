@@ -102,7 +102,6 @@ internal sealed class InProcessAlbumWorkRunner(
                     PersistStatus("PDF", AlbumStatusStore.CleanStageMessage(status), "done", "running", "pending");
                     return telegram.UpdateDashboard(albumId, status, getPendingCount());
                 },
-                item.ForceLlmCrop,
                 stoppingToken, item.SkipCrop);
             pdfSec = Math.Round(pdfSw.Elapsed.TotalSeconds, 2);
             logger.PdfCreationDone();

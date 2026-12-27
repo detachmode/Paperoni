@@ -18,7 +18,6 @@ internal static class WorkerEntrypoint
     public const string ProcessAlbumArg = "--process-album";
     public const string PendingArg = "--pending";
     public const string RetryArg = "--retry";
-    public const string ForceLlmCropArg = "--force-llm-crop";
     public const string SkipCropArg = "--skip-crop";
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -47,7 +46,7 @@ internal static class WorkerEntrypoint
     {
         if (!TryParseProcessAlbumArgs(args, out var item, out var pendingCount))
         {
-            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry] [--force-llm-crop] [--skip-crop]");
+            Console.Error.WriteLine("Invalid worker arguments. Expected: --process-album <albumId> [--pending <n>] [--retry] [--skip-crop]");
             return 2;
         }
 
@@ -118,7 +117,6 @@ internal static class WorkerEntrypoint
 
         int? albumId = null;
         var isRetry = false;
-        var forceLlmCrop = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -135,9 +133,6 @@ internal static class WorkerEntrypoint
                 case RetryArg:
                     isRetry = true;
                     break;
-                case ForceLlmCropArg:
-                    forceLlmCrop = true;
-                    break;
             }
         }
 
@@ -146,7 +141,7 @@ internal static class WorkerEntrypoint
             return false;
         }
 
-        item = new WorkItem(albumId.Value, isRetry, forceLlmCrop, args.Contains(SkipCropArg));
+        item = new WorkItem(albumId.Value, isRetry, args.Contains(SkipCropArg));
         return true;
     }
 }

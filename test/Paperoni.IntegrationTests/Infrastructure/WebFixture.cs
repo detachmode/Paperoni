@@ -16,6 +16,7 @@ using Paperoni.Pdf;
 using Paperoni.Shared;
 using Paperoni.Telegram;
 using Paperoni.Web;
+using Serilog;
 
 namespace Paperoni.IntegrationTests.Infrastructure;
 
@@ -62,8 +63,14 @@ public sealed class WebFixture
             ["Cropping:Mode"] = "OpenCvOnly"
         }).Build();
 
+        var serilogLogger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .Enrich.FromLogContext()
+            .WriteTo.Sink(new AlbumLogSink(new WorkingDirectory { PaperoniWorkingDirectory = Root.FullName }))
+            .CreateLogger();
+
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(builder => builder.AddSerilog(serilogLogger, true));
         services.AddSingleton<IConfiguration>(config);
         services.AddDiagnostics(config);
         services.AddPaperoniWorkingDirectory(config);

@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../Shared/FakeChatClient.cs" Link="Shared/FakeChatClient.cs" />
     <Using Include="Paperoni.AlbumProcessing" />
   </ItemGroup>
 
@@ -34,7 +35,7 @@
     <None Include="..\Images\*.png" Link="Images\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="TestPipeline.csx" Link="TestPipeline.csx">
+    <None Include="../Shared/TestPipeline.csx" Link="TestPipeline.csx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

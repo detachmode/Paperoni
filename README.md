@@ -264,10 +264,20 @@ dotnet run --project src/Paperoni
 
 ### Integration tests
 
-Run the daemon and worker tests from the repository root with `dotnet test test/Paperoni.IntegrationTests`.
-Each test starts Paperoni on loopback with temporary working and publishing directories, Telegram disabled,
-and an isolated local server that streams scripted AI responses. The tests exercise the real worker subprocess,
-image processing and PDF generation. Failures include daemon and worker output.
+Each [Reqnroll feature](test/Paperoni.IntegrationTests/Features) describes one capability, such as album retries or document search.
+[Step definitions](test/Paperoni.IntegrationTests/StepDefinitions) share state within a scenario. Each scenario gets a fresh workspace.
+
+- `@web` starts the HTTP server in process with a fake chat client. Scenarios control when the queue starts processing uploads.
+- `@daemon` launches Paperoni and its worker subprocesses with Telegram disabled. A local HTTP server streams scripted AI responses.
+
+Run both groups from the repository root with `dotnet test test/Paperoni.IntegrationTests`.
+To run a single group or feature, use an xUnit filter.
+
+```bash
+dotnet test test/Paperoni.IntegrationTests --filter Category=web
+dotnet test test/Paperoni.IntegrationTests --filter Category=daemon
+dotnet test test/Paperoni.IntegrationTests --filter "FeatureTitle=Album retry"
+```
 
 To include the Chromium lifecycle test, install the browser once and point the test runner at the client directory.
 The .NET build installs the client dependencies.
@@ -278,7 +288,7 @@ dotnet build test/Paperoni.IntegrationTests
 PAPERONI_BROWSER_CLIENT="$PWD/src/Paperoni.Web/Client" dotnet test test/Paperoni.IntegrationTests
 ```
 
-CI runs the daemon tests on Linux, Windows and macOS. Linux also runs Chromium against the embedded client
+CI runs both scenario groups on Linux, Windows and macOS. Linux also runs Chromium against the embedded client
 and the separate mocked UI suite. The browser test uploads and deletes documents in the fixture's temporary workspace.
 
 The **Live AI tests** workflow runs manually and uses the `AI_API_KEY` repository secret. Running

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,9 +49,11 @@ public sealed class ChatSteps(WebFixture web)
         Assert.Equal("72.31 EUR", _reply.GetProperty("reply").GetString());
         var source = Assert.Single(_reply.GetProperty("sources").EnumerateArray());
         Assert.Equal("2026-12-25 Invoice", source.GetProperty("name").GetString());
-        var note = await web.Client.GetStringAsync("/chat/document?name=2026-12-25%20Invoice");
-        Assert.Contains("72.31 EUR", note);
-        Assert.Contains("/assets/index-", note);
+        var note = await web.Client.GetFromJsonAsync<JsonElement>("/chat/document?name=2026-12-25%20Invoice");
+        Assert.Equal("2026-12-25 Invoice", note.GetProperty("name").GetString());
+        Assert.Contains("<h1>", note.GetProperty("html").GetString());
+        Assert.Contains("72.31 EUR", note.GetProperty("html").GetString());
+        Assert.Contains("72.31 EUR", note.GetProperty("markdown").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await web.Client.GetAsync("/chat/document?name=..%2Finvoice")).StatusCode);
     }
 

@@ -23,35 +23,38 @@ internal sealed class LogRetriever(
         var traceEntries = new List<(DateTime Timestamp, string Line)>();
 
         // 1. Collect log lines from paperoni*.log files (max 30)
-        foreach (var file in Directory.EnumerateFiles(logDir, "paperoni*.log").OrderByDescending(f => f))
+        if (Directory.Exists(logDir))
         {
-            foreach (var line in ReadLinesShared(file).Reverse())
+            foreach (var file in Directory.EnumerateFiles(logDir, "paperoni*.log").OrderByDescending(f => f))
             {
-                if (!MatchesAlbum(line, albumId.ToString()))
+                foreach (var line in ReadLinesShared(file).Reverse())
                 {
-                    continue;
+                    if (!MatchesAlbum(line, albumId.ToString()))
+                    {
+                        continue;
+                    }
+
+                    if (line.Contains("[DBG]", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    logEntries.Add(ParseAndReconstructLogLine(line));
+                    if (logEntries.Count >= 30)
+                    {
+                        break;
+                    }
                 }
 
-                if (line.Contains("[DBG]", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                logEntries.Add(ParseAndReconstructLogLine(line));
                 if (logEntries.Count >= 30)
                 {
                     break;
                 }
             }
-
-            if (logEntries.Count >= 30)
-            {
-                break;
-            }
         }
 
         // 2. Collect trace lines from traces.log (max 20)
-        var tracePath = Path.Combine(workingDirectory.RequireWorkingDirectory(albumId), "traces.log");
+        var tracePath = Path.Combine(workingDirectory.GetAlbumDirectory(albumId), "traces.log");
         if (File.Exists(tracePath))
         {
             foreach (var line in ReadLinesShared(tracePath).Reverse().Take(20))
@@ -117,29 +120,8 @@ internal sealed class LogRetriever(
         var ts = timestamp.ToString(TimeOnlyFormat);
         var rest = line[(match.Index + match.Length)..];
 
-        string content;
-        if (match.Index > 0 && line[match.Index - 1] == '[')
-        {
-            var trimmed = rest.TrimStart();
-            content = trimmed.Length >= 2 ? trimmed[2..] : string.Empty;
-        }
-        else
-        {
-            var trimmed = rest.TrimStart();
-            const int tzLength = 6;
-            if (trimmed.Length > tzLength && trimmed[tzLength] == ' ')
-            {
-                content = trimmed[(tzLength + 1)..];
-            }
-            else if (trimmed.Length >= tzLength)
-            {
-                content = trimmed[tzLength..];
-            }
-            else
-            {
-                content = trimmed;
-            }
-        }
+        var trimmed = rest.TrimStart();
+        var content = trimmed.Length >= 2 ? trimmed[2..] : string.Empty;
 
         return (timestamp, $"{ts}  {content}");
     }

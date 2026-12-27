@@ -6,5 +6,4 @@ public interface IAlbumNotifications
     Task ReplyError(int albumId, string errorMessage);
     Task SetReaction(int albumMsgId, string emoji);
     Task UpdateDashboard(int albumId, string stage, int queueDepth);
-    Task DeleteDashboard();
 }

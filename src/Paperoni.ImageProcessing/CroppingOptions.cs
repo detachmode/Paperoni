@@ -23,7 +23,9 @@ public enum CropStrategy
 
 public sealed record CroppingOptions
 {
-    public CroppingMode Mode { get; init; } = CroppingMode.Auto;
-    public double HighConfidenceThreshold { get; init; } = 0.75;
-    public double MediumConfidenceThreshold { get; init; } = 0.45;
+    public const string SectionName = "Cropping";
+
+    public CroppingMode Mode { get; set; } = CroppingMode.Auto;
+    public double HighConfidenceThreshold { get; set; } = 0.75;
+    public double MediumConfidenceThreshold { get; set; } = 0.45;
 }

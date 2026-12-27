@@ -15,9 +15,6 @@ public sealed record OpenCvCropEvidence
     public required CropDetectionConfidence Confidence { get; init; }
     public required double Score { get; init; }
     public required double AreaRatio { get; init; }
-    public required double EdgeMargin { get; init; }
-    public required double Rectangularity { get; init; }
-    public required double AspectPlausibility { get; init; }
     public required string Reason { get; init; }
     public CropPoint[]? Corners { get; init; }
 }

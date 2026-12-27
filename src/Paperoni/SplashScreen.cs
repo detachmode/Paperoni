@@ -41,8 +41,7 @@ internal static class SplashScreen
             Console.WriteLine($"{pad}{s_banner[i]}");
         }
 
-        int sepWidth = Math.Min(s_bannerWidth, windowWidth - 2 * leftPad);
-        string sep = new('─', sepWidth);
+        string sep = new('─', s_bannerWidth);
         const float midT = 0.5f;
 
         Console.Write(GradientAnsi(midT));
@@ -61,7 +60,7 @@ internal static class SplashScreen
 
     private static string GradientAnsi(float t)
     {
-        int r = (int)(200 * (1 - t) + 0 * t);
+        int r = (int)(200 * (1 - t));
         int g = (int)(80 * (1 - t) + 200 * t);
         int b = (int)(255 * (1 - t) + 220 * t);
         return $"\x1b[38;2;{r};{g};{b}m";

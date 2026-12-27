@@ -6,6 +6,8 @@ namespace Paperoni.AlbumProcessing.Processing;
 
 internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunner> logger) : IAlbumWorkRunner
 {
+    private const string DotnetHostName = "dotnet";
+
     public async Task<bool> RunAsync(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken)
     {
         var args = new List<string>
@@ -58,7 +60,7 @@ internal sealed class SubprocessAlbumWorkRunner(ILogger<SubprocessAlbumWorkRunne
         };
 
         var exeName = Path.GetFileNameWithoutExtension(processPath);
-        if (exeName.Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        if (exeName.Equals(DotnetHostName, StringComparison.OrdinalIgnoreCase))
         {
             // When launched as "dotnet Paperoni.dll", the worker needs the entry DLL too.
             psi.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);

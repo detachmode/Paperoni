@@ -10,7 +10,7 @@ public static class DependencyInjection
     {
         collection.AddSingleton<AlbumQueue>();
 
-        var paperoniWorkingDirectory = configuration["PaperoniWorkingDirectory"];
+        var paperoniWorkingDirectory = configuration[ConfigurationKeys.WorkingDirectory];
         var workingDir = new WorkingDirectory { PaperoniWorkingDirectory = paperoniWorkingDirectory };
         Console.WriteLine($" > Working Directory: {workingDir.BasePath}");
         collection.AddSingleton(workingDir);

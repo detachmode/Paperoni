@@ -7,7 +7,7 @@ test('keeps pages beyond the AI limit and shows the configured range', async ({ 
   const config = page.waitForResponse('**/config')
   await page.goto('/')
   await config
-  const image = '../../../test/Paperoni.Ai.Tests/Images/red.png'
+  const image = '../../../test/Images/red.png'
   await page.locator('#files').setInputFiles(Array(21).fill(image))
   await expect(page.locator('.cam-thumb')).toHaveCount(21)
   await expect(page.locator('#camHint')).toHaveText('AI sees pages 1–2. The PDF includes all pages.')

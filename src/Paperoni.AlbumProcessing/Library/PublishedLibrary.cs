@@ -1,13 +1,14 @@
 using System.Buffers.Text;
 using System.Globalization;
 using System.Text;
+using Paperoni.Contract;
 using UglyToad.PdfPig;
 
 namespace Paperoni.AlbumProcessing.Library;
 
 public sealed record LibraryDocument(string Name, FileInfo? Pdf, FileInfo? Markdown)
 {
-    public string Id => "doc-" + Base64Url.EncodeToString(Encoding.UTF8.GetBytes(Name.Normalize()));
+    public string Id => AlbumFiles.LibraryDocumentIdPrefix + Base64Url.EncodeToString(Encoding.UTF8.GetBytes(Name.Normalize()));
     public string Version => $"{Pdf?.LastWriteTimeUtc.Ticks}-{Markdown?.LastWriteTimeUtc.Ticks}";
 
     public DateTime Date => Name.Length >= 10 &&
@@ -96,9 +97,21 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
 
     public List<LibraryDocument> Scan()
     {
-        var pdfs = Files(settings.TestMode ? settings.TestModeOutputPath : settings.PdfOutputPath, ".pdf");
-        var notes = Files(settings.TestMode ? settings.TestModeOutputPath : settings.MarkdownOutputPath, ".md");
-        var documents = new List<LibraryDocument>();
+        var pdfs = Files(settings.EffectivePdfOutputPath, FileExtensions.Pdf);
+        var notes = Files(settings.EffectiveMarkdownOutputPath, FileExtensions.Markdown);
+        var activeMdPaths = notes.Values.Select(f => f.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var activePdfPaths = pdfs.Values.Select(f => f.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Resolve PDF references outside the lock so disk I/O doesn't block concurrent readers.
+        var noteReferences = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, note) in notes)
+        {
+            if (!pdfs.ContainsKey(key) && pdfs.Count > 0)
+            {
+                noteReferences[key] = PdfReference(key, note);
+            }
+        }
+
         lock (_gate)
         {
             foreach (var stale in _references.Keys.Where(key => !notes.ContainsKey(key)).ToArray())
@@ -106,17 +119,29 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
                 _references.Remove(stale);
             }
 
-            foreach (var (key, note) in notes)
+            foreach (var stale in _markdownCache.Keys.Where(path => !activeMdPaths.Contains(path)).ToArray())
             {
-                // A renamed note can still refer to the original PDF in its front matter.
-                // Only resolve names from the enumerated output files, never paths from the note.
-                if (!pdfs.Remove(key, out var pdf) && pdfs.Count > 0 &&
-                    PdfReference(key, note) is { } reference && !notes.ContainsKey(reference))
-                {
-                    pdfs.Remove(reference, out pdf);
-                }
-                documents.Add(new LibraryDocument(Path.GetFileNameWithoutExtension(note.Name), pdf, note));
+                _markdownCache.Remove(stale);
             }
+
+            foreach (var stale in _pageCountCache.Keys.Where(path => !activePdfPaths.Contains(path)).ToArray())
+            {
+                _pageCountCache.Remove(stale);
+            }
+        }
+
+        var documents = new List<LibraryDocument>();
+        foreach (var (key, note) in notes)
+        {
+            // A renamed note can still refer to the original PDF in its front matter.
+            // Only resolve names from the enumerated output files, never paths from the note.
+            if (!pdfs.Remove(key, out var pdf) &&
+                noteReferences.TryGetValue(key, out var reference) &&
+                reference is not null && !notes.ContainsKey(reference))
+            {
+                pdfs.Remove(reference, out pdf);
+            }
+            documents.Add(new LibraryDocument(Path.GetFileNameWithoutExtension(note.Name), pdf, note));
         }
 
         foreach (var pdf in pdfs.Values)
@@ -147,10 +172,13 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
 
     private string? PdfReference(string key, FileInfo note)
     {
-        if (_references.TryGetValue(key, out var cached) &&
-            cached.Updated == note.LastWriteTimeUtc && cached.Size == note.Length)
+        lock (_gate)
         {
-            return cached.Pdf;
+            if (_references.TryGetValue(key, out var cached) &&
+                cached.Updated == note.LastWriteTimeUtc && cached.Size == note.Length)
+            {
+                return cached.Pdf;
+            }
         }
 
         string? reference = null;
@@ -160,14 +188,20 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             var buffer = new char[4096];
             var header = new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
             using var lines = new StringReader(header);
-            if (lines.ReadLine()?.Trim() == "---")
+            if (lines.ReadLine()?.Trim() == AlbumFiles.FrontMatterDelimiter)
             {
-                while (lines.ReadLine() is { } line && line.Trim() != "---")
+                while (lines.ReadLine() is { } line && line.Trim() != AlbumFiles.FrontMatterDelimiter)
                 {
-                    if (line.StartsWith("pdf:", StringComparison.OrdinalIgnoreCase))
+                    if (line.StartsWith(AlbumFiles.PdfFrontMatterPrefix, StringComparison.OrdinalIgnoreCase))
                     {
-                        var value = line[4..].Trim().Trim('"', '\'', '[', ']');
-                        if (value.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                        var value = line[AlbumFiles.PdfFrontMatterPrefix.Length..].Trim().Trim('"', '\'', '[', ']');
+                        var aliasIdx = value.IndexOf('|');
+                        if (aliasIdx >= 0)
+                        {
+                            value = value[..aliasIdx].Trim();
+                        }
+
+                        if (value.EndsWith(FileExtensions.Pdf, StringComparison.OrdinalIgnoreCase))
                         {
                             reference = Path.GetFileNameWithoutExtension(value).Normalize();
                         }
@@ -180,7 +214,11 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
         {
             return null;
         }
-        _references[key] = (note.LastWriteTimeUtc, note.Length, reference);
+
+        lock (_gate)
+        {
+            _references[key] = (note.LastWriteTimeUtc, note.Length, reference);
+        }
         return reference;
     }
 }

@@ -1,4 +1,5 @@
 using OpenCvSharp;
+using Paperoni.Contract;
 
 namespace Paperoni.ImageProcessing;
 
@@ -41,7 +42,7 @@ public static class PhotoThumbnails
                     Directory.CreateDirectory(dir);
                 }
 
-                var tempPath = thumbPath + "." + Guid.NewGuid().ToString("N") + ".jpg";
+                var tempPath = thumbPath + "." + Guid.NewGuid().ToString("N") + FileExtensions.Jpg;
                 try
                 {
                     var ok = Cv2.ImWrite(tempPath, target, new ImageEncodingParam(ImwriteFlags.JpegQuality, 82));
@@ -72,13 +73,13 @@ public static class PhotoThumbnails
         }
     }
 
-    public static byte[]? RotateImage(byte[] imageData, string extension, int degrees)
+    public static byte[]? RotateImage(byte[] imageData, string extension, PageRotation rotation)
     {
-        var flag = degrees switch
+        var flag = rotation switch
         {
-            90 => RotateFlags.Rotate90Clockwise,
-            180 => RotateFlags.Rotate180,
-            270 => RotateFlags.Rotate90Counterclockwise,
+            PageRotation.Clockwise90 => RotateFlags.Rotate90Clockwise,
+            PageRotation.Rotate180 => RotateFlags.Rotate180,
+            PageRotation.CounterClockwise90 => RotateFlags.Rotate90Counterclockwise,
             _ => (RotateFlags?)null
         };
         if (flag is null)
@@ -97,15 +98,19 @@ public static class PhotoThumbnails
             using var rotated = new Mat();
             Cv2.Rotate(src, rotated, flag.Value);
 
-            var isPng = string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
+            var ext = extension.ToLowerInvariant();
             byte[] encoded;
-            if (isPng)
+            if (ext == FileExtensions.Png)
             {
-                Cv2.ImEncode(".png", rotated, out encoded);
+                Cv2.ImEncode(FileExtensions.Png, rotated, out encoded);
+            }
+            else if (ext == FileExtensions.Webp)
+            {
+                Cv2.ImEncode(FileExtensions.Webp, rotated, out encoded, new ImageEncodingParam(ImwriteFlags.WebPQuality, 95));
             }
             else
             {
-                Cv2.ImEncode(".jpg", rotated, out encoded, new ImageEncodingParam(ImwriteFlags.JpegQuality, 95));
+                Cv2.ImEncode(FileExtensions.Jpg, rotated, out encoded, new ImageEncodingParam(ImwriteFlags.JpegQuality, 95));
             }
 
             return encoded.Length > 0 ? encoded : null;

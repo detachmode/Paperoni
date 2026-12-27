@@ -6,7 +6,6 @@ public sealed record CropPresetCandidate(
     string Id,
     string Label,
     CropPoint[]? Corners,
-    double Score,
     int CropPercent,
     bool Recommended);
 
@@ -25,11 +24,7 @@ internal static partial class DocumentEdgeDetector
         string Label,
         Point2f[]? PixelCorners,
         double Score,
-        double AreaRatio,
-        double EdgeMargin,
-        double Rectangularity,
-        double AspectPlausibility,
-        string Reason);
+        double AreaRatio);
 
     internal static (int Width, int Height, List<PresetResult> Presets, PresetResult? Best) Analyze(byte[] imageData)
     {
@@ -39,10 +34,23 @@ internal static partial class DocumentEdgeDetector
             return (0, 0, [], null);
         }
 
+        return Analyze(src, MinimumAutomaticScore);
+    }
+
+    internal static (int Width, int Height, List<PresetResult> Presets, PresetResult? Best) Analyze(
+        Mat src,
+        double minimumScore = MinimumAutomaticScore)
+    {
+        if (src.Empty())
+        {
+            return (0, 0, [], null);
+        }
+
         var originalWidth = src.Width;
         var originalHeight = src.Height;
 
-        using var small = ResizeForDetection(src);
+        using var resized = ResizeForDetection(src);
+        var small = resized ?? src;
         var scaleX = (double)originalWidth / small.Width;
         var scaleY = (double)originalHeight / small.Height;
 
@@ -50,21 +58,22 @@ internal static partial class DocumentEdgeDetector
         Cv2.CvtColor(small, lab, ColorConversionCodes.BGR2Lab);
         using var light = lab.ExtractChannel(0);
         var lines = new PageEvidence(light).FindLines(scaleX, scaleY);
-        var best = lines.Score >= MinimumAutomaticScore ? lines : null;
+        var best = lines.Score >= minimumScore ? lines : null;
         return (originalWidth, originalHeight, [lines], best);
     }
 
-    internal static OpenCvDetectionResult DetectBest(byte[] imageData, CroppingOptions options)
+    internal static OpenCvDetectionResult DetectBest(Mat src, CroppingOptions options)
     {
-        var (width, height, _, best) = Analyze(imageData);
+        var minimumScore = Math.Min(MinimumAutomaticScore, options.HighConfidenceThreshold);
+        var (width, height, _, best) = Analyze(src, minimumScore);
         if (width == 0 || height == 0)
         {
-            return OpenCvDetectionResult.None(width, height, "Unable to decode image");
+            return OpenCvDetectionResult.None("Unable to decode image");
         }
 
         if (best?.PixelCorners is null)
         {
-            return OpenCvDetectionResult.None(width, height, "No reliable document boundary found");
+            return OpenCvDetectionResult.None("No reliable document boundary found");
         }
 
         var confidence = best.Score >= options.HighConfidenceThreshold
@@ -74,15 +83,10 @@ internal static partial class DocumentEdgeDetector
                 : CropDetectionConfidence.Low;
 
         return new OpenCvDetectionResult(
-            width,
-            height,
             best.PixelCorners,
             confidence,
             best.Score,
             best.AreaRatio,
-            best.EdgeMargin,
-            best.Rectangularity,
-            best.AspectPlausibility,
             $"Detected via {best.Label} preset");
     }
 
@@ -106,7 +110,6 @@ internal static partial class DocumentEdgeDetector
                 p.Id,
                 p.Label,
                 normalized,
-                Math.Round(p.Score, 3),
                 cropPct,
                 best is not null && p.Id == best.Id);
         }).ToList();
@@ -121,17 +124,17 @@ internal static partial class DocumentEdgeDetector
         return ratio is >= 0.56 and <= 0.85 ? 1.0 : ratio is >= 0.42 and <= 0.96 ? 0.78 : 0.45;
     }
 
-    private static Mat ResizeForDetection(Mat src)
+    private static Mat? ResizeForDetection(Mat src)
     {
         var maxSide = Math.Max(src.Width, src.Height);
         if (maxSide <= TargetLongSide)
         {
-            return src.Clone();
+            return null;
         }
 
         var scale = (double)TargetLongSide / maxSide;
         var resized = new Mat();
-        Cv2.Resize(src, resized, new Size((int)Math.Round(src.Width * scale), (int)Math.Round(src.Height * scale)),
+        Cv2.Resize(src, resized, new Size(Math.Max(1, (int)Math.Round(src.Width * scale)), Math.Max(1, (int)Math.Round(src.Height * scale))),
             interpolation: InterpolationFlags.Area);
         return resized;
     }
@@ -162,19 +165,6 @@ internal static partial class DocumentEdgeDetector
         return Math.Abs(area) / 2.0;
     }
 
-    private static double ComputeRectangularity(Point2f[] corners)
-    {
-        var totalDeviation = 0.0;
-        for (var i = 0; i < 4; i++)
-        {
-            var prev = corners[(i + 3) % 4];
-            var curr = corners[i];
-            var next = corners[(i + 1) % 4];
-            totalDeviation += Math.Abs(90 - Angle(prev, curr, next));
-        }
-        return Math.Clamp(1 - totalDeviation / 180.0, 0, 1);
-    }
-
     private static double Angle(Point2f a, Point2f b, Point2f c)
     {
         var abx = a.X - b.X;
@@ -191,7 +181,7 @@ internal static partial class DocumentEdgeDetector
         return Math.Acos(Math.Clamp(dot / (mag1 * mag2), -1, 1)) * 180 / Math.PI;
     }
 
-    private static Size ComputeDestSize(Point2f[] ordered)
+    internal static Size ComputeDestSize(Point2f[] ordered)
     {
         var maxWidth = Math.Max(Distance(ordered[0], ordered[1]), Distance(ordered[3], ordered[2]));
         var maxHeight = Math.Max(Distance(ordered[0], ordered[3]), Distance(ordered[1], ordered[2]));

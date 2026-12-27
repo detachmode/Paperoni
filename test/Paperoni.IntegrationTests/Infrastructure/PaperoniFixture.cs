@@ -62,7 +62,6 @@ internal sealed class PaperoniFixture(ITestOutputHelper output) : IAsyncDisposab
         env["AlbumProcessing__TestMode"] = "false";
         env["Diagnostics__LogPath"] = Work;
         env["Telegram__Enabled"] = env["SmokeTestInPipeline"] = "false";
-        env["Metrics__Port"] = "0";
         env["Web__Address"] = "127.0.0.1";
         env["Web__Port"] = Client.BaseAddress!.Port.ToString();
         env["Ai__Endpoint"] = Ai.Endpoint;

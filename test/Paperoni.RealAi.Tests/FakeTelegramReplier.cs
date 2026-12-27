@@ -1,28 +1,15 @@
-using Paperoni.Telegram;
+using Paperoni.Contract;
 using Reqnroll;
 
 namespace Paperoni.RealAi.Tests;
 
-public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : ITelegramReplier
+public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : IAlbumNotifications
 {
-    private TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly List<(int MsgId, string Text)> _calls = [];
-    private readonly object _lock = new();
-    public readonly List<string> DashboardUpdates = [];
+    private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Task EditReply(int msgId, string text)
     {
-        lock (_lock)
-        {
-            _calls.Add((msgId, text));
-        }
-
-        if (text.StartsWith("❌"))
-        {
-            _done.SetCanceled();
-        }
-
-        if (text.StartsWith("✅"))
+        if (text.StartsWith('✅'))
         {
             _done.TrySetResult();
         }
@@ -40,34 +27,10 @@ public class FakeTelegramReplier(IReqnrollOutputHelper outputHelper) : ITelegram
 
     public Task UpdateDashboard(int albumId, string stage, int queueDepth)
     {
-        lock (_lock)
-        {
-            outputHelper.WriteLine("Dashboard update:" +stage);
-            DashboardUpdates.Add(stage);
-        }
-
+        outputHelper.WriteLine("Dashboard update:" + stage);
         return Task.CompletedTask;
-    }
-
-    public Task DeleteDashboard() => Task.CompletedTask;
-    public Task ShowDiagnostic(int albumId) => Task.CompletedTask;
-
-    public void Reset()
-    {
-        _done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public Task WaitForCompletionAsync(CancellationToken ct = default, int timeoutSeconds = 60) =>
         _done.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds), ct).WaitAsync(ct);
-
-    public IReadOnlyList<(int MsgId, string Text)> Calls
-    {
-        get
-        {
-            lock (_lock)
-            {
-                return _calls.ToList();
-            }
-        }
-    }
 }

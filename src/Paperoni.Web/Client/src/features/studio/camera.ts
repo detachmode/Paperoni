@@ -9,9 +9,9 @@ interface ImageCaptureWithPhoto {
 
 export function setupCamera() {
   let stream: MediaStream | null = null
+  let sessionId = 0
   let facingMode = 'environment'
   let preferredBackDeviceId: string | null = null
-  let torchSupported = false
   let photoFlashSupported = false
   let torchApplied = false
   let torchOn = false
@@ -82,11 +82,11 @@ export function setupCamera() {
   }
 
   function stop(videoEl: HTMLVideoElement) {
+    sessionId++
     if (stream) {
       stream.getTracks().forEach((track) => track.stop())
       stream = null
     }
-    torchSupported = false
     photoFlashSupported = false
     torchApplied = false
     torchOn = false
@@ -95,19 +95,34 @@ export function setupCamera() {
     }
   }
 
-  async function start(videoEl: HTMLVideoElement, explicitDeviceId?: string | null) {
+  async function start(
+    videoEl: HTMLVideoElement,
+    explicitDeviceId?: string | null,
+    allowBetterProbe = true,
+  ): Promise<boolean> {
     stop(videoEl)
+    const session = sessionId
     if (!hasLiveCamera() || !videoEl) return false
     const deviceId = explicitDeviceId ?? (facingMode === 'environment' ? preferredBackDeviceId : null)
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      const nextStream = await navigator.mediaDevices.getUserMedia({
         video: videoConstraintsFor(deviceId),
         audio: false,
       })
+      if (session !== sessionId) {
+        nextStream.getTracks().forEach((track) => track.stop())
+        return false
+      }
+      stream = nextStream
       videoEl.srcObject = stream
       await videoEl.play()
-      torchSupported = detectTorch(stream)
+      if (session !== sessionId) {
+        stop(videoEl)
+        return false
+      }
+      const torchSupported = detectTorch(stream)
       if (
+        allowBetterProbe &&
         !explicitDeviceId &&
         facingMode === 'environment' &&
         !torchSupported &&
@@ -115,6 +130,7 @@ export function setupCamera() {
       ) {
         const currentId = stream.getVideoTracks()[0]?.getSettings?.().deviceId
         const devices = await navigator.mediaDevices.enumerateDevices().catch(() => [])
+        if (session !== sessionId) return false
         const currentDev = devices.find((d) => d.kind === 'videoinput' && d.deviceId === currentId)
         const currentScore = currentDev ? scoreBackCamera(currentDev) : 0
         const better = devices
@@ -123,7 +139,7 @@ export function setupCamera() {
           .sort((a, b) => scoreBackCamera(b) - scoreBackCamera(a))[0]
         if (better && scoreBackCamera(better) > currentScore) {
           preferredBackDeviceId = better.deviceId
-          return start(videoEl, better.deviceId)
+          return start(videoEl, better.deviceId, false)
         }
       }
       if (torchSupported && facingMode === 'environment') {
@@ -139,9 +155,10 @@ export function setupCamera() {
       })
       return true
     } catch {
+      if (session !== sessionId) return false
       if (deviceId) {
         preferredBackDeviceId = null
-        return start(videoEl, null)
+        return start(videoEl, null, false)
       }
       stop(videoEl)
       return false
@@ -179,14 +196,20 @@ export function setupCamera() {
 
     // Release active rear lens first (Android Camera2 HAL often rejects opening two rear lenses at once).
     stop(videoEl)
+    const session = sessionId
 
     for (const candidate of candidates) {
+      if (session !== sessionId) return false
       let candidateStream: MediaStream | null = null
       try {
         candidateStream = await navigator.mediaDevices.getUserMedia({
           video: videoConstraintsFor(candidate.deviceId),
           audio: false,
         })
+        if (session !== sessionId) {
+          candidateStream.getTracks().forEach((t) => t.stop())
+          return false
+        }
         const track = candidateStream.getVideoTracks()[0]
         if (!track) {
           candidateStream.getTracks().forEach((t) => t.stop())
@@ -196,10 +219,19 @@ export function setupCamera() {
         videoEl.srcObject = candidateStream
         await videoEl.play().catch(() => {})
         const canTorch = await detectTorchWithRetry(candidateStream)
+        if (session !== sessionId) {
+          videoEl.srcObject = null
+          candidateStream.getTracks().forEach((t) => t.stop())
+          return false
+        }
         if (canTorch && (await applyTorchConstraint(track, true))) {
+          if (session !== sessionId) {
+            videoEl.srcObject = null
+            candidateStream.getTracks().forEach((t) => t.stop())
+            return false
+          }
           stream = candidateStream
           preferredBackDeviceId = candidate.deviceId
-          torchSupported = true
           torchApplied = true
           torchOn = true
           return true
@@ -212,8 +244,9 @@ export function setupCamera() {
       }
     }
 
+    if (session !== sessionId) return false
     // Restore original camera if no alternate rear lens supported torch.
-    await start(videoEl, currentId || null)
+    await start(videoEl, currentId || null, false)
     return false
   }
 
@@ -239,7 +272,6 @@ export function setupCamera() {
     // Turning ON: verify the active lens actually exposes torch so a silent no-op advanced constraint doesn't mask a wrong lens.
     const currentCanTorch = await detectTorchWithRetry(stream)
     if (currentCanTorch && (await applyTorchConstraint(track, true))) {
-      torchSupported = true
       torchApplied = true
       torchOn = true
       return true
@@ -284,8 +316,9 @@ export function setupCamera() {
       }
     }
     if (!blob) {
-      const w = videoEl.videoWidth || 1600
-      const h = videoEl.videoHeight || 1200
+      const w = videoEl.videoWidth
+      const h = videoEl.videoHeight
+      if (!w || !h) return null
       const canvas = document.createElement('canvas')
       canvas.width = w
       canvas.height = h
@@ -300,7 +333,6 @@ export function setupCamera() {
   return {
     hasLiveCamera,
     isActive: () => Boolean(stream),
-    hasTorch: () => Boolean(stream) && (torchSupported || photoFlashSupported || facingMode === 'environment'),
     isTorchOn: () => torchOn,
     start,
     stop,

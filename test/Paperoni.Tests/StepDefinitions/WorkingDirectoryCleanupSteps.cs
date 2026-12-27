@@ -12,7 +12,6 @@ public class WorkingDirectoryCleanupSteps
     private WorkingDirectory _workingDirectory = null!;
     private AlbumProcessingSettings _settings = null!;
     private WorkingDirectoryCleanup _cleanup = null!;
-    private readonly List<int> _albumIds = [];
 
     [Given(@"the working directory contains album ""(.*)"" last modified (.*) days ago")]
     public void GivenAlbumDirectoryWithAge(int albumId, int daysAgo)
@@ -26,7 +25,6 @@ public class WorkingDirectoryCleanupSteps
 
         var pastTime = DateTime.UtcNow.AddDays(-daysAgo);
         Directory.SetLastWriteTimeUtc(dir, pastTime);
-        _albumIds.Add(albumId);
     }
 
     [Given("the working directory contains a non-numeric directory {string}")]

@@ -11,7 +11,7 @@ export function Settings({ config }: { config?: Config }) {
   const detected = SUPPORTED_LANGUAGES.find((l) => l.code === detectBrowserLanguage())?.label || 'English'
   return (
     <dialog id="settings" onClick={backdrop} className="sheet-dialog" aria-labelledby="settings-title">
-      <div className="dialog-surface settings-surface">
+      <div className="dialog-surface">
         <div className="dialog-head">
           <h2 id="settings-title">{t('settings.title')}</h2>
           <button type="button" className="close" onClick={closeDialog}>

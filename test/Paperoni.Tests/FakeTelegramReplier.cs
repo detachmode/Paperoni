@@ -9,7 +9,6 @@ public class FakeTelegramReplier : ITelegramReplier
     private readonly List<(int MsgId, string Emoji)> _reactions = [];
     private readonly List<(int AlbumId, string Stage)> _dashboardCalls = [];
     private readonly List<int> _diagnosticAlbumIds = [];
-    private int _deleteDashboardCount;
     private readonly object _lock = new();
 
     public Task EditReply(int msgId, string text)
@@ -45,12 +44,6 @@ public class FakeTelegramReplier : ITelegramReplier
         return Task.CompletedTask;
     }
 
-    public Task DeleteDashboard()
-    {
-        Interlocked.Increment(ref _deleteDashboardCount);
-        return Task.CompletedTask;
-    }
-
     public Task ShowDiagnostic(int albumId)
     {
         lock (_lock)
@@ -67,7 +60,6 @@ public class FakeTelegramReplier : ITelegramReplier
         _reactions.Clear();
         _dashboardCalls.Clear();
         _diagnosticAlbumIds.Clear();
-        _deleteDashboardCount = 0;
     }
 
     public Task WaitForCompletionAsync(CancellationToken ct = default, int timeoutSeconds = 30) =>
@@ -92,6 +84,4 @@ public class FakeTelegramReplier : ITelegramReplier
     {
         get { lock (_lock) { return _diagnosticAlbumIds.ToList(); } }
     }
-
-    public int DeleteDashboardCount => _deleteDashboardCount;
 }

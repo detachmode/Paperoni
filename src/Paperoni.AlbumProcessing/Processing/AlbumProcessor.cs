@@ -7,7 +7,6 @@ internal sealed class AlbumProcessor(
     AlbumQueue queue,
     WorkingDirectory workingDirectory,
     IAlbumWorkRunner workRunner,
-    IAlbumNotifications notifications,
     AlbumIdAccessor albumIdAccessor,
     ILogger<AlbumProcessor> logger) : BackgroundService
 {
@@ -17,6 +16,7 @@ internal sealed class AlbumProcessor(
         {
             WorkItem? item = null;
             var success = false;
+            var cancelled = false;
             try
             {
                 item = await queue.Dequeue(stoppingToken);
@@ -35,6 +35,7 @@ internal sealed class AlbumProcessor(
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
+                cancelled = true;
                 break;
             }
             catch (Exception e)
@@ -46,22 +47,21 @@ internal sealed class AlbumProcessor(
                 albumIdAccessor.Id = null;
                 if (item is not null)
                 {
-                    RecordOutcome(item.MessageId, success);
+                    if (!cancelled)
+                    {
+                        RecordOutcome(item.MessageId, success);
+                    }
+
                     queue.Complete(item.MessageId);
                 }
-            }
-
-            if (success && queue.PendingCount == 0)
-            {
-                await notifications.DeleteDashboard();
             }
         }
     }
 
     private void RecordOutcome(int id, bool success)
     {
-        var path = Path.Combine(workingDirectory.BasePath, id.ToString());
-        var marker = Path.Combine(path, "failed");
+        var path = workingDirectory.GetAlbumDirectory(id);
+        var marker = Path.Combine(path, AlbumFiles.FailedMarker);
         try
         {
             if (success)

@@ -25,7 +25,6 @@ Scenario: Single photo album is processed end-to-end
     And the bot reacted with "👏"
     And the trace log contains expected traces
     And the trace log is written to the correct album directory
-    And the dashboard was deleted
 
 Scenario: Multi-photo album produces a PDF with correct page count
     Given the album has 3 photos

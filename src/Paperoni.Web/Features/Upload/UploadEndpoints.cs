@@ -1,21 +1,41 @@
+using System.Globalization;
+using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
-using Paperoni.ImageProcessing;
+using Paperoni.Web.Infrastructure;
 
 namespace Paperoni.Web.Features.Upload;
 
 internal sealed class UploadEndpoints(
-    WorkingDirectory directory,
-    AlbumQueue queue,
-    AlbumStore store)
+    AlbumStore store,
+    IValidator<UploadAlbumRequest> validator)
 {
     public void Map(WebApplication app)
     {
         app.MapPost("/albums", UploadAsync);
         app.MapPost("/albums/{id:int}/redo", RedoAsync);
+    }
+
+    private async Task<IResult> UploadAsync(HttpRequest request, CancellationToken ct)
+    {
+        var formRequest = await ReadAlbumFormAsync(request, ct);
+        if (formRequest is null)
+        {
+            return Results.BadRequest();
+        }
+
+        var validation = await validator.ValidateAsync(formRequest, ct);
+        if (!validation.IsValid)
+        {
+            return validation.ToBadRequest();
+        }
+
+        var pages = MapValidatedPages(formRequest.Pages);
+        var id = await store.StageAndPublishAsync(pages, formRequest.Caption, formRequest.KeepOriginal, formRequest.SkipCrop, ct);
+        return id is int albumId ? Results.Accepted(value: new { id = albumId }) : Results.BadRequest();
     }
 
     private async Task<IResult> RedoAsync(int id, HttpRequest request, bool? skipCrop, CancellationToken ct)
@@ -28,62 +48,37 @@ internal sealed class UploadEndpoints(
 
         if (!request.HasFormContentType)
         {
-            if (!album.HasImages || !store.Retry(id, skipCrop ?? false))
-            {
-                return Results.Conflict();
-            }
-
-            return Results.Accepted();
+            return album.HasImages && store.Retry(id, skipCrop ?? false)
+                ? Results.Accepted()
+                : Results.Conflict();
         }
 
-        if (queue.Status(id) is not null)
-        {
-            return Results.Conflict();
-        }
-
-        var form = await ReadAlbumAsync(request, ct);
-        if (form is null || form.Files.Count == 0 || form["caption"].ToString().Length > 2000)
+        var formRequest = await ReadAlbumFormAsync(request, ct);
+        if (formRequest is null)
         {
             return Results.BadRequest();
         }
 
-        var existingMeta = await directory.GetData<MetaData>(id, ct);
-        var staging = Directory.CreateDirectory(Path.Combine(directory.BasePath, Guid.NewGuid().ToString("N")));
-        try
+        var validation = await validator.ValidateAsync(formRequest, ct);
+        if (!validation.IsValid)
         {
-            var metadata = new MetaData
-            {
-                MessageId = existingMeta?.MessageId ?? id,
-                ChatId = existingMeta?.ChatId ?? 0,
-                ReplyMessageId = existingMeta?.ReplyMessageId,
-                Date = existingMeta?.Date ?? DateTime.UtcNow,
-                Caption = [form["caption"].ToString()],
-                KeepOriginal = form["keepOriginal"] == "true"
-            };
-            if (!await StageUploadedFilesAsync(form, staging.FullName, metadata, ct))
-            {
-                return Results.BadRequest();
-            }
-
-            if (!await store.ReplaceAsync(id, staging, metadata, form["skipCrop"] == "on", ct))
-            {
-                return Results.Conflict();
-            }
-
-            return Results.Accepted(value: new { id });
+            return validation.ToBadRequest();
         }
-        finally
+
+        var pages = MapValidatedPages(formRequest.Pages);
+        return await store.StageAndReplaceAsync(id, pages, formRequest.Caption, formRequest.KeepOriginal, formRequest.SkipCrop, ct) switch
         {
-            if (Directory.Exists(staging.FullName))
-            {
-                staging.Delete(true);
-            }
-        }
+            ReplaceAlbumResult.Accepted => Results.Accepted(value: new { id }),
+            ReplaceAlbumResult.Busy => Results.Conflict(),
+            ReplaceAlbumResult.NotFound => Results.NotFound(),
+            _ => Results.BadRequest()
+        };
     }
 
-    private static async Task<IFormCollection?> ReadAlbumAsync(HttpRequest request, CancellationToken ct)
+    private static async Task<UploadAlbumRequest?> ReadAlbumFormAsync(HttpRequest request, CancellationToken ct)
     {
-        if (request.ContentType?.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase) != true)
+        if (!request.HasFormContentType ||
+            request.ContentType?.StartsWith(MediaTypes.MultipartFormData, StringComparison.OrdinalIgnoreCase) != true)
         {
             return null;
         }
@@ -94,11 +89,12 @@ internal sealed class UploadEndpoints(
             body.MaxRequestBodySize = null;
         }
 
+        IFormCollection form;
         try
         {
-            return await request.ReadFormAsync(new FormOptions
+            form = await request.ReadFormAsync(new FormOptions
             {
-                MultipartBodyLengthLimit = 30_000_000,
+                MultipartBodyLengthLimit = UploadLimits.MaxImageBytes,
                 ValueCountLimit = int.MaxValue
             }, ct);
         }
@@ -106,121 +102,42 @@ internal sealed class UploadEndpoints(
         {
             return null;
         }
+
+        var pages = new List<UploadAlbumPage>(form.Files.Count);
+        for (var i = 0; i < form.Files.Count; i++)
+        {
+            var file = form.Files[i];
+            var headerBuffer = new byte[UploadLimits.ImageHeaderSampleBytes];
+            int read;
+            await using (var stream = file.OpenReadStream())
+            {
+                read = await stream.ReadAtLeastAsync(headerBuffer, headerBuffer.Length, throwOnEndOfStream: false, ct);
+            }
+
+            var header = read == headerBuffer.Length ? headerBuffer : headerBuffer[..read];
+            pages.Add(new UploadAlbumPage(
+                file.OpenReadStream,
+                header,
+                form[$"{UploadFormFields.FullPrefix}{i}"] == UploadFormFields.TrueValue,
+                form[$"{UploadFormFields.CornersPrefix}{i}"].ToString(),
+                form[$"{UploadFormFields.RotatePrefix}{i}"].ToString()));
+        }
+
+        return new UploadAlbumRequest(
+            form[UploadFormFields.Caption].ToString(),
+            form[UploadFormFields.KeepOriginal] == UploadFormFields.TrueValue,
+            form[UploadFormFields.SkipCrop] == UploadFormFields.OnValue,
+            pages);
     }
 
-    private static async Task<bool> StageUploadedFilesAsync(IFormCollection form, string stagingDir, MetaData metadata, CancellationToken ct)
-    {
-        foreach (var file in form.Files)
-        {
-            var page = 1001 + metadata.AlbumMessageIds.Count;
-            if (form[$"full{metadata.AlbumMessageIds.Count}"] == "true")
-            {
-                await File.WriteAllTextAsync(Path.Combine(stagingDir, $"{page}.full"), "", ct);
-            }
-
-            var corners = form[$"corners{metadata.AlbumMessageIds.Count}"].ToString();
-            if (corners.Length > 0)
-            {
-                if (!PageCorners.IsValid(corners))
-                {
-                    return false;
-                }
-
-                await File.WriteAllTextAsync(Path.Combine(stagingDir, $"{page}.corners.json"), corners, ct);
-            }
-
-            await using var stream = file.OpenReadStream();
-            var header = new byte[8];
-            if (await stream.ReadAtLeastAsync(header, header.Length, false, ct) != header.Length)
-            {
-                return false;
-            }
-
-            var extension = header switch
-            {
-                [137, 80, 78, 71, 13, 10, 26, 10] => ".png",
-                [255, 216, 255, ..] => ".jpg",
-                _ => null
-            };
-            if (extension is null)
-            {
-                return false;
-            }
-
-            var rotateRaw = form[$"rotate{metadata.AlbumMessageIds.Count}"].ToString();
-            var rotateDegrees = 0;
-            if (rotateRaw.Length > 0)
-            {
-                if (!int.TryParse(rotateRaw, out rotateDegrees) || rotateDegrees is not (0 or 90 or 180 or 270))
-                {
-                    return false;
-                }
-            }
-
-            stream.Position = 0;
-            var targetPath = Path.Combine(stagingDir, page + extension);
-            if (rotateDegrees is 90 or 180 or 270)
-            {
-                using var buffer = new MemoryStream();
-                await stream.CopyToAsync(buffer, ct);
-                var rotated = PhotoThumbnails.RotateImage(buffer.ToArray(), extension, rotateDegrees);
-                if (rotated is null)
-                {
-                    return false;
-                }
-
-                await File.WriteAllBytesAsync(targetPath, rotated, ct);
-            }
-            else
-            {
-                await using var output = File.Create(targetPath);
-                await stream.CopyToAsync(output, ct);
-            }
-
-            metadata.AlbumMessageIds.Add(page);
-        }
-
-        return true;
-    }
-
-    private async Task<IResult> UploadAsync(HttpRequest request, CancellationToken ct)
-    {
-        if (!request.HasFormContentType)
-        {
-            return Results.BadRequest();
-        }
-
-        var form = await ReadAlbumAsync(request, ct);
-        if (form is null || form.Files.Count == 0 || form["caption"].ToString().Length > 2000)
-        {
-            return Results.BadRequest();
-        }
-
-        var id = Random.Shared.Next(int.MinValue, 0);
-        var staging = Directory.CreateDirectory(Path.Combine(directory.BasePath, Guid.NewGuid().ToString("N")));
-        try
-        {
-            var metadata = new MetaData
-            {
-                MessageId = id,
-                Date = DateTime.UtcNow,
-                Caption = [form["caption"].ToString()],
-                KeepOriginal = form["keepOriginal"] == "true"
-            };
-            if (!await StageUploadedFilesAsync(form, staging.FullName, metadata, ct))
-            {
-                return Results.BadRequest();
-            }
-
-            await store.PublishDraftAsync(staging, metadata, form["skipCrop"] == "on", ct);
-            return Results.Accepted(value: new { id });
-        }
-        finally
-        {
-            if (Directory.Exists(staging.FullName))
-            {
-                staging.Delete(true);
-            }
-        }
-    }
+    private static List<UploadedPageInput> MapValidatedPages(IReadOnlyList<UploadAlbumPage> pages) =>
+        pages.Select(p => new UploadedPageInput(
+            p.OpenStream,
+            FileHelpers.DetectImageExtension(p.Header)!,
+            p.Full,
+            p.Corners,
+            string.IsNullOrEmpty(p.RawRotation)
+                ? PageRotation.None
+                : (PageRotation)int.Parse(p.RawRotation, CultureInfo.InvariantCulture)))
+            .ToList();
 }

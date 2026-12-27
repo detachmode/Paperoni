@@ -29,7 +29,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
         var scriptContent = originalContent;
         var scriptLineToSourceLine = Enumerable.Range(1, originalLines.Count).ToArray();
 
-        if (Path.GetExtension(scriptPath).Equals(".md", StringComparison.OrdinalIgnoreCase))
+        if (Path.GetExtension(scriptPath).Equals(Paperoni.Contract.FileExtensions.Markdown, StringComparison.OrdinalIgnoreCase))
         {
             var extraction = ExtractScriptFromMarkdown(originalContent);
             scriptContent = extraction.ScriptContent;
@@ -79,7 +79,6 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
             GetFilenameDelegate = getFileNameFunc,
             FormatDelegate = formatFunc,
             ValidateDelegate = validateFunc,
-            ScriptGlobals = globals,
             ScriptPath = scriptPath,
             SourceLines = originalLines,
             MapLineNumber = line => MapLineNumber(line, scriptLineToSourceLine)
@@ -184,7 +183,8 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
         "Serilog",
         "OpenAI",
         "UglyToad.PdfPig",
-        "SkiaSharp"
+        "SkiaSharp",
+        "FluentValidation"
     ];
 
     private static ScriptOptions ScriptOptions
@@ -220,7 +220,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
         }
     }
 
-    public static void FailIfNull(object o, string message)
+    private static void FailIfNull(object o, string message)
     {
         if (o == null)
         {

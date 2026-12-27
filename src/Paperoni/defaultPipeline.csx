@@ -120,7 +120,11 @@ string GetFilename(AiResponse response)
 }
 
 string YamlQuote(string value) =>
-    "\"" + value.Trim().Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    "\"" + value.Trim()
+        .Replace("\\", "\\\\")
+        .Replace("\"", "\\\"")
+        .Replace("\r", "\\r")
+        .Replace("\n", "\\n") + "\"";
 
 string OptionalField(string key, string? value) =>
     string.IsNullOrWhiteSpace(value) ? "" : $"\n{key}: {value.Trim()}";

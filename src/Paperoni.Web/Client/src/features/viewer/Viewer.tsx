@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { busy, client, get, type Album, type Format } from '../../shared/api'
 import { t } from '../../i18n'
 import { backdrop, closeDialog, desktop } from '../../shared/dialogs'
@@ -27,6 +27,7 @@ export default function Viewer({ album, selection, close }: Props) {
     queryKey: ['logs', album.id, album.status, album.report?.message],
     enabled: format === 'logs',
     queryFn: ({ signal }) => get<LogData>(base + 'logs', signal),
+    placeholderData: keepPreviousData,
     refetchInterval: busy(album) ? 1000 : false,
     gcTime: 0,
   })
@@ -131,7 +132,7 @@ export default function Viewer({ album, selection, close }: Props) {
         </p>
         <p id="status" className="inline-status" role="status">
           {message}
-        </p>{' '}
+        </p>
         <div id="preview" className="preview-shell">
           <div className="viewer-tabs" role="group" aria-label={t('viewer.tabsAria')}>
             <button
@@ -174,7 +175,7 @@ export default function Viewer({ album, selection, close }: Props) {
           </div>
           {pages && (
             <Pages
-              key={format + album.version + album.photoCount}
+              key={format + album.version + album.photoCount + String(album.hasPreview) + album.pages}
               album={album}
               photos={format === 'photos'}
               showError={setError}

@@ -120,11 +120,6 @@ export function App() {
           )}
         </main>
         <aside id="detailPane" className="detail-pane" aria-label={t('detail.aria')}>
-          <div id="detailEmpty" hidden={!!album} className="detail-empty">
-            <img src="/icon.svg" alt="" width="48" height="48" />
-            <h2>{t('detail.deskTitle')}</h2>
-            <p>{t('detail.deskNote')}</p>
-          </div>
           {album && selection && (
             <Suspense fallback={<p role="status">{t('thread.loading')}</p>}>
               <Viewer key={album.id} album={album} selection={selection} close={() => select(null)} />
@@ -134,13 +129,13 @@ export function App() {
       </div>
       <footer id="composer" className="composer-dock">
         <div className="composer-inner">
-          <input id="files" onChange={choose} type="file" multiple hidden accept="image/jpeg,image/png" />
+          <input id="files" onChange={choose} type="file" multiple hidden accept="image/jpeg,image/png,image/webp" />
           <input
             id="camera"
             onChange={choose}
             type="file"
             hidden
-            accept="image/jpeg,image/png"
+            accept="image/jpeg,image/png,image/webp"
             capture="environment"
           />
           <p id="fileError" className="inline-alert" role="alert" hidden></p>

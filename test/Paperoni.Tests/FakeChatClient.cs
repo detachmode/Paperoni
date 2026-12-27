@@ -9,7 +9,6 @@ internal sealed class FakeChatClient : IChatClient
     public Func<IEnumerable<ChatMessage>, ChatOptions?, ChatResponse>? Handler { get; set; }
     public DataContent[] LastImages { get; private set; } = [];
     public int InvocationCount { get; private set; }
-    public ChatClientMetadata Metadata { get; } = new("FakeChatClient", new Uri("http://localhost"), "fake-model");
 
     private string GetResponseJson()
     {

@@ -1,51 +1,40 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
-using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Paperoni.Contract.Validation;
 
 namespace Paperoni.ImageProcessing;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddImageProcessing(this IServiceCollection services, IConfiguration? configuration = null)
+    public static IServiceCollection AddImageProcessingSettings(this IServiceCollection services, IConfiguration? configuration = null)
     {
-        services.AddSingleton(_ => CroppingOptionsFrom(configuration));
-        services.AddSingleton(_ => ImageProcessingOptionsFrom(configuration));
-        services.AddSingleton<IPdfCreator, PdfCreator>();
-        services.AddSingleton<PdfMerger>();
+        var cropping = services.AddOptions<CroppingOptions>();
+        var processing = services.AddOptions<ImageProcessingOptions>();
+        if (configuration is not null)
+        {
+            cropping.Bind(configuration.GetSection(CroppingOptions.SectionName));
+            processing.Bind(configuration.GetSection(ImageProcessingOptions.SectionName));
+        }
+
+        cropping.ValidateWithFluentValidation<CroppingOptions, CroppingOptionsValidator>();
+        processing.ValidateWithFluentValidation<ImageProcessingOptions, ImageProcessingOptionsValidator>();
+
+        services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<CroppingOptions>>().Value);
+        services.TryAddSingleton(sp =>
+        {
+            var opts = sp.GetRequiredService<IOptions<ImageProcessingOptions>>().Value;
+            return opts with { JpegQuality = Math.Clamp(opts.JpegQuality, 1, 100) };
+        });
         return services;
     }
 
-    private static CroppingOptions CroppingOptionsFrom(IConfiguration? configuration)
+    public static IServiceCollection AddImageProcessing(this IServiceCollection services, IConfiguration? configuration = null)
     {
-        var section = configuration?.GetSection("Cropping");
-        if (section is null || !section.Exists())
-        {
-            return new CroppingOptions();
-        }
-
-        return new CroppingOptions
-        {
-            Mode = Enum.TryParse<CroppingMode>(section["Mode"], ignoreCase: true, out var mode) ? mode : CroppingMode.Auto,
-            HighConfidenceThreshold = double.TryParse(section["HighConfidenceThreshold"], CultureInfo.InvariantCulture, out var high) ? high : 0.75,
-            MediumConfidenceThreshold = double.TryParse(section["MediumConfidenceThreshold"], CultureInfo.InvariantCulture, out var medium) ? medium : 0.45
-        };
-    }
-
-    private static ImageProcessingOptions ImageProcessingOptionsFrom(IConfiguration? configuration)
-    {
-        var section = configuration?.GetSection("ImageProcessing");
-        if (section is null || !section.Exists())
-        {
-            return new ImageProcessingOptions();
-        }
-
-        return new ImageProcessingOptions
-        {
-            MaxDimension = int.TryParse(section["MaxDimension"], out var maxDimension) ? maxDimension : 2048,
-            JpegQuality = int.TryParse(section["JpegQuality"], out var jpegQuality) ? jpegQuality : 85,
-            CorrectionMode = Enum.TryParse<ImageCorrectionMode>(section["CorrectionMode"], ignoreCase: true, out var mode)
-                ? mode
-                : ImageCorrectionMode.AutoLevels
-        };
+        services.AddImageProcessingSettings(configuration);
+        services.AddSingleton<IPdfCreator, PdfCreator>();
+        services.TryAddSingleton<PdfThumbnailRenderer>();
+        return services;
     }
 }

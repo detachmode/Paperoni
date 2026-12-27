@@ -169,16 +169,11 @@ internal static partial class DocumentEdgeDetector
 
             if (best is null)
             {
-                return new PresetResult("lines", "Auto crop", null, 0, 0, 0, 0, 0, "No supported line intersections");
+                return new PresetResult("lines", "Auto crop", null, 0, 0);
             }
 
             var pixels = best.Select(p => new Point2f((float)(p.X * scaleX), (float)(p.Y * scaleY))).ToArray();
-            var margin = best.Min(p => Math.Min(Math.Min(p.X, _width - p.X), Math.Min(p.Y, _height - p.Y)));
-            var dest = ComputeDestSize(pixels);
-            var aspect = AspectPlausibility(dest);
-            return new PresetResult("lines", "Auto crop", pixels, score, PolygonArea(best) / (_width * _height),
-                Math.Clamp(margin * 4 / Math.Min(_width, _height), 0, 1), ComputeRectangularity(pixels),
-                aspect, "Detected via Auto crop");
+            return new PresetResult("lines", "Auto crop", pixels, score, PolygonArea(best) / (_width * _height));
         }
 
         public double Quality(Point2f[] quad)
@@ -266,6 +261,7 @@ internal static partial class DocumentEdgeDetector
             var ny = (b.X - a.X) / length;
             var sum = 0.0;
             contrast = 0;
+            var validSamples = 0;
             const int samples = 32;
             for (var i = 1; i <= samples; i++)
             {
@@ -277,14 +273,22 @@ internal static partial class DocumentEdgeDetector
                     continue;
                 }
 
+                validSamples++;
                 int Light(int offset) => _light[(int)Math.Round(y + ny * offset) * _width + (int)Math.Round(x + nx * offset)];
                 var paper = (Light(8) + Light(5)) * 0.5;
                 var outside = (Light(-4) + Light(-8)) * 0.5;
-                contrast += (paper - Light(-8)) / samples;
+                contrast += paper - Light(-8);
                 var shadow = Math.Min(Light(0), Math.Min(Light(-1), Light(2)));
                 sum += Math.Clamp((paper - Math.Min(outside, shadow * 0.7 + outside * 0.3)) / 48.0, 0, 1);
             }
-            return sum / samples;
+
+            if (validSamples == 0)
+            {
+                return 0;
+            }
+
+            contrast /= validSamples;
+            return sum / validSamples;
         }
     }
 }

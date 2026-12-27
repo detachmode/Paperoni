@@ -17,11 +17,17 @@ export function Header({ search, setSearch, visible, total, active }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(() => desktop.matches)
   const [dark, setDark] = useState(isDark)
   useEffect(() => {
     const change = () => setDark(isDark())
+    const onViewport = () => setIsDesktop(desktop.matches)
     scheme.addEventListener('change', change)
-    return () => scheme.removeEventListener('change', change)
+    desktop.addEventListener('change', onViewport)
+    return () => {
+      scheme.removeEventListener('change', change)
+      desktop.removeEventListener('change', onViewport)
+    }
   }, [])
   function toggleTheme() {
     const next = dark ? 'light' : 'dark'
@@ -55,7 +61,7 @@ export function Header({ search, setSearch, visible, total, active }: Props) {
         className="search-bar"
         role="search"
         aria-label={t('topbar.filterAlbums')}
-        hidden={!expanded}
+        hidden={!isDesktop && !expanded}
       >
         <label className="search-field" htmlFor="searchInput">
           <span className="sr-only">{t('topbar.searchAlbums')}</span>

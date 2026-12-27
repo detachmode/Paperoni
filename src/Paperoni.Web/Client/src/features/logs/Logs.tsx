@@ -3,18 +3,11 @@ import { busy, type Album, type Report } from '../../shared/api'
 import { t, translateStatus, translateStepState } from '../../i18n'
 import { formatDuration, dateLabel, formatBytes } from '../../shared/format'
 import { onRedo } from '../studio/scanner'
-interface Crop {
-  sourceFile?: string
-  finalStrategy?: string
-  mode?: string
-  reason?: string
-  openCv?: { confidence?: string; score?: number }
-}
+
 export interface LogData {
   logText: string
   report: Report | null
   status: string
-  cropDecisions?: Crop[]
 }
 
 export function Logs({
@@ -102,7 +95,7 @@ export function Logs({
                   disabled={deleting}
                   onClick={(e) => {
                     e.currentTarget.closest('dialog')?.close()
-                    onRedo(album, e.currentTarget)
+                    onRedo(album, null)
                   }}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -183,31 +176,6 @@ export function Logs({
           </ol>
         )}
       </section>
-      {!!data.cropDecisions?.length && (
-        <section className="diag-card">
-          <h3>{t('viewer.cropDecisions')}</h3>
-          <div className="crop-list">
-            {data.cropDecisions.map((item, i) => {
-              const cv = item.openCv
-              const score = typeof cv?.score === 'number' ? ' (' + cv.score.toFixed(2) + ')' : ''
-              const reason = [cv ? 'OpenCV: ' + (cv.confidence || 'n/a') + score : '', item.reason]
-                .filter(Boolean)
-                .join(' · ')
-              return (
-                <div className="crop-row" key={i}>
-                  <div className="crop-row-head">
-                    <strong>{item.sourceFile || t('viewer.page')}</strong>
-                    <span className="crop-strategy">
-                      {[item.finalStrategy, item.mode].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                  {reason && <p className="crop-reason">{reason}</p>}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
       <section className="diag-card">
         <h3>{t('viewer.executionLog')}</h3>
         <pre className="log-console">{data.logText || t('viewer.noLogs')}</pre>

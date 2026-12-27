@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Paperoni.Ai;
 
 public record TestNote(
     [property: Description("Title")]

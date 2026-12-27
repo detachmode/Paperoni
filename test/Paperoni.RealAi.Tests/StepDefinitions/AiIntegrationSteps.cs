@@ -17,7 +17,6 @@ public class AiIntegrationSteps
     private readonly int _albumId = 1;
     private readonly ITestOutputHelper _output;
     private string? _answer;
-    private string? _functionCallingAnswer;
 
     public AiIntegrationSteps(ITestOutputHelper output)
     {
@@ -54,24 +53,6 @@ public class AiIntegrationSteps
         await WriteScript(question);
         var result = await _pipelineService.RunAsync(_albumId, (type, msg) => _output.WriteLine($"[{type}]{msg}"));
         _answer = result.FormattedContent;
-    }
-
-    [When("I ask about the weather for a hike")]
-    public async Task WhenIAskAboutTheWeatherForAHike()
-    {
-        await WriteScript("What is the current weather for a moderate hike in Montreal?");
-        var result = await _pipelineService.RunAsync(_albumId, (type, msg) => _output.WriteLine($"[{type}]{msg}"));
-        _functionCallingAnswer = result.FormattedContent;
-        _output.WriteLine($"Function calling response: {_functionCallingAnswer}");
-    }
-
-    [Then("the answer should contain weather information")]
-    public void ThenAnswerShouldContainWeatherInformation()
-    {
-        Assert.NotNull(_functionCallingAnswer);
-        _output.WriteLine($"AI response: {_functionCallingAnswer}");
-        Assert.Contains("rain", _functionCallingAnswer, StringComparison.OrdinalIgnoreCase);
-        _output.WriteLine("Tool calling succeeded — AI invoked get_current_weather and used the result.");
     }
 
     [When("I send two images: a red square and a blue circle")]

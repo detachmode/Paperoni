@@ -1,8 +1,10 @@
 using Paperoni;
+using Paperoni.Ai;
 using Paperoni.AlbumProcessing;
 using Paperoni.AlbumProcessing.Workers;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
+using Paperoni.ImageProcessing;
 using Paperoni.Telegram;
 using Paperoni.Web;
 
@@ -38,6 +40,8 @@ var builder = Host.CreateApplicationBuilder(args);
 
 var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
 builder.Services.AddDiagnostics(builder.Configuration);
+builder.Services.AddAiSettings(builder.Configuration);
+builder.Services.AddImageProcessingSettings(builder.Configuration);
 builder.Services.AddDaemonAlbumProcessor(builder.Configuration);
 builder.Services.AddPaperoniTelegram(builder.Configuration);
 builder.Services.AddPaperoniWeb(builder.Configuration);

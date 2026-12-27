@@ -273,7 +273,6 @@ public sealed class AlbumWebTests : IAsyncLifetime
         var logs = await _client.GetFromJsonAsync<JsonElement>(url + "/logs");
         Assert.Equal(id, logs.GetProperty("albumId").GetInt32());
         Assert.Equal("Ready", logs.GetProperty("status").GetString());
-        Assert.True(logs.GetProperty("cropDecisions").GetArrayLength() >= 2);
         var markdown = await File.ReadAllTextAsync(Path.Combine(Output, "Lorem Ipsum.md"));
         Assert.Equal(markdown, await _client.GetStringAsync(url + "/md?download=true"));
         var preview = await _client.GetFromJsonAsync<JsonElement>(url + "/md");

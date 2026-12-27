@@ -7,16 +7,10 @@ namespace Paperoni.Diagnostics;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddMetricsServer(this IServiceCollection services, Func<string, string> formatMetrics)
-    {
-        return services.AddHostedService(sp =>
-            ActivatorUtilities.CreateInstance<MetricsServerService>(sp, formatMetrics));
-    }
-
     public static IServiceCollection AddDiagnostics(this IServiceCollection collection, IConfiguration configuration)
     {
         collection.AddOptions<DiagnosticsSettings>()
-            .Bind(configuration.GetSection("Diagnostics"))
+            .Bind(configuration.GetSection(DiagnosticsSettings.SectionName))
             .ValidateOnStart();
         collection.AddSingleton<DiagnosticsSettings>(sp =>
         {

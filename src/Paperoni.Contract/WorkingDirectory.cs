@@ -4,6 +4,7 @@ namespace Paperoni.Contract;
 
 public class WorkingDirectory
 {
+    private const string AlbumIdSequenceFile = ".next-album-id";
     private static readonly JsonSerializerOptions s_writeOptions = new() { WriteIndented = true };
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     public string? PaperoniWorkingDirectory { private get; init; }
@@ -16,6 +17,57 @@ public class WorkingDirectory
     public string GetAlbumDirectory(int messageId)
     {
         return Path.Combine(BasePath, messageId.ToString());
+    }
+
+    public int AllocateAlbumId()
+    {
+        _semaphore.Wait();
+        try
+        {
+            Directory.CreateDirectory(BasePath);
+
+            var maxExisting = 0;
+            foreach (var dir in Directory.EnumerateDirectories(BasePath))
+            {
+                if (int.TryParse(Path.GetFileName(dir), out var existingId) && existingId > maxExisting)
+                {
+                    maxExisting = existingId;
+                }
+            }
+
+            var sequencePath = Path.Combine(BasePath, AlbumIdSequenceFile);
+            var lastAllocated = 0;
+            if (File.Exists(sequencePath) &&
+                int.TryParse(File.ReadAllText(sequencePath).Trim(), out var persisted) &&
+                persisted > 0)
+            {
+                lastAllocated = persisted;
+            }
+
+            var nextId = Math.Max(maxExisting, lastAllocated) + 1;
+            var tempPath = sequencePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, nextId.ToString());
+                File.Move(tempPath, sequencePath, true);
+            }
+            catch
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+
+                throw;
+            }
+
+            Directory.CreateDirectory(GetAlbumDirectory(nextId));
+            return nextId;
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     public string RequireWorkingDirectory(int messageId)

@@ -22,7 +22,7 @@ export const AlbumCard = memo(function AlbumCard({album, selected, onOpen}: Prop
             : ''
     const imgKey = src + '|' + album.status + '|' + (album.version ?? '')
     const count = album.photoCount || album.pages
-    const telegram = Number(album.id) > 0
+    const telegram = Boolean(album.isTelegram)
     const name = done
         ? title(album)
         : album.name ||

@@ -43,7 +43,7 @@ public sealed class WebFixture
         using var response = await Client.PostAsync("/albums", form);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         AlbumId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        Assert.True(AlbumId < 0);
+        Assert.True(AlbumId > 0);
     }
 
     internal async Task InitializeAsync()

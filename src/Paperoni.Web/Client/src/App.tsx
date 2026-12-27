@@ -44,7 +44,7 @@ function useSearch(albums: Album[] | undefined, search: string) {
         const terms = query.split(/\s+/)
         return all.filter((a) => {
             if (matches.has(String(a.id))) return true
-            const source = a.archived ? 'library' : Number(a.id) > 0 ? 'telegram' : 'web'
+            const source = a.archived ? 'library' : a.isTelegram ? 'telegram' : 'web'
             const text = [
                 title(a),
                 a.caption,

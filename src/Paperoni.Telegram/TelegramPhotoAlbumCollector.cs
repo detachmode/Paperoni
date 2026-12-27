@@ -281,39 +281,38 @@ internal sealed class TelegramPhotoAlbumCollector(
     private async Task DownloadAndEnqueue(List<TelegramPhotoFile> photos)
     {
         var first = photos[0];
-        var msgId = first.MessageId;
+        var albumId = workingDirectory.AllocateAlbumId();
         var chatId = first.ChatId;
 
-        using var logScope = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = msgId });
+        using var logScope = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = albumId });
 
-        var downloadFolder = workingDirectory.RequireWorkingDirectory(msgId);
-        await SaveMetaData(photos);
+        var downloadFolder = workingDirectory.RequireWorkingDirectory(albumId);
+        await SaveMetaData(albumId, photos);
 
-        await DownloadAlbumFiles(photos, downloadFolder);
+        await DownloadAlbumFiles(albumId, photos, downloadFolder);
 
         var markup = new InlineKeyboardMarkup([
             [
-                InlineKeyboardButton.WithCallbackData("🔄 Retry", $"{TelegramCallbacks.RetryPrefix}{msgId}"),
-                InlineKeyboardButton.WithCallbackData("📋 Logs", $"{TelegramCallbacks.LogsPrefix}{msgId}")
+                InlineKeyboardButton.WithCallbackData("🔄 Retry", $"{TelegramCallbacks.RetryPrefix}{albumId}"),
+                InlineKeyboardButton.WithCallbackData("📋 Logs", $"{TelegramCallbacks.LogsPrefix}{albumId}")
             ]
         ]);
 
         var botReply = await botClient.SendMessage(chatId,
-            $"Downloaded album ({msgId}) with {photos.Count} files — queued for processing ⏳️",
-            replyParameters: msgId,
+            $"Downloaded album ({albumId}) with {photos.Count} files — queued for processing ⏳️",
+            replyParameters: first.MessageId,
             replyMarkup: markup);
 
-        await SaveMetaData(photos, botReply.MessageId);
+        await SaveMetaData(albumId, photos, botReply.MessageId);
 
-        queue.Enqueue(new WorkItem(msgId, false));
+        queue.Enqueue(new WorkItem(albumId, false));
     }
 
-    private async Task DownloadAlbumFiles(List<TelegramPhotoFile> photos, string downloadFolder)
+    private async Task DownloadAlbumFiles(int albumId, List<TelegramPhotoFile> photos, string downloadFolder)
     {
         await _semaphore.WaitAsync();
         try
         {
-            var albumId = photos[0].MessageId;
             var totalBytes = 0L;
             foreach (var photo in photos)
             {
@@ -328,7 +327,7 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
     }
 
-    private async Task SaveMetaData(List<TelegramPhotoFile> photos, int? replyMessageId = null)
+    private async Task SaveMetaData(int albumId, List<TelegramPhotoFile> photos, int? replyMessageId = null)
     {
         var first = photos[0];
         var metaData = new MetaData
@@ -341,7 +340,7 @@ internal sealed class TelegramPhotoAlbumCollector(
             AlbumMessageIds = photos.Select(photo => photo.MessageId).ToList()
         };
 
-        await workingDirectory.WriteData(first.MessageId, metaData);
+        await workingDirectory.WriteData(albumId, metaData);
     }
 
     private async Task<long> DownloadFile(string path, int messageId, string fileId)

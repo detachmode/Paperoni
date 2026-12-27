@@ -9,15 +9,15 @@ A set of photos uploaded via the web app or sent together as a Telegram media gr
 _Avoid_: Message group, batch
 
 **AlbumId**:
-The primary key throughout the pipeline — positive Telegram message ID of the first photo for Telegram albums, or a negative random integer for web uploads. Keys the working directory, reply message, span tags, and trace log routing.
+The primary key throughout the pipeline — a positive incremental integer starting from 1 for all albums (web uploads and optional Telegram uploads alike), allocated monotonically via `.next-album-id`. Keys the working directory, web routes, span tags, and trace log routing.
 _Avoid_: msgId, MessageId
 
 **Photo**:
-A single image file received from a Telegram user.
-_Avoid_: Image (prefer Photo when it comes from Telegram specifically; Image is acceptable in OpenCV/processing contexts)
+A single source image file belonging to an **Album** (uploaded via the web app or received from Telegram).
+_Avoid_: Image (use Photo for source album pages; Image is acceptable in OpenCV/processing contexts)
 
 **Working Directory**:
-A per-message folder on disk (`{DownloadBasePath}/{messageId}/`) where downloaded photos, metadata JSON, AI response, and the generated PDF live during processing.
+A per-album folder on disk (`{PaperoniWorkingDirectory}/{albumId}/`) where source photos, `MetaData.json`, AI response, `PipelineResult.json`, and the generated PDF live during processing.
 
 **Pipeline Script**:
 A C# script (`.csx`) that defines the schema, prompt, optional validation, filename logic, and output format for the pipeline. Loaded fresh on every album processing cycle. Must define four conventions: `Schema` (Type), `Prompt` (string), `GetFilename` (method), and `Format` (method), plus an optional `Validate` method.
@@ -30,26 +30,10 @@ A JSON file (`PipelineResult.json`) persisted in the **Working Directory** conta
 The final A4 document combining all processed photos, one per page with 1cm margins. Generated via QuestPDF after the OpenCV correction pipeline.
 
 **Processed Image**:
-A photo that has passed through the OpenCV pipeline: optional document-detection + perspective warp, and configurable correction (`AutoLevels`, `ShadowNormalized`, or `None`), encoded for PDF embedding.
-
-**Crop Detection Confidence**:
-A classification of how trustworthy an automatically detected document crop is for a **Photo**. Used to decide whether to accept the OpenCV crop or keep the full page.
-_Avoid_: Maybe-crop, fuzzy quality score
-
-**NoCrop Outcome**:
-A processing outcome where a **Photo** is not perspective-cropped and continues through grayscale + auto-level processing only.
-_Avoid_: Failure (when processing still continues)
-
-**Cropping Mode**:
-A setting that disables cropping, accepts high-confidence OpenCV crops, or uses any detected OpenCV outline.
-_Avoid_: Crop toggle, AI crop switch
-
-**Crop Decision Artifact**:
-A per-photo JSON record persisted in the **Working Directory** that captures crop routing evidence (OpenCV confidence metrics and final crop strategy).
-_Avoid_: Temp debug dump
+A photo that has passed through the OpenCV pipeline: optional perspective warp (from user-confirmed corners) and configurable correction (`AutoLevels`, `ShadowNormalized`, or `None`), encoded for PDF embedding.
 
 **Telegram Replier**:
-A component that edits the bot's reply message with emoji-prefixed progress status.
+An optional component (active when Telegram is enabled and the album has a non-zero `ChatId` in `MetaData.json`) that edits the bot's reply message with progress status and reacts to the source Telegram message.
 _Avoid_: Notifier, status updater
 
 **File Publisher**:
@@ -71,23 +55,17 @@ _Avoid_: Passing `msgId` as a parameter to every trace call.
 - An **Album** has exactly one **Working Directory**
 - A **Working Directory** contains the raw **Photos**, the LLM raw response, the **Pipeline Result**, and the **PDF**
 - Processing an **Album** produces one formatted output (Markdown) and one **PDF**
-- Each **Photo** has a **Crop Detection Confidence** classification before final crop selection
-- Each **Photo** may produce a **Crop Decision Artifact** in the **Working Directory**
-- The **Cropping Mode** determines how crop detection is routed before a **Processed Image** is produced
 - The **Pipeline Script** defines the LLM schema, prompt, filename, and output format
 - The **Pipeline Result** stores the LLM record and computed filename for retry/delete without re-running the script
 - The Markdown output is published via the **File Publisher** (Markdown target)
 - The **PDF** is published via the **File Publisher** (PDF target)
-- The **Telegram Replier** sends progress updates throughout the pipeline
+- The **Telegram Replier** optionally sends progress updates for Telegram-sourced albums (identified by `ChatId != 0` in `MetaData.json`)
 
 ## Example dialogue
 
 > **Dev:** "If an **Album** has no caption, does the formatted output still get written?"
 > **User:** "Yes — the **Pipeline Script** determines how captions are included. The pipeline injects them as script globals regardless."
 
-> **Dev:** "What if OpenCV doesn't find a document in a **Photo**?"
-> **User:** "It skips the perspective warp and still applies grayscale + auto-levels. The **Processed Image** just isn't cropped."
-
 ## Flagged ambiguities
 
-- "Image" was used to mean both a source **Photo** from Telegram and the **Processed Image** after OpenCV — these are distinct pipeline stages.
+- "Image" was used to mean both a source **Photo** and the **Processed Image** after OpenCV — these are distinct pipeline stages.

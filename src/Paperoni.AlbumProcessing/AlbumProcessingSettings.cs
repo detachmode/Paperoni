@@ -9,6 +9,7 @@ public class AlbumProcessingSettings
     public string? MarkdownOutputPath { get; set; }
     public string? PdfOutputPath { get; set; }
     public int WorkingDirectoryRetentionDays { get; set; }
+    public string? ScriptFilePath { get; set; }
 
     public string? EffectiveMarkdownOutputPath => TestMode ? TestModeOutputPath : MarkdownOutputPath;
     public string? EffectivePdfOutputPath => TestMode ? TestModeOutputPath : PdfOutputPath;

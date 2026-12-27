@@ -29,10 +29,6 @@ internal sealed class AiSettingsValidator : AbstractValidator<AiSettings>
             .NotEmpty()
             .WithMessage("Ai:Model is required");
 
-        RuleFor(x => x.ScriptFilePath)
-            .Must(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-            .WithMessage("Ai:ScriptFilePath must point to an existing script file");
-
         RuleFor(x => x.ApiKey)
             .NotEmpty()
             .When(x => Uri.TryCreate(x.Endpoint, UriKind.Absolute, out var endpoint) &&

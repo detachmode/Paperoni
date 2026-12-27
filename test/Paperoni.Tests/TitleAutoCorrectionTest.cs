@@ -1,4 +1,4 @@
-using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Scripting;
 
 namespace Paperoni.Tests;
 

@@ -15,6 +15,7 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     private const string RenamedNoteName = "2024-06-07 Café & Tea";
     private JsonElement _archived;
     private string _archivedUrl = "";
+    private string _invoiceContent = "";
     private JsonElement[] _matches = [];
     private string _noteUrl = "";
     private JsonElement[] _rows = [];
@@ -144,6 +145,7 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     [Given("an archived invoice containing {string} and an unrelated note")]
     public async Task ArchivedInvoiceAndUnrelatedNoteAsync(string content)
     {
+        _invoiceContent = content;
         Directory.CreateDirectory(web.Output);
         await File.WriteAllTextAsync(Path.Combine(web.Output, "2026-05-12 Invoice.md"),
             $"---\ncounterparty: Acme GmbH\n---\n{content}");
@@ -163,7 +165,7 @@ public sealed class LibrarySteps(DaemonScenario daemon, WebFixture web)
     {
         var id = Assert.Single(_matches).GetString();
         Assert.StartsWith("doc-", id);
-        Assert.Contains("PN7-0003-0845", await web.Client.GetStringAsync($"/albums/{id}/md?download=true"));
+        Assert.Contains(_invoiceContent, await web.Client.GetStringAsync($"/albums/{id}/md?download=true"));
     }
 
     [Then("no documents match the search")]

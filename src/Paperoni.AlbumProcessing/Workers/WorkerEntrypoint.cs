@@ -5,6 +5,7 @@ using Paperoni.AlbumProcessing.Processing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 
 namespace Paperoni.AlbumProcessing.Workers;
 
@@ -23,7 +24,7 @@ public static class WorkerEntrypoint
             var builder = Host.CreateApplicationBuilder(args);
             builder.Logging.ClearProviders();
             builder.Services.AddAiService(builder.Configuration);
-            builder.Services.AddSingleton<IScriptLoader, ScriptLoader>();
+            builder.Services.AddAlbumWorkerServices(builder.Configuration, false);
 
             using var host = builder.Build();
             await host.Services.ValidatePipelineScript();
@@ -53,6 +54,7 @@ public static class WorkerEntrypoint
         builder.Services.AddAiService(builder.Configuration);
         builder.Services.AddAlbumWorkerServices(builder.Configuration, false);
         builder.Services.AddImageProcessing(builder.Configuration);
+        builder.Services.AddPdf();
 
         configureNotifications(builder.Services, builder.Configuration, item.MessageId);
         var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);

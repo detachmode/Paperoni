@@ -1,25 +1,28 @@
 using System.Text;
-using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Paperoni.AlbumProcessing.Library;
 using Paperoni.AlbumProcessing.Storage;
 using Paperoni.Contract;
-using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 
 namespace Paperoni.Web.Features.Preview;
 
 internal sealed class PreviewEndpoints(
     AlbumStore store,
     AlbumCatalog catalog,
-    PdfThumbnailRenderer thumbnails,
-    IValidator<AlbumPreviewRequest> albumPreviewValidator,
-    IValidator<LibraryPreviewRequest> libraryPreviewValidator)
+    PdfThumbnailRenderer thumbnails)
 {
     public void Map(WebApplication app)
     {
-        app.MapGet("/albums/{id:int}/{format}", PreviewAsync);
-        app.MapGet("/albums/doc-{key}/{format}", LibraryPreviewAsync);
+        app.MapGet("/albums/{id:int}/thumbnail", AlbumThumbnailAsync);
+        app.MapGet("/albums/{id:int}/pdf", AlbumPdfAsync);
+        app.MapGet("/albums/{id:int}/md", AlbumMarkdownAsync);
+
+        app.MapGet("/albums/doc-{key}/thumbnail", LibraryThumbnailAsync);
+        app.MapGet("/albums/doc-{key}/pdf", LibraryPdf);
+        app.MapGet("/albums/doc-{key}/md", LibraryMarkdownAsync);
+
         app.MapGet("/albums/{id:int}/pages/{page:int:min(1)}", PageAsync);
         app.MapGet("/albums/{id:int}/photos/{photo:int:min(1)}", PhotoAsync);
     }
@@ -45,100 +48,92 @@ internal sealed class PreviewEndpoints(
             : Results.NotFound();
     }
 
-    private async Task<IResult> LibraryPreviewAsync(string key, string format, bool? download, CancellationToken ct)
+    private async Task<IResult> LibraryThumbnailAsync(string key, CancellationToken ct)
     {
-        var request = new LibraryPreviewRequest(key, format, download == true);
-        var validation = await libraryPreviewValidator.ValidateAsync(request, ct);
-        if (!validation.IsValid)
-        {
-            return Results.NotFound();
-        }
-
-        PreviewFormatParsing.TryParse(request.Format, out var previewFormat);
-        var doc = catalog.FindLibraryDocument(request.Key);
-
-        switch (previewFormat)
-        {
-            case PreviewFormat.Thumbnail:
-                return doc?.Pdf is { Exists: true } thumbPdf
-                    ? await RenderPdfThumbnailAsync(thumbPdf, ct)
-                    : Results.NotFound();
-
-            case PreviewFormat.Pdf:
-                return doc?.Pdf is { Exists: true } pdfFile
-                    ? Results.File(pdfFile.FullName, MediaTypes.Pdf, request.Download ? pdfFile.Name : null,
-                        enableRangeProcessing: true)
-                    : Results.NotFound();
-
-            case PreviewFormat.Md:
-                if (doc?.Markdown is not { Exists: true } mdFile)
-                {
-                    return Results.NotFound();
-                }
-
-                if (request.Download)
-                {
-                    return Results.File(mdFile.FullName, MediaTypes.Markdown, mdFile.Name);
-                }
-
-                var markdown = await File.ReadAllTextAsync(mdFile.FullName, ct);
-                return Results.Ok(new { html = MarkdownPreview.Render(markdown), markdown });
-
-            default:
-                return Results.NotFound();
-        }
+        var doc = catalog.FindLibraryDocument(key);
+        return doc?.Pdf is { Exists: true } thumbPdf
+            ? await RenderPdfThumbnailAsync(thumbPdf, ct)
+            : Results.NotFound();
     }
 
-    private async Task<IResult> PreviewAsync(int id, string format, bool? download, CancellationToken ct)
+    private IResult LibraryPdf(string key, bool? download)
     {
-        var request = new AlbumPreviewRequest(id, format, download == true);
-        var validation = await albumPreviewValidator.ValidateAsync(request, ct);
-        if (!validation.IsValid)
+        var doc = catalog.FindLibraryDocument(key);
+        return doc?.Pdf is { Exists: true } pdfFile
+            ? Results.File(pdfFile.FullName, MediaTypes.Pdf, download == true ? pdfFile.Name : null,
+                enableRangeProcessing: true)
+            : Results.NotFound();
+    }
+
+    private async Task<IResult> LibraryMarkdownAsync(string key, bool? download, CancellationToken ct)
+    {
+        var doc = catalog.FindLibraryDocument(key);
+        if (doc?.Markdown is not { Exists: true } mdFile)
         {
             return Results.NotFound();
         }
 
-        PreviewFormatParsing.TryParse(request.Format, out var previewFormat);
-        var album = await store.ReadAsync(request.Id, ct);
-        if (album?.Version is null || album.Name is null)
+        if (download == true)
+        {
+            return Results.File(mdFile.FullName, MediaTypes.Markdown, mdFile.Name);
+        }
+
+        var markdown = await File.ReadAllTextAsync(mdFile.FullName, ct);
+        return Results.Ok(new { html = MarkdownPreview.Render(markdown), markdown });
+    }
+
+    private async Task<IResult> AlbumThumbnailAsync(int id, CancellationToken ct)
+    {
+        if (await TryGetPublishedAlbumNameAsync(id, ct) is not { } name)
         {
             return Results.NotFound();
         }
 
-        var name = album.Name;
-        switch (previewFormat)
+        if (store.GetPreviewPagePath(id, 1) is { } preview)
         {
-            case PreviewFormat.Thumbnail:
-                if (store.GetPreviewPagePath(request.Id, 1) is { } preview)
-                {
-                    return Results.File(preview, MediaTypes.Jpeg);
-                }
-
-                return store.GetPublishedPdfPath(request.Id, name) is { } thumbPdfPath
-                    ? await RenderPdfThumbnailAsync(new FileInfo(thumbPdfPath), ct)
-                    : Results.NotFound();
-
-            case PreviewFormat.Pdf:
-                return store.GetPublishedPdfPath(request.Id, name) is { } pdfPath
-                    ? Results.File(pdfPath, MediaTypes.Pdf, request.Download ? name + FileExtensions.Pdf : null,
-                        enableRangeProcessing: true)
-                    : Results.NotFound();
-
-            case PreviewFormat.Md:
-                var markdown = await store.ReadPublishedMarkdownAsync(request.Id, name, ct);
-                if (markdown is null)
-                {
-                    return Results.NotFound();
-                }
-
-                return request.Download
-                    ? Results.File(Encoding.UTF8.GetBytes(markdown), MediaTypes.Markdown,
-                        name + FileExtensions.Markdown)
-                    : Results.Ok(new { html = MarkdownPreview.Render(markdown), markdown });
-
-            default:
-                return Results.NotFound();
+            return Results.File(preview, MediaTypes.Jpeg);
         }
+
+        return store.GetPublishedPdfPath(id, name) is { } thumbPdfPath
+            ? await RenderPdfThumbnailAsync(new FileInfo(thumbPdfPath), ct)
+            : Results.NotFound();
+    }
+
+    private async Task<IResult> AlbumPdfAsync(int id, bool? download, CancellationToken ct)
+    {
+        if (await TryGetPublishedAlbumNameAsync(id, ct) is not { } name)
+        {
+            return Results.NotFound();
+        }
+
+        return store.GetPublishedPdfPath(id, name) is { } pdfPath
+            ? Results.File(pdfPath, MediaTypes.Pdf, download == true ? name + FileExtensions.Pdf : null,
+                enableRangeProcessing: true)
+            : Results.NotFound();
+    }
+
+    private async Task<IResult> AlbumMarkdownAsync(int id, bool? download, CancellationToken ct)
+    {
+        if (await TryGetPublishedAlbumNameAsync(id, ct) is not { } name)
+        {
+            return Results.NotFound();
+        }
+
+        var markdown = await store.ReadPublishedMarkdownAsync(id, name, ct);
+        if (markdown is null)
+        {
+            return Results.NotFound();
+        }
+
+        return download == true
+            ? Results.File(Encoding.UTF8.GetBytes(markdown), MediaTypes.Markdown, name + FileExtensions.Markdown)
+            : Results.Ok(new { html = MarkdownPreview.Render(markdown), markdown });
+    }
+
+    private async Task<string?> TryGetPublishedAlbumNameAsync(int id, CancellationToken ct)
+    {
+        var album = await store.ReadAsync(id, ct);
+        return album?.Version is not null ? album.Name : null;
     }
 
     private async Task<IResult> RenderPdfThumbnailAsync(FileInfo pdf, CancellationToken ct)

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using Paperoni.Ai;
+using Paperoni.AlbumProcessing.Scripting;
 using Xunit.Abstractions;
 
 namespace Paperoni.Tests;
@@ -435,8 +435,6 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
     public async Task InvokeGetFilename_UsingMarkdownHelper()
     {
         var script = """
-                     using Paperoni.Ai;
-
                      public record TestNote(string Title, string? DocumentDate);
 
                      var Schema = typeof(TestNote);
@@ -478,8 +476,6 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
     public async Task LoadAsync_WithValidate_SetsValidateDelegate()
     {
         var script = """
-                     using Paperoni.Ai;
-
                      public record TestNote(string Title);
 
                      var Schema = typeof(TestNote);
@@ -541,8 +537,6 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
     public async Task InvokeValidate_AllAssertionsPass_DoesNotThrow()
     {
         var script = """
-                     using Paperoni.Ai;
-
                      public record TestNote(string Title, string Importance);
 
                      var Schema = typeof(TestNote);
@@ -579,8 +573,6 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
     public async Task InvokeValidate_AssertionsFail_ThrowsValidationExceptionWithAllFailures()
     {
         var script = """
-                     using Paperoni.Ai;
-
                      public record TestNote(string Title, string Importance, string[] Tags);
 
                      var Schema = typeof(TestNote);
@@ -656,8 +648,6 @@ public class ScriptLoaderTests(ITestOutputHelper testOutputHelper)
     public async Task LoadAsync_MalformedValidate_ThrowsInvalidPipelineScriptException()
     {
         var script = """
-                     using Paperoni.Ai;
-
                      public record TestNote(string Title);
 
                      var Schema = typeof(TestNote);

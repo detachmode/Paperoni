@@ -1,5 +1,5 @@
 using FluentValidation;
-using Paperoni.Ai;
+using Paperoni.Ai.Chat;
 using Paperoni.Contract;
 
 namespace Paperoni.Web.Features.Chat;

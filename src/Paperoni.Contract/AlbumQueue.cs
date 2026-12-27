@@ -4,8 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Paperoni.Contract;
 
-public sealed record WorkItem(int MessageId, bool IsRetry);
-
 public class AlbumQueue
 {
     private readonly ConcurrentDictionary<int, AlbumStatus> _active = new();

@@ -35,8 +35,7 @@ public static class DependencyInjection
         IConfiguration? configuration = null)
     {
         services.AddImageProcessingSettings(configuration);
-        services.AddSingleton<IPdfCreator, PdfCreator>();
-        services.TryAddSingleton<PdfThumbnailRenderer>();
+        services.TryAddSingleton<IImageProcessor, ImageProcessor>();
         return services;
     }
 }

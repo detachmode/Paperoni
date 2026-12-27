@@ -27,6 +27,7 @@
     <PackageReference Include="Microsoft.Extensions.AI"/>
     <ProjectReference Include="..\..\src\Paperoni.Ai\Paperoni.Ai.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.Pdf\Paperoni.Pdf.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni.Telegram\Paperoni.Telegram.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni\Paperoni.csproj"/>
   </ItemGroup>

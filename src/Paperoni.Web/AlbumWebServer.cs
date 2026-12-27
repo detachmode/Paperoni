@@ -2,7 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Paperoni.Ai;
+using Paperoni.Ai.UsageMetric;
 using Paperoni.Contract;
 using Paperoni.Web.Features.Albums;
 using Paperoni.Web.Features.Chat;

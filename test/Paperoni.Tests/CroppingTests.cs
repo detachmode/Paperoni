@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Paperoni.Contract;
 using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 using UglyToad.PdfPig;
 
 namespace Paperoni.Tests;
@@ -54,6 +55,7 @@ public class CroppingTests
         var services = new ServiceCollection();
         services.AddSingleton(workingDirectory);
         services.AddImageProcessing(config);
+        services.AddPdf();
         services.AddLogging();
 
         await using var sp = services.BuildServiceProvider();

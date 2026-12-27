@@ -24,9 +24,6 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
 {
     private readonly Lock _gate = new();
 
-    private readonly Dictionary<string, (DateTime Updated, long Size, string Content)> _markdownCache =
-        new(StringComparer.OrdinalIgnoreCase);
-
     private readonly Dictionary<string, (DateTime Updated, long Size, int Pages)> _pageCountCache =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -81,24 +78,9 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             return "";
         }
 
-        lock (_gate)
-        {
-            if (_markdownCache.TryGetValue(file.FullName, out var cached) &&
-                cached.Updated == file.LastWriteTimeUtc && cached.Size == file.Length)
-            {
-                return cached.Content;
-            }
-        }
-
         try
         {
-            var content = File.ReadAllText(file.FullName);
-            lock (_gate)
-            {
-                _markdownCache[file.FullName] = (file.LastWriteTimeUtc, file.Length, content);
-            }
-
-            return content;
+            return File.ReadAllText(file.FullName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -110,7 +92,6 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
     {
         var pdfs = Files(settings.EffectivePdfOutputPath, FileExtensions.Pdf);
         var notes = Files(settings.EffectiveMarkdownOutputPath, FileExtensions.Markdown);
-        var activeMdPaths = notes.Values.Select(f => f.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var activePdfPaths = pdfs.Values.Select(f => f.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Resolve PDF references outside the lock so disk I/O doesn't block concurrent readers.
@@ -128,11 +109,6 @@ public sealed class PublishedLibrary(AlbumProcessingSettings settings)
             foreach (var stale in _references.Keys.Where(key => !notes.ContainsKey(key)).ToArray())
             {
                 _references.Remove(stale);
-            }
-
-            foreach (var stale in _markdownCache.Keys.Where(path => !activeMdPaths.Contains(path)).ToArray())
-            {
-                _markdownCache.Remove(stale);
             }
 
             foreach (var stale in _pageCountCache.Keys.Where(path => !activePdfPaths.Contains(path)).ToArray())

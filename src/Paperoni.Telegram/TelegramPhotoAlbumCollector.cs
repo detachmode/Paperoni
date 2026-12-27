@@ -22,7 +22,7 @@ internal sealed class TelegramPhotoAlbumCollector(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var me = await botClient.GetMe(cancellationToken: cancellationToken);
+        var me = await botClient.GetMe(cancellationToken);
         if (botClient is TelegramBotClient tgBot)
         {
             tgBot.OnMessage += HandleMessage;
@@ -80,10 +80,24 @@ internal sealed class TelegramPhotoAlbumCollector(
                 return;
             }
 
+            var albumDir = workingDirectory.GetAlbumDirectory(retryId);
+            var existingMetadata = await workingDirectory.GetData<MetaData>(retryId);
+            if (FileHelpers.AlbumPages(albumDir, existingMetadata).Count == 0)
+            {
+                logger.LogWarning("Retry rejected for album {AlbumId}: no images found in working directory", retryId);
+                if (query.Message is { } missingMessage)
+                {
+                    await botClient.EditMessageText(missingMessage.Chat.Id, missingMessage.MessageId,
+                        $"❌ Cannot retry album {retryId}: original images are no longer available.");
+                }
+
+                return;
+            }
+
             if (query.Message is { } message)
             {
                 await botClient.EditMessageText(message.Chat.Id, message.MessageId, $"🔄 Retrying album {retryId} ..");
-                await EnsureRetryMetadata(retryId, message);
+                await EnsureRetryMetadata(retryId, message, existingMetadata);
             }
 
             queue.Enqueue(new WorkItem(retryId, true));
@@ -116,13 +130,11 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
     }
 
-    private async Task EnsureRetryMetadata(int albumId, Message replyMessage)
+    private async Task EnsureRetryMetadata(int albumId, Message replyMessage, MetaData? existingMetadata)
     {
-        var metadata = await workingDirectory.GetData<MetaData>(albumId) ?? new MetaData
+        var metadata = existingMetadata ?? new MetaData
         {
-            MessageId = albumId,
-            Date = replyMessage.Date,
-            AlbumMessageIds = [albumId]
+            MessageId = albumId, Date = replyMessage.Date, AlbumMessageIds = [albumId]
         };
 
         metadata.ChatId = replyMessage.Chat.Id;
@@ -185,11 +197,11 @@ internal sealed class TelegramPhotoAlbumCollector(
         }
 
         var file = new TelegramPhotoFile(
-            ChatId: message.Chat.Id,
-            MessageId: message.MessageId,
-            FileId: fileId,
-            Caption: message.Caption,
-            Date: message.Date
+            message.Chat.Id,
+            message.MessageId,
+            fileId,
+            message.Caption,
+            message.Date
         );
 
         if (string.IsNullOrEmpty(message.MediaGroupId))
@@ -204,6 +216,7 @@ internal sealed class TelegramPhotoAlbumCollector(
             {
                 logger.DownloadError(e);
             }
+
             return;
         }
 
@@ -221,11 +234,11 @@ internal sealed class TelegramPhotoAlbumCollector(
 
             buffer.Timer = new Timer(
 #pragma warning disable CS4014
-                callback: _ => Flush(key),
+                _ => Flush(key),
 #pragma warning restore CS4014
-                state: null,
-                dueTime: _debounceTime,
-                period: Timeout.InfiniteTimeSpan
+                null,
+                _debounceTime,
+                Timeout.InfiniteTimeSpan
             );
         }
     }
@@ -323,7 +336,7 @@ internal sealed class TelegramPhotoAlbumCollector(
             MessageId = first.MessageId,
             ChatId = first.ChatId,
             ReplyMessageId = replyMessageId,
-            AlbumMessageIds = photos.Select(photo => photo.MessageId).ToList(),
+            AlbumMessageIds = photos.Select(photo => photo.MessageId).ToList()
         };
 
         await workingDirectory.WriteData(first.MessageId, metaData);
@@ -344,17 +357,17 @@ internal sealed class TelegramPhotoAlbumCollector(
             int read;
             await using (var stream = File.OpenRead(tempPath))
             {
-                read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false);
+                read = await stream.ReadAtLeastAsync(header, header.Length, false);
             }
 
             var extension = FileHelpers.DetectImageExtension(header.AsSpan(0, read))
-                ?? (tgFile.FilePath is { } tgPath && FileHelpers.IsImageFile(tgPath)
-                    ? Path.GetExtension(tgPath).ToLowerInvariant()
-                    : FileExtensions.Jpg);
+                            ?? (tgFile.FilePath is { } tgPath && FileHelpers.IsImageFile(tgPath)
+                                ? Path.GetExtension(tgPath).ToLowerInvariant()
+                                : FileExtensions.Jpg);
 
             var name = messageId + extension;
             var filePath = Path.Combine(path, name);
-            File.Move(tempPath, filePath, overwrite: true);
+            File.Move(tempPath, filePath, true);
 
             var size = new FileInfo(filePath).Length;
             logger.FileDownloaded(name, size);

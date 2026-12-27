@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
-using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 
 namespace Paperoni.IntegrationTests.StepDefinitions;
 

@@ -9,6 +9,7 @@ using Paperoni.Ai;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
+using Paperoni.Pdf;
 using Reqnroll;
 using Xunit.Abstractions;
 
@@ -89,7 +90,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
                 ["AlbumProcessing:TestModeOutputPath"] = _outputDir,
                 ["AlbumProcessing:MarkdownOutputPath"] = _outputDir,
                 ["AlbumProcessing:PdfOutputPath"] = _outputDir,
-                ["Ai:ScriptFilePath"] = _scriptFilePath
+                ["AlbumProcessing:ScriptFilePath"] = _scriptFilePath
             })
             .AddLiveAi(_tempBase)
             .Build();
@@ -104,6 +105,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         services.AddSingleton<IAlbumNotifications>(_telegram);
         services.AddAiService(config);
         services.AddImageProcessing(config);
+        services.AddPdf();
         services.AddAlbumProcessor(config);
         services.AddSingleton<IConfiguration>(config);
         services.AddLogging();
@@ -188,7 +190,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         var joined = string.Join("\n", lines);
 
         Assert.Contains("AlbumProcessor.ExecuteAsync", joined);
-        Assert.Contains("PipelineService.RunAsync", joined);
+        Assert.Contains("AlbumAiPipeline.RunAsync", joined);
         Assert.Contains("PdfCreator.CreatePdf", joined);
         Assert.Contains("FilePublisher.PublishStringAsync", joined);
     }

@@ -2,10 +2,9 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.CodeAnalysis.Scripting;
-using Microsoft.Extensions.Logging;
 using Paperoni.Contract;
 
-namespace Paperoni.Ai;
+namespace Paperoni.AlbumProcessing.Scripting;
 
 public interface IScriptLoader
 {
@@ -53,7 +52,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
 
             var scriptOptions = ScriptOptions.Default
                 .WithImports("System", "System.Collections.Generic", "System.Linq", "System.ComponentModel",
-                    "Microsoft.Extensions.Logging")
+                    "Microsoft.Extensions.Logging", "Paperoni.AlbumProcessing.Scripting")
                 .WithReferences(assemblyPaths);
             field = scriptOptions;
 

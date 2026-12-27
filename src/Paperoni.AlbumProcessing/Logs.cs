@@ -44,4 +44,8 @@ internal static partial class Logs
 
     [LoggerMessage(Level = LogLevel.Error, Message = "❌ Error processing album {AlbumId}")]
     public static partial void AlbumProcessingFailed(this ILogger logger, Exception exception, int? albumId);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "🤖 Summary: {Length} chars, {Latency:F1}s, title=\"{Title}\"")]
+    public static partial void AiSummaryCompleted(this ILogger logger, int length, double latency, string title);
 }

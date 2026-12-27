@@ -1,4 +1,6 @@
+using System.Net;
 using FluentValidation;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Paperoni.Ai;
@@ -49,5 +51,11 @@ public static class DependencyInjection
         services.AddSingleton<AlbumWebServer>();
         services.AddHostedService(sp => sp.GetRequiredService<AlbumWebServer>());
         return services;
+    }
+
+    public static WebApplication BuildPaperoniWebApplication(this IServiceProvider services, int port,
+        IPAddress? address = null)
+    {
+        return services.GetRequiredService<AlbumWebServer>().Build(port, address);
     }
 }

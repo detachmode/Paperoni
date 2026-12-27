@@ -7,7 +7,7 @@ using Paperoni.Diagnostics;
 
 namespace Paperoni.AlbumProcessing.Processing;
 
-internal record AlbumAiResult(string Filename, string FormattedContent);
+internal sealed record AlbumAiResult(string Filename, string FormattedContent);
 
 internal sealed class AlbumAiPipeline(
     WorkingDirectory workingDirectory,

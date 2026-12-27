@@ -10,8 +10,7 @@ namespace Paperoni.ImageProcessing;
 
 internal sealed class ImageProcessor(
     ILogger<ImageProcessor> logger,
-    ImageProcessingOptions imageProcessingOptions,
-    CroppingOptions croppingOptions) : IImageProcessor
+    ImageProcessingOptions imageProcessingOptions) : IImageProcessor
 {
     private const int MaxProcessingLongSide = 2800;
 
@@ -28,7 +27,6 @@ internal sealed class ImageProcessor(
         CancellationToken cancellationToken = default)
     {
         var keepOriginal = metadata?.KeepOriginal == true;
-        var mode = croppingOptions.Mode;
 
         using var workers = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount, 1, 4));
         var tasks = originalImages.Select((imageFile, index) => Tracer.TraceAsync<ImageProcessor, byte[]>(async scope =>
@@ -38,29 +36,30 @@ internal sealed class ImageProcessor(
             {
                 var fileName = Path.GetFileName(imageFile);
                 scope.SetTag("file", fileName);
-                scope.SetTag("croppingMode", mode);
                 scope.SetTag("keepOriginal", keepOriginal);
 
                 var pageOptions = GetPageOptions(metadata, imageFile);
                 var imageData = await File.ReadAllBytesAsync(imageFile, cancellationToken);
                 var processed = await AutoCorrectWithRouting(imageData, imageFile, pageOptions, workingDirectoryPath,
-                    mode,
                     keepOriginal, cancellationToken);
 
                 scope.SetTag("documentDetected", processed.DocumentDetected);
                 scope.SetTag("cropStrategy", processed.CropStrategy);
-                scope.SetTag("cropConfidence", processed.CropConfidence);
-                scope.SetTag("cropScore", processed.CropScore);
                 scope.SetTag("processingTimeMs", processed.ProcessingTime.TotalMilliseconds);
 
-                var status = $"✂️ Photo {index + 1}: {processed.CropStatus}";
+                var status = processed.CropStrategy == CropStrategy.Manual
+                    ? $"✂️ Photo {index + 1}: {processed.CropStatus}"
+                    : $"📄 Photo {index + 1}";
                 if (statusCallback is not null)
                 {
                     await statusCallback(status);
                 }
 
                 logger.ImageProcessed(fileName, processed.DocumentDetected, processed.ProcessingTime.TotalMilliseconds);
-                logger.CropProcessed(fileName, processed.CropStatus);
+                if (pageOptions?.Corners is { Length: > 0 })
+                {
+                    logger.CropProcessed(fileName, processed.CropStatus);
+                }
 
                 return processed.ProcessedImage;
             }
@@ -83,7 +82,7 @@ internal sealed class ImageProcessor(
     }
 
     private async Task<ProcessedImageResult> AutoCorrectWithRouting(byte[] imageData, string imageFile,
-        PageOptions? pageOptions, string workingDirectoryPath, CroppingMode mode, bool keepOriginal,
+        PageOptions? pageOptions, string workingDirectoryPath, bool keepOriginal,
         CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();
@@ -94,20 +93,17 @@ internal sealed class ImageProcessor(
         }
 
         var jpegQuality = imageProcessingOptions.JpegQuality;
-        OpenCvDetectionResult openCv;
         var finalStrategy = CropStrategy.NoCrop;
         string reason;
         byte[] processed;
 
-        if (mode == CroppingMode.Off || pageOptions?.Full == true)
+        if (pageOptions?.Full == true)
         {
-            openCv = OpenCvDetectionResult.None("Cropping disabled");
-            reason = "Cropping disabled";
+            reason = "Full page requested";
             processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
         }
         else if (pageOptions?.Corners is { Length: > 0 } corners)
         {
-            openCv = OpenCvDetectionResult.None("Manual corners selected");
             if (PageCorners.IsValidCrop(corners))
             {
                 var pixels = ToPixelCorners(corners, src.Width, src.Height);
@@ -132,24 +128,12 @@ internal sealed class ImageProcessor(
         }
         else
         {
-            openCv = DocumentEdgeDetector.DetectBest(src, croppingOptions);
-            if (openCv.Corners is not null &&
-                (mode == CroppingMode.OpenCvOnly || openCv.Confidence == CropDetectionConfidence.High))
-            {
-                processed = ApplyCrop(src, openCv.Corners, jpegQuality, keepOriginal);
-                finalStrategy = CropStrategy.OpenCv;
-                reason = mode == CroppingMode.OpenCvOnly ? "OpenCV-only mode" : "OpenCV high confidence";
-            }
-            else
-            {
-                processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
-                reason = openCv.Corners is null ? openCv.Reason : $"OpenCV {openCv.Confidence} confidence";
-            }
+            reason = "No corners provided";
+            processed = EncodeNoCrop(src, imageData, wasResized, jpegQuality, keepOriginal);
         }
 
         sw.Stop();
-        await WriteCropDecision(imageFile, workingDirectoryPath, mode, finalStrategy, reason, openCv,
-            cancellationToken);
+        await WriteCropDecision(imageFile, workingDirectoryPath, finalStrategy, reason, cancellationToken);
 
         return new ProcessedImageResult
         {
@@ -157,9 +141,7 @@ internal sealed class ImageProcessor(
             DocumentDetected = finalStrategy != CropStrategy.NoCrop,
             ProcessingTime = sw.Elapsed,
             CropStrategy = finalStrategy,
-            CropConfidence = openCv.Confidence,
-            CropScore = openCv.Score,
-            CropStatus = FormatCropStatus(openCv, finalStrategy, reason)
+            CropStatus = FormatCropStatus(finalStrategy, reason)
         };
     }
 
@@ -247,25 +229,14 @@ internal sealed class ImageProcessor(
         return [.. normalizedCorners.Select(p => new Point2f((float)(p.X * width), (float)(p.Y * height)))];
     }
 
-    private static async Task WriteCropDecision(string imageFile, string workingDirectoryPath, CroppingMode mode,
-        CropStrategy finalStrategy, string reason, OpenCvDetectionResult openCv,
-        CancellationToken cancellationToken)
+    private static async Task WriteCropDecision(string imageFile, string workingDirectoryPath,
+        CropStrategy finalStrategy, string reason, CancellationToken cancellationToken)
     {
         var artifact = new CropDecisionArtifact
         {
             SourceFile = Path.GetFileName(imageFile),
-            Mode = mode,
             FinalStrategy = finalStrategy,
-            Reason = reason,
-            OpenCv = new OpenCvCropEvidence
-            {
-                Detected = openCv.Corners is not null,
-                Confidence = openCv.Confidence,
-                Score = openCv.Score,
-                AreaRatio = openCv.AreaRatio,
-                Reason = openCv.Reason,
-                Corners = openCv.Corners?.Select(p => new CropPoint(p.X, p.Y)).ToArray()
-            }
+            Reason = reason
         };
 
         var fileName = Path.GetFileNameWithoutExtension(imageFile) + FileExtensions.CropDecisionJson;
@@ -273,12 +244,11 @@ internal sealed class ImageProcessor(
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(artifact, s_jsonOptions), cancellationToken);
     }
 
-    private static string FormatCropStatus(OpenCvDetectionResult openCv, CropStrategy strategy, string reason)
+    private static string FormatCropStatus(CropStrategy strategy, string reason)
     {
         return strategy switch
         {
             CropStrategy.Manual => "Manual crop",
-            CropStrategy.OpenCv => $"OpenCV {openCv.Confidence} ({openCv.Score:F2}) -> kept",
             _ => $"NoCrop ({reason})"
         };
     }

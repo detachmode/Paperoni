@@ -260,7 +260,6 @@ Use double underscores (`__`) in environment variables to map nested keys from `
 | `Cropping__Mode`                                 | `Auto`            | `Auto` accepts high-confidence OpenCV crops. `OpenCvOnly` uses any detected outline. `Off` keeps full pages. |
 | `Cropping__HighConfidenceThreshold`              | `0.75`            | OpenCV score cutoff for high-confidence crops                                                                |
 | `Cropping__MediumConfidenceThreshold`            | `0.45`            | OpenCV score cutoff for medium-confidence crops                                                              |
-| `ImageProcessing__CorrectionMode`                | `AutoLevels`      | PDF image correction mode: `AutoLevels`, `ShadowNormalized`, or `None`                                       |
 | `AlbumProcessing__WorkingDirectoryRetentionDays` | `7`               | Days to retain per-album working directories (`<= 0` keeps forever)                                          |
 | `AlbumProcessing__TestMode`                      | `false`           | Route all output to `TestModeOutputPath`                                                                     |
 | `AlbumProcessing__TestModeOutputPath`            | None              | Output directory when test mode is enabled                                                                   |

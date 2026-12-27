@@ -34,13 +34,10 @@ export interface Album {
     isTelegram?: boolean
 }
 
-export type CorrectionMode = 'AutoLevels' | 'ShadowNormalized' | 'None'
-
 export interface Config {
     aiMaxPages: number
     summaryModel: string | null
     chatModel: string | null
-    correctionMode?: CorrectionMode
     version?: string
     commitSha?: string
 }

@@ -102,13 +102,12 @@ public sealed class WebHostingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ConfigReportsModelsPageLimitAndCorrectionMode()
+    public async Task ConfigReportsModelsAndPageLimit()
     {
         var config = await _web.Client.GetFromJsonAsync<JsonElement>("/config");
         Assert.Equal(2, config.GetProperty("aiMaxPages").GetInt32());
         Assert.Equal("fake", config.GetProperty("summaryModel").GetString());
         Assert.Equal("fake", config.GetProperty("chatModel").GetString());
-        Assert.Equal("AutoLevels", config.GetProperty("correctionMode").GetString());
     }
 
     [Fact]

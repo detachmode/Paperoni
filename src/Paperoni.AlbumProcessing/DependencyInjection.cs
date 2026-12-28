@@ -5,6 +5,7 @@ using Paperoni.AlbumProcessing.Processing;
 using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.AlbumProcessing.Scripting;
 using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Contract;
 using Paperoni.Contract.Validation;
 
 namespace Paperoni.AlbumProcessing;
@@ -29,7 +30,7 @@ public static class DependencyInjection
         collection.AddAlbumCatalogServices();
         collection.AddSingleton<IScriptLoader, ScriptLoader>();
         collection.AddSingleton<AlbumAiPipeline>();
-        collection.AddSingleton<InProcessAlbumWorkRunner>();
+        collection.AddSingleton<AlbumWorkRunner>();
 
         collection.AddKeyedSingleton<IFilePublisher, FilePublisher>(PublisherTarget.Markdown, (sp, _) =>
         {

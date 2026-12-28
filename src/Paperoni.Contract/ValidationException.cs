@@ -1,3 +1,5 @@
+namespace Paperoni.Contract;
+
 public class ValidationException : Exception
 {
     public ValidationException(IReadOnlyList<string> failures)

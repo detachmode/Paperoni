@@ -27,7 +27,7 @@ public static class DependencyInjection
     {
         collection.AddAiSettings(configuration);
         collection.TryAddSingleton<IDocumentChatService>(sp =>
-            new Chat.DocumentChatService(ResolveDocumentChatClient(sp)));
+            new DocumentChatService(ResolveDocumentChatClient(sp)));
         return collection;
     }
 

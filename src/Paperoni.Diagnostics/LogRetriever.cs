@@ -55,7 +55,7 @@ internal sealed class LogRetriever(WorkingDirectory workingDirectory) : ILogRetr
         allEntries.Sort((a, b) => a.Timestamp.CompareTo(b.Timestamp));
 
         // 4. Build output with date header
-        var firstDate = allEntries[0].Timestamp.ToString("yyyy-MM-dd");
+        var firstDate = allEntries[0].Timestamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var lines = new List<string>(allEntries.Count + 1) { $"📋 Album {albumId} — {firstDate}" };
         lines.AddRange(allEntries.Select(e => e.Line));
 
@@ -72,7 +72,7 @@ internal sealed class LogRetriever(WorkingDirectory workingDirectory) : ILogRetr
                 DateTime.TryParseExact(match.Value, TimestampFormat, CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var timestamp))
             {
-                var ts = timestamp.ToString(TimeOnlyFormat);
+                var ts = timestamp.ToString(TimeOnlyFormat, CultureInfo.InvariantCulture);
                 var rest = line[(match.Index + match.Length)..];
                 var trimmed = rest.TrimStart();
                 var content = trimmed.Length >= 2 ? trimmed[2..] : string.Empty;

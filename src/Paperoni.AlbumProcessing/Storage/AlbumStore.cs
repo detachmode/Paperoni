@@ -181,7 +181,7 @@ public sealed class AlbumStore(WorkingDirectory directory, AlbumQueue queue, Alb
             return await File.ReadAllTextAsync(path, ct);
         }
 
-        if (id is int albumId)
+        if (id is { } albumId)
         {
             var album = await directory.GetData<PublishedAlbum>(albumId, ct);
             if (album?.Filename == name)

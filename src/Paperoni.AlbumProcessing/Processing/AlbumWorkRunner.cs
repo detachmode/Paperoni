@@ -6,7 +6,7 @@ using Paperoni.Pdf;
 
 namespace Paperoni.AlbumProcessing.Processing;
 
-internal sealed class InProcessAlbumWorkRunner(
+internal sealed class AlbumWorkRunner(
     AlbumAiPipeline aiPipeline,
     [FromKeyedServices(PublisherTarget.Markdown)]
     IFilePublisher markdownPublisher,
@@ -15,7 +15,7 @@ internal sealed class InProcessAlbumWorkRunner(
     IPdfCreator pdfCreator,
     IAlbumNotifications notifications,
     WorkingDirectory workingDirectory,
-    ILogger<InProcessAlbumWorkRunner> logger,
+    ILogger<AlbumWorkRunner> logger,
     AlbumProcessingSettings settings)
 {
     public async Task<bool> RunAsync(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken)

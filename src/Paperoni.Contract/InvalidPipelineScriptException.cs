@@ -1,3 +1,5 @@
+namespace Paperoni.Contract;
+
 public class InvalidPipelineScriptException : Exception
 {
     public InvalidPipelineScriptException(string message) : base(message)

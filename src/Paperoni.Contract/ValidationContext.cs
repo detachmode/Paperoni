@@ -1,3 +1,5 @@
+namespace Paperoni.Contract;
+
 public sealed class ValidationContext
 {
     private readonly List<string> _failures = [];

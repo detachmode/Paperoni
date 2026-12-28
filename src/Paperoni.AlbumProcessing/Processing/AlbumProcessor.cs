@@ -8,7 +8,7 @@ namespace Paperoni.AlbumProcessing.Processing;
 internal sealed partial class AlbumProcessor(
     AlbumQueue queue,
     WorkingDirectory workingDirectory,
-    InProcessAlbumWorkRunner workRunner,
+    AlbumWorkRunner workRunner,
     AlbumIdAccessor albumIdAccessor,
     ILogger<AlbumProcessor> logger) : BackgroundService
 {

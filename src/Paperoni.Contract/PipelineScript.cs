@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Reflection;
 
+namespace Paperoni.Contract;
+
 public sealed class PipelineScript
 {
     public Type Schema { get; init; } = null!;

@@ -1,56 +1,184 @@
 import {Fragment, useLayoutEffect, useRef, useState} from 'react'
 import {t} from '../../i18n'
 import type {Album, OpenAlbum} from '../../shared/api'
+import {desktop} from '../../shared/dialogs'
 import {monthLabel} from '../../shared/format'
 import {AlbumCard} from './AlbumCard'
 import {scrollToLatest, useDrop} from '../studio/scanner'
 
+interface RevealTarget {
+    id: Album['id']
+    anchorTop?: number
+    wasOpen?: boolean
+}
+
 interface Props {
     visible: Album[]
     selected?: Album['id']
+    reveal?: RevealTarget | null
     loading: boolean
     filtered: boolean
     reset: () => void
     onOpen: OpenAlbum
 }
 
-export function Thread({visible, selected, loading, filtered, reset, onOpen}: Props) {
+export function Thread({visible, selected, reveal, loading, filtered, reset, onOpen}: Props) {
     const dragging = useDrop()
     const thread = useRef<HTMLDivElement>(null)
     const [following, setFollowing] = useState(true)
-    const anchor = useRef<{ id: string | undefined; top: number } | null>(null)
+    const followingRef = useRef(true)
+    const anchor = useRef<{ id: string; offset: number } | null>(null)
+    const lastWidth = useRef(0)
+    const skipNextResize = useRef(false)
+
+    function syncState(el: HTMLDivElement, preferredAnchorId?: string) {
+        const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+        followingRef.current = near
+        setFollowing(near)
+        if (near) {
+            anchor.current = null
+            return
+        }
+        const threadRect = el.getBoundingClientRect()
+        let item: HTMLElement | null = null
+        if (preferredAnchorId != null) {
+            const candidate = el.querySelector<HTMLElement>(
+                'section[data-id="' + CSS.escape(preferredAnchorId) + '"]',
+            )
+            if (candidate) {
+                const rect = candidate.getBoundingClientRect()
+                if (rect.bottom > threadRect.top && rect.top < threadRect.bottom) {
+                    item = candidate
+                }
+            }
+        }
+        if (!item) {
+            item =
+                Array.from(el.querySelectorAll<HTMLElement>('section[data-id]')).find(
+                    (s) => s.getBoundingClientRect().bottom > threadRect.top,
+                ) ?? null
+        }
+        anchor.current = item?.dataset.id
+            ? {id: item.dataset.id, offset: item.getBoundingClientRect().top - threadRect.top}
+            : null
+    }
 
     function track() {
-        const el = thread.current!
-        const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-        setFollowing(near)
-        const top = el.getBoundingClientRect().top
-        const item =
-            !near && Array.from(el.querySelectorAll('section')).find((s) => s.getBoundingClientRect().bottom > top)
-        anchor.current = item ? {id: item.dataset.id, top: item.getBoundingClientRect().top} : null
+        const el = thread.current
+        if (!el) return
+        syncState(el, selected != null ? String(selected) : undefined)
     }
 
     useLayoutEffect(() => {
+        if (!desktop.matches || !reveal) return
+        const el = thread.current
+        if (!el) return
+        const {id, anchorTop, wasOpen} = reveal
+        const item = el.querySelector<HTMLElement>('section[data-id="' + CSS.escape(String(id)) + '"]')
+        if (!item) return
+
+        const threadRect = el.getBoundingClientRect()
+        const cardRect = item.getBoundingClientRect()
+        const dock = document.querySelector<HTMLElement>('.composer-dock')
+        const dockOverlap = dock ? Math.max(0, threadRect.bottom - dock.getBoundingClientRect().top) : 0
+        const topInset = 18
+        const bottomInset = dockOverlap > 0 ? dockOverlap + 16 : 18
+        const safeTop = threadRect.top + topInset
+        const safeBottom = Math.max(safeTop, threadRect.bottom - bottomInset)
+        const safeHeight = safeBottom - safeTop
+        const widthChanged = Math.abs(el.clientWidth - lastWidth.current) > 0.5
+
+        if (!wasOpen && anchorTop != null) {
+            const desiredTop = threadRect.top + anchorTop
+            const clampedTop =
+                cardRect.height <= safeHeight
+                    ? Math.min(Math.max(desiredTop, safeTop), safeBottom - cardRect.height)
+                    : safeTop
+            const delta = cardRect.top - clampedTop
+            if (Math.abs(delta) > 0.5) {
+                el.scrollTop += delta
+            }
+            if (widthChanged) skipNextResize.current = true
+            syncState(el, String(id))
+            return
+        }
+
+        let delta = 0
+        if (cardRect.top < safeTop) {
+            delta = cardRect.top - safeTop
+        } else if (cardRect.bottom > safeBottom) {
+            delta = cardRect.height <= safeHeight ? cardRect.bottom - safeBottom : cardRect.top - safeTop
+        }
+
+        if (Math.abs(delta) > 0.5) {
+            const targetTop = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + delta))
+            const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+            if (reducedMotion || !wasOpen) {
+                el.scrollTop = targetTop
+                if (widthChanged) skipNextResize.current = true
+                syncState(el, String(id))
+            } else {
+                const nearTarget = el.scrollHeight - targetTop - el.clientHeight < 40
+                followingRef.current = nearTarget
+                setFollowing(nearTarget)
+                anchor.current = nearTarget
+                    ? null
+                    : {id: String(id), offset: cardRect.top - delta - threadRect.top}
+                el.scrollTo({top: targetTop, behavior: 'smooth'})
+            }
+        } else {
+            if (widthChanged) skipNextResize.current = true
+            syncState(el, String(id))
+        }
+    }, [reveal])
+
+    useLayoutEffect(() => {
         const el = thread.current!
-        if (following) {
+        if (followingRef.current) {
             scrollToLatest()
         } else {
             if (anchor.current) {
-                const item = el.querySelector('section[data-id="' + CSS.escape(String(anchor.current.id)) + '"]')
-                if (item) el.scrollTop += item.getBoundingClientRect().top - anchor.current.top
+                const item = el.querySelector<HTMLElement>(
+                    'section[data-id="' + CSS.escape(anchor.current.id) + '"]',
+                )
+                if (item) {
+                    const threadTop = el.getBoundingClientRect().top
+                    el.scrollTop += item.getBoundingClientRect().top - (threadTop + anchor.current.offset)
+                }
             }
             if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
+                followingRef.current = true
                 setFollowing(true)
+                anchor.current = null
             }
         }
-    }, [visible, following])
+    }, [visible])
     useLayoutEffect(() => {
+        const el = thread.current!
+        lastWidth.current = el.clientWidth
         const observer = new ResizeObserver(() => {
-            if (following) scrollToLatest()
+            const widthChanged = Math.abs(el.clientWidth - lastWidth.current) > 0.5
+            lastWidth.current = el.clientWidth
+            if (skipNextResize.current) {
+                skipNextResize.current = false
+                return
+            }
+            if (followingRef.current) {
+                scrollToLatest()
+            } else if (widthChanged && anchor.current) {
+                const item = el.querySelector<HTMLElement>(
+                    'section[data-id="' + CSS.escape(anchor.current.id) + '"]',
+                )
+                if (item) {
+                    const threadTop = el.getBoundingClientRect().top
+                    el.scrollTop += item.getBoundingClientRect().top - (threadTop + anchor.current.offset)
+                }
+                syncState(el)
+            }
         })
-        observer.observe(thread.current!)
+        observer.observe(el)
         return () => observer.disconnect()
-    }, [following])
+    }, [])
     return (
         <div id="chat">
             <div className="drop-overlay" hidden={!dragging} aria-hidden="true">

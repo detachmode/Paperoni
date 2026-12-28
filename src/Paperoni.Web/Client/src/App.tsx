@@ -63,7 +63,7 @@ function useSearch(albums: Album[] | undefined, search: string) {
 }
 
 type Selection =
-    | { kind: 'album'; id: Album['id']; format: Format; trigger: HTMLElement }
+    | { kind: 'album'; id: Album['id']; format: Format; trigger: HTMLElement; anchorTop?: number; wasOpen?: boolean }
     | { kind: 'chat'; source: ChatSource; format: 'md'; trigger: HTMLElement }
 
 export function App() {
@@ -79,9 +79,15 @@ export function App() {
     const [chat, setChat] = useState<boolean | null>(null)
     const [selection, select] = useState<Selection | null>(null)
     const album = selection?.kind === 'album' ? albums?.find((a) => a.id === selection.id) : undefined
+    const detailOpen = !!selection && (selection.kind === 'chat' || !!album)
     const open = useCallback<OpenAlbum>((album, format, trigger) => {
         if (desktop.matches) setChat((current) => (current === null ? null : false))
-        select({kind: 'album', id: album.id, format, trigger})
+        const thread = document.getElementById('thread')
+        const section = trigger.closest<HTMLElement>('#thread section[data-id]')
+        const anchorTop =
+            thread && section ? section.getBoundingClientRect().top - thread.getBoundingClientRect().top : undefined
+        const wasOpen = document.querySelector('.workspace')?.getAttribute('data-detail') === 'open'
+        select({kind: 'album', id: album.id, format, trigger, anchorTop, wasOpen})
     }, [])
     const openChatDocument = useCallback<OpenChatDocument>((source, trigger) => {
         if (desktop.matches) setChat((current) => (current === null ? null : false))
@@ -99,7 +105,7 @@ export function App() {
                 total={albums?.length ?? 0}
                 active={albums?.filter(busy).length ?? 0}
             />
-            <div className="workspace">
+            <div className="workspace" data-detail={detailOpen ? 'open' : undefined}>
                 <main className="left-pane">
                     <div className="connection-banner" role="alert" hidden={!isError}>
                         <span>{t('connection.offline')}</span>
@@ -112,6 +118,7 @@ export function App() {
                         loading={!albums}
                         onOpen={open}
                         selected={album?.id}
+                        reveal={selection?.kind === 'album' && album ? selection : null}
                         filtered={!!search.trim() && !!albums?.length}
                         reset={() => {
                             setSearch('')
@@ -134,7 +141,7 @@ export function App() {
                     )}
                 </main>
                 <aside className="detail-pane" aria-label={t('detail.aria')}>
-                    {selection && (selection.kind === 'chat' || album) && (
+                    {detailOpen && (
                         <Suspense fallback={<p role="status">{t('thread.loading')}</p>}>
                             <Viewer
                                 key={

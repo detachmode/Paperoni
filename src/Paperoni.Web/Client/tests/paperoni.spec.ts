@@ -390,3 +390,87 @@ test('redo restores saved full-page and manual corner selections', async ({page}
     expect(bodyText).toContain('"full":true')
     expect(bodyText).toContain(JSON.stringify(savedCorners))
 })
+
+test('desktop card click preserves card position on pane open, switch, and close', async ({page}) => {
+    await page.setViewportSize({width: 1400, height: 900})
+    const many: Album[] = Array.from({length: 24}, (_, i) => ({
+        ...album,
+        id: i + 1,
+        name: `Document ${i + 1}`,
+        date: `2026-04-${String(24 - i).padStart(2, '0')}T12:00:00Z`,
+    }))
+    await page.unroute('**/albums')
+    await page.route('**/albums', (r) => r.fulfill({json: many}))
+    await page.reload()
+    await expect(page.locator('.album-card')).toHaveCount(24)
+
+    // Pick a card visible in the upper half while scrolled to latest (following = true)
+    const picked = await page.evaluate(() => {
+        const thread = document.getElementById('thread')!
+        const threadRect = thread.getBoundingClientRect()
+        const sections = Array.from(thread.querySelectorAll<HTMLElement>('section[data-id]'))
+        const candidate = sections.find((s) => {
+            const r = s.getBoundingClientRect()
+            return r.top >= threadRect.top + 10 && r.bottom <= threadRect.bottom - 140
+        })!
+        return {id: candidate.dataset.id!, offset: candidate.getBoundingClientRect().top - threadRect.top}
+    })
+
+    // 1. Opening detail pane shrinks the grid; clicked card must stay anchored (not yanked to bottom by ResizeObserver)
+    await page.locator(`section[data-id="${picked.id}"] .title-btn`).click()
+    await expect(page.locator('#album[open]')).toBeVisible()
+    // Wait two animation frames so ResizeObserver has definitely fired
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+
+    const afterOpen = await page.evaluate((id) => {
+        const thread = document.getElementById('thread')!
+        const dock = document.querySelector<HTMLElement>('.composer-dock')!
+        const threadRect = thread.getBoundingClientRect()
+        const cardRect = thread.querySelector<HTMLElement>(`section[data-id="${id}"]`)!.getBoundingClientRect()
+        return {
+            offset: cardRect.top - threadRect.top,
+            topVisible: cardRect.top >= threadRect.top + 16,
+            clearsDock: cardRect.bottom <= dock.getBoundingClientRect().top,
+            scrollTop: thread.scrollTop,
+        }
+    }, picked.id)
+
+    expect(afterOpen.topVisible).toBe(true)
+    expect(afterOpen.clearsDock).toBe(true)
+    expect(Math.abs(afterOpen.offset - picked.offset)).toBeLessThan(24)
+
+    // 2. Clicking another fully visible card while pane is already open must not jump scrollTop
+    const siblingId = await page.evaluate((currentId) => {
+        const thread = document.getElementById('thread')!
+        const dock = document.querySelector<HTMLElement>('.composer-dock')!
+        const threadRect = thread.getBoundingClientRect()
+        const safeBottom = dock.getBoundingClientRect().top - 16
+        const other = Array.from(thread.querySelectorAll<HTMLElement>('section[data-id]')).find((s) => {
+            if (s.dataset.id === currentId) return false
+            const r = s.getBoundingClientRect()
+            return r.top >= threadRect.top + 18 && r.bottom <= safeBottom
+        })
+        return other?.dataset.id ?? null
+    }, picked.id)
+    expect(siblingId).not.toBeNull()
+
+    await page.locator(`section[data-id="${siblingId}"] .title-btn`).click()
+    await expect(page.locator('#title')).toContainText(`Document ${siblingId}`)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const scrollAfterSwitch = await page.evaluate(() => document.getElementById('thread')!.scrollTop)
+    expect(Math.abs(scrollAfterSwitch - afterOpen.scrollTop)).toBeLessThan(2)
+
+    // 3. Closing detail pane widens the grid back and keeps the inspected card in view
+    await page.locator('#album .close').click()
+    await expect(page.locator('#album')).toHaveCount(0)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const afterClose = await page.evaluate((id) => {
+        const thread = document.getElementById('thread')!
+        const threadRect = thread.getBoundingClientRect()
+        const cardRect = thread.querySelector<HTMLElement>(`section[data-id="${id}"]`)!.getBoundingClientRect()
+        return {
+            inView: cardRect.bottom > threadRect.top && cardRect.top < threadRect.bottom,
+        }
+    }, siblingId!)
+    expect(afterClose.inView).toBe(true)
+})

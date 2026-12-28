@@ -115,8 +115,7 @@ export default function Viewer({album, chatDocument, selection, close}: Props) {
     useLayoutEffect(() => {
         change(selection.format)
         const trigger = selection.trigger
-        if (desktop.matches) trigger.closest('section')?.scrollIntoView({block: 'nearest'})
-        document.getElementById('title')?.focus()
+        document.getElementById('title')?.focus({preventScroll: true})
         return () => {
             if (trigger.isConnected) trigger.focus({preventScroll: true})
         }

@@ -6,31 +6,43 @@ services:
       - "127.0.0.1:5080:5080"
     environment:
       Web__Container: "true"
-      DOTNET_gcServer: "0"
+      # Allow access from LAN or Tailscale hostnames/IPs (separated by ";", no ports).
+      # Web__AllowedHosts: "192.168.0.50;my-server.tailnet.ts.net"
+
+      # Limit .NET thread/GC footprint (DOTNET_gcServer=0 is already set in the image).
+      DOTNET_PROCESSOR_COUNT: "1"
+
       Telegram__Enabled: "false"
       # To add Telegram, set Telegram__Enabled to "true" and uncomment the next line.
       # Telegram__BotToken: "<your bot token>"
 
+      # Cloud LLM (OpenAI-compatible vision model)
       Ai__ApiKey: "<your api key>"
       Ai__Endpoint: "https://opencode.ai/zen/go/v1"
       Ai__Model: "deepseek-v4.1-flash"
-      
-      # Local LLM endpoint (example: llama.cpp server)
-      #Ai__Endpoint: "http://host.docker.internal:2276"
-      #Ai__Model: ""qwen-3.6-35b-a3b-q4"
+      # Optional: use a separate model for Ask AI chat (defaults to Ai__Model).
+      # Ai__ChatModel: "<chat model>"
 
-      Ai__MaxPages: 6 # First pages sent to the model. The PDF includes every page.
+      # Local LLM endpoint (example: llama.cpp server). On Linux, also uncomment extra_hosts below.
+      # Ai__Endpoint: "http://host.docker.internal:2276"
+      # Ai__Model: "qwen-3.6-35b-a3b-q4"
+
+      Ai__MaxPages: "6" # First pages sent to the model. The PDF includes every page.
 
       AlbumProcessing__MarkdownOutputPath: /output/markdown
       AlbumProcessing__PdfOutputPath: /output/pdf
       AlbumProcessing__WorkingDirectoryRetentionDays: "7"
       PaperoniWorkingDirectory: /data
-    extra_hosts:
-      - host.docker.internal:host-gateway
+    # Only needed on Linux when connecting to a local LLM via host.docker.internal:
+    # extra_hosts:
+    #   - host.docker.internal:host-gateway
     volumes:
       - ./workingDir:/data
       - ./output/markdown:/output/markdown
       - ./output/pdf:/output/pdf
-
-# Mount your own custom pipeline.csx file in case you want to modify the pipeline (Prompt, final Markdown structure, etc)
-#      - ./pipeline.csx:/app/defaultPipeline.csx:ro
+      # Mount a custom pipeline.csx to customize the prompt, schema, or Markdown output:
+      # - ./pipeline.csx:/app/defaultPipeline.csx:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512M

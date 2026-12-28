@@ -142,8 +142,8 @@ Paperoni uses `Ai__Endpoint`, `Ai__Model`, and optionally `Ai__ApiKey` for docum
 ### Local model
 
 Start your local OpenAI-compatible server first (for example, `llama-server`). Point `compose.yaml` to the Docker host
-and keep the `extra_hosts` entry from [`docker-compose-example.yml`](docker-compose-example.yml) so the container can
-reach it:
+and, on Linux, uncomment the `extra_hosts` entry in [`docker-compose-example.yml`](docker-compose-example.yml) so the
+container can reach it:
 
 ```yaml
 environment:

@@ -89,16 +89,28 @@ public sealed class WebHostingTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WebAppManifestReferencesLocallyServedSvgIcon()
+    public async Task WebAppManifestReferencesLocallyServedIcons()
     {
         using var manifest = await _web.Client.GetAsync("/manifest.webmanifest");
         Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
         Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("/icon.svg", await manifest.Content.ReadAsStringAsync());
+        var manifestBody = await manifest.Content.ReadAsStringAsync();
+        Assert.Contains("/icon.svg", manifestBody);
+        Assert.Contains("/icon-192.png", manifestBody);
+        Assert.Contains("/icon-512.png", manifestBody);
+        Assert.Contains("/icon-maskable-512.png", manifestBody);
 
         using var icon = await _web.Client.GetAsync("/icon.svg");
         Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
         Assert.Equal("image/svg+xml", icon.Content.Headers.ContentType?.MediaType);
+
+        foreach (var path in new[] { "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png" })
+        {
+            using var png = await _web.Client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, png.StatusCode);
+            Assert.Equal("image/png", png.Content.Headers.ContentType?.MediaType);
+            Assert.True((await png.Content.ReadAsByteArrayAsync()).Length > 1_000);
+        }
     }
 
     [Fact]

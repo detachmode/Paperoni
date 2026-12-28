@@ -16,6 +16,10 @@ internal static class EmbeddedAssets
             (HttpContext ctx) => CachedAsset("Web.pdf.worker.min.mjs", MediaTypes.JavaScript, ctx));
         app.MapGet("/manifest.webmanifest", () => Asset("Web.manifest.webmanifest", MediaTypes.WebManifest));
         app.MapGet("/icon.svg", () => Asset("icon.svg", MediaTypes.Svg));
+        app.MapGet("/icon-192.png", () => Asset("Web.icon-192.png", MediaTypes.Png));
+        app.MapGet("/icon-512.png", () => Asset("Web.icon-512.png", MediaTypes.Png));
+        app.MapGet("/icon-maskable-512.png", () => Asset("Web.icon-maskable-512.png", MediaTypes.Png));
+        app.MapGet("/apple-touch-icon.png", () => Asset("Web.apple-touch-icon.png", MediaTypes.Png));
     }
 
     private static IResult Bundle(string file, HttpContext context)

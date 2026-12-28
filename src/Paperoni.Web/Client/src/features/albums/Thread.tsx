@@ -98,7 +98,10 @@ export function Thread({visible, selected, reveal, loading, filtered, reset, onO
             if (Math.abs(delta) > 0.5) {
                 el.scrollTop += delta
             }
-            if (widthChanged) skipNextResize.current = true
+            if (widthChanged) {
+                lastWidth.current = el.clientWidth
+                skipNextResize.current = true
+            }
             syncState(el, String(id))
             return
         }
@@ -115,7 +118,10 @@ export function Thread({visible, selected, reveal, loading, filtered, reset, onO
             const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
             if (reducedMotion || !wasOpen) {
                 el.scrollTop = targetTop
-                if (widthChanged) skipNextResize.current = true
+                if (widthChanged) {
+                    lastWidth.current = el.clientWidth
+                    skipNextResize.current = true
+                }
                 syncState(el, String(id))
             } else {
                 const nearTarget = el.scrollHeight - targetTop - el.clientHeight < 40
@@ -127,7 +133,10 @@ export function Thread({visible, selected, reveal, loading, filtered, reset, onO
                 el.scrollTo({top: targetTop, behavior: 'smooth'})
             }
         } else {
-            if (widthChanged) skipNextResize.current = true
+            if (widthChanged) {
+                lastWidth.current = el.clientWidth
+                skipNextResize.current = true
+            }
             syncState(el, String(id))
         }
     }, [reveal])

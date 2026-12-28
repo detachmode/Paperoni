@@ -403,6 +403,7 @@ test('desktop card click preserves card position on pane open, switch, and close
     await page.route('**/albums', (r) => r.fulfill({json: many}))
     await page.reload()
     await expect(page.locator('.album-card')).toHaveCount(24)
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
 
     // Pick a card visible in the upper half while scrolled to latest (following = true)
     const picked = await page.evaluate(() => {
@@ -437,7 +438,10 @@ test('desktop card click preserves card position on pane open, switch, and close
 
     expect(afterOpen.topVisible).toBe(true)
     expect(afterOpen.clearsDock).toBe(true)
-    expect(Math.abs(afterOpen.offset - picked.offset)).toBeLessThan(24)
+    expect(
+        Math.abs(afterOpen.offset - picked.offset),
+        JSON.stringify({picked, afterOpen}),
+    ).toBeLessThan(24)
 
     // 2. Clicking another fully visible card while pane is already open must not jump scrollTop
     const siblingId = await page.evaluate((currentId) => {

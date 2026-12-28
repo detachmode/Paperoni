@@ -4,7 +4,7 @@ using System.Text;
 using Paperoni.Contract;
 using UglyToad.PdfPig;
 
-namespace Paperoni.AlbumProcessing.Library;
+namespace Paperoni.Albums.Library;
 
 public sealed record LibraryDocument(string Name, FileInfo? Pdf, FileInfo? Markdown)
 {

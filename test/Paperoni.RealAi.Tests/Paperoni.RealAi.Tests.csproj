@@ -18,14 +18,16 @@
 
   <ItemGroup>
     <Using Include="Xunit"/>
-    <Using Include="Paperoni.AlbumProcessing"/>
+    <Using Include="Paperoni.Albums"/>
+    <Using Include="Paperoni.Worker"/>
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Paperoni.Ai\Paperoni.Ai.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni.ImageProcessing\Paperoni.ImageProcessing.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni.Pdf\Paperoni.Pdf.csproj"/>
-    <ProjectReference Include="..\..\src\Paperoni.AlbumProcessing\Paperoni.AlbumProcessing.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.Albums\Paperoni.Albums.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.Worker\Paperoni.Worker.csproj"/>
   </ItemGroup>
 
   <ItemGroup>

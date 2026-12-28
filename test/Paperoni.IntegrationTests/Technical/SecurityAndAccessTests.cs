@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Paperoni.AlbumProcessing.Publishing;
+using Paperoni.Albums.Publishing;
 using Paperoni.Contract;
 using Paperoni.Pdf;
 

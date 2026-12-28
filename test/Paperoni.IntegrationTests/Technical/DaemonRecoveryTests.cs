@@ -84,21 +84,21 @@ public sealed class DaemonRecoveryTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     /// <summary>
-    ///     If the pipeline script throws mid-job, the daemon must mark the album as failed rather than
+    ///     If the isolated worker subprocess crashes mid-job (simulated by Environment.Exit
+    ///     inside the pipeline script), the daemon must mark the album as failed rather than
     ///     hanging, and a subsequent retry must succeed once the script is restored.
     /// </summary>
     [Fact]
-    public async Task PipelineScriptFailureIsReportedAsFailedAndCanBeRetried()
+    public async Task WorkerSubprocessCrashIsReportedAsFailedAndCanBeRetried()
     {
         var originalScript = await File.ReadAllTextAsync(_app.Script);
         await File.AppendAllTextAsync(_app.Script,
-            "\nFormat = note => { throw new System.InvalidOperationException(\"boom\"); };");
+            "\nFormat = note => { System.Environment.Exit(73); return string.Empty; };");
 
-        _app.Ai.Reply("Interrupted");
         _app.Ai.Reply("Interrupted");
         var id = await _app.UploadAsync("red.png");
         await _app.WaitForStatusAsync(id, "Failed");
-        Assert.Equal(2, _app.Ai.Requests.Count);
+        Assert.Single(_app.Ai.Requests);
 
         await File.WriteAllTextAsync(_app.Script, originalScript);
         _app.Ai.Reply("Recovered");

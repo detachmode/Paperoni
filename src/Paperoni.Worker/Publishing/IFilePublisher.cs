@@ -1,4 +1,4 @@
-namespace Paperoni.AlbumProcessing.Publishing;
+namespace Paperoni.Worker.Publishing;
 
 public enum PublisherTarget
 {

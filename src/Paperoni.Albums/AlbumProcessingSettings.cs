@@ -1,4 +1,4 @@
-namespace Paperoni.AlbumProcessing;
+namespace Paperoni.Albums;
 
 public class AlbumProcessingSettings
 {

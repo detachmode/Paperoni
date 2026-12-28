@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using Paperoni.AlbumProcessing.Scripting;
 using Paperoni.Contract;
+using Paperoni.Worker.Scripting;
 using Xunit.Abstractions;
 
 namespace Paperoni.Tests;

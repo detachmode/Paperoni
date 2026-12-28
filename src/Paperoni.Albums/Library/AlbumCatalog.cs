@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Paperoni.Ai.Chat;
-using Paperoni.AlbumProcessing.Publishing;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums.Publishing;
+using Paperoni.Albums.Storage;
 using Paperoni.Contract;
 
-namespace Paperoni.AlbumProcessing.Library;
+namespace Paperoni.Albums.Library;
 
 public sealed class AlbumCatalog(
     WorkingDirectory directory,

@@ -2,10 +2,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.Logging;
 using Paperoni.Contract;
 
-namespace Paperoni.Pdf;
+namespace Paperoni.Albums.Storage;
 
 public sealed class PdfThumbnailRenderer(WorkingDirectory directory, ILogger<PdfThumbnailRenderer> logger)
 {

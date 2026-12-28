@@ -20,7 +20,8 @@
   <ItemGroup>
     <Using Include="Xunit"/>
     <Compile Include="../Shared/FakeChatClient.cs" Link="Shared/FakeChatClient.cs"/>
-    <Using Include="Paperoni.AlbumProcessing"/>
+    <Using Include="Paperoni.Albums"/>
+    <Using Include="Paperoni.Worker"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -30,6 +31,7 @@
     <ProjectReference Include="..\..\src\Paperoni.Pdf\Paperoni.Pdf.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni.Telegram\Paperoni.Telegram.csproj"/>
     <ProjectReference Include="..\..\src\Paperoni\Paperoni.csproj"/>
+    <ProjectReference Include="..\..\src\Paperoni.Worker\Paperoni.Worker.csproj"/>
   </ItemGroup>
 
   <ItemGroup>

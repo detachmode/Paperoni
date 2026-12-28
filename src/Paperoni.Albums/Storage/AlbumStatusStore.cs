@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Paperoni.Contract;
 
-namespace Paperoni.AlbumProcessing.Storage;
+namespace Paperoni.Albums.Storage;
 
 [JsonConverter(typeof(JsonStringEnumConverter<AlbumStage>))]
 public enum AlbumStage
@@ -37,7 +37,7 @@ public enum AlbumStepState
     [JsonStringEnumMemberName("failed")] Failed
 }
 
-internal static class AlbumStepLabels
+public static class AlbumStepLabels
 {
     public const string Uploaded = "Uploaded";
     public const string AiSummary = "AI summary";
@@ -60,7 +60,7 @@ public sealed record AlbumStatusReport(
     string? Error,
     IReadOnlyList<AlbumStepStatus> Steps);
 
-internal static partial class AlbumStatusStore
+public static partial class AlbumStatusStore
 {
     private static readonly JsonSerializerOptions s_jsonOptions = new(JsonSerializerDefaults.Web)
     {

@@ -6,8 +6,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Paperoni.Ai;
-using Paperoni.AlbumProcessing;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums;
+using Paperoni.Albums.Storage;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
@@ -15,6 +15,7 @@ using Paperoni.Pdf;
 using Paperoni.Shared;
 using Paperoni.Telegram;
 using Paperoni.Web;
+using Paperoni.Worker;
 using Serilog;
 
 namespace Paperoni.IntegrationTests.Infrastructure;
@@ -78,7 +79,7 @@ public sealed class WebFixture
         services.AddSingleton<IAlbumNotifications, NoOpTelegramReplier>();
         services.AddImageProcessing(config);
         services.AddPdf();
-        services.AddAlbumProcessor(config);
+        services.AddInProcessAlbumProcessor(config);
         services.AddPaperoniWeb(config);
         Services = services.BuildServiceProvider();
         _app = Services.BuildPaperoniWebApplication(0);

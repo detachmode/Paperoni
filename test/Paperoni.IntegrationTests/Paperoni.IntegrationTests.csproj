@@ -6,6 +6,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <ProjectReference Include="../../src/Paperoni/Paperoni.csproj"/>
+    <ProjectReference Include="../../src/Paperoni.Worker/Paperoni.Worker.csproj"/>
     <PackageReference Include="Microsoft.NET.Test.Sdk"/>
     <PackageReference Include="PdfPig"/>
     <PackageReference Include="Reqnroll"/>

@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
-
   <ItemGroup>
     <Using Include="Microsoft.Extensions.Configuration"/>
     <Using Include="Microsoft.Extensions.DependencyInjection"/>
@@ -12,7 +8,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting"/>
     <PackageReference Include="Microsoft.Extensions.Hosting"/>
     <PackageReference Include="PdfPig"/>
   </ItemGroup>
@@ -22,6 +17,5 @@
     <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
     <ProjectReference Include="../Paperoni.Ai/Paperoni.Ai.csproj"/>
     <ProjectReference Include="../Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj"/>
-    <ProjectReference Include="../Paperoni.Pdf/Paperoni.Pdf.csproj"/>
   </ItemGroup>
 </Project>

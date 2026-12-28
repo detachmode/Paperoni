@@ -1,6 +1,6 @@
 using Paperoni.Contract;
 
-namespace Paperoni.AlbumProcessing.Storage;
+namespace Paperoni.Albums.Storage;
 
 public sealed class WorkingDirectoryCleanup(
     WorkingDirectory workingDirectory,

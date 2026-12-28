@@ -10,13 +10,21 @@ COPY *.props .
 COPY *.slnx .
 COPY src/ ./src/
 
-RUN dotnet restore src/Paperoni/Paperoni.csproj
+RUN dotnet restore src/Paperoni/Paperoni.csproj && \
+    dotnet restore src/Paperoni.Worker/Paperoni.Worker.csproj
 
 RUN case "$TARGETARCH" in \
         arm64) RID=linux-arm64 ;; \
         *)     RID=linux-x64 ;; \
     esac && \
     dotnet publish src/Paperoni/Paperoni.csproj \
+        -c Release \
+        -r "$RID" \
+        -o /app \
+        --self-contained false \
+        -p:Version="${VERSION}" \
+        -p:GitSha="${GIT_SHA}" && \
+    dotnet publish src/Paperoni.Worker/Paperoni.Worker.csproj \
         -c Release \
         -r "$RID" \
         -o /app \

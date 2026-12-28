@@ -3,15 +3,15 @@
   <PropertyGroup>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <UserSecretsId>f46bd5ea-c451-4188-af48-e0576a06a351</UserSecretsId>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj"/>
     <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
+    <ProjectReference Include="../Paperoni.Albums/Paperoni.Albums.csproj"/>
     <ProjectReference Include="../Paperoni.Telegram/Paperoni.Telegram.csproj"/>
-    <ProjectReference Include="../Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj"/>
     <ProjectReference Include="../Paperoni.Web/Paperoni.Web.csproj"/>
+    <ProjectReference Include="../Paperoni.Worker/Paperoni.Worker.csproj" ReferenceOutputAssembly="false"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -19,7 +19,6 @@
     <Content Include="defaultPipeline.csx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
   </ItemGroup>
 </Project>

@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Paperoni.Ai.Extraction;
-using Paperoni.AlbumProcessing.Scripting;
+using Paperoni.Albums;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
+using Paperoni.Worker.Scripting;
 
-namespace Paperoni.AlbumProcessing.Processing;
+namespace Paperoni.Worker.Processing;
 
 internal sealed record AlbumAiResult(string Filename, string FormattedContent);
 

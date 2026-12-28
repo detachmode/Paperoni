@@ -1,14 +1,19 @@
 <Solution>
     <Folder Name="/src/">
-        <Project Path="src/Paperoni.AlbumProcessing/Paperoni.AlbumProcessing.csproj"/>
+        <Project Path="src/Paperoni/Paperoni.csproj"/>
         <Project Path="src/Paperoni.Web/Paperoni.Web.csproj"/>
+    </Folder>
+    <Folder Name="/src/Worker/">
+        <Project Path="src/Paperoni.Worker/Paperoni.Worker.csproj"/>
+        <Project Path="src/Paperoni.Pdf/Paperoni.Pdf.csproj"/>
+    </Folder>
+    <Folder Name="/src/Shared/">
         <Project Path="src/Paperoni.Ai/Paperoni.Ai.csproj"/>
+        <Project Path="src/Paperoni.Albums/Paperoni.Albums.csproj"/>
         <Project Path="src/Paperoni.Contract/Paperoni.Contract.csproj"/>
         <Project Path="src/Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
         <Project Path="src/Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj"/>
-        <Project Path="src/Paperoni.Pdf/Paperoni.Pdf.csproj"/>
         <Project Path="src/Paperoni.Telegram/Paperoni.Telegram.csproj"/>
-        <Project Path="src/Paperoni/Paperoni.csproj"/>
     </Folder>
     <Folder Name="/test/">
         <Project Path="test/Paperoni.IntegrationTests/Paperoni.IntegrationTests.csproj"/>

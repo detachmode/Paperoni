@@ -110,7 +110,7 @@ public class AlbumProcessingSmokeSteps(ITestOutputHelper output, IReqnrollOutput
         services.AddAiService(config);
         services.AddImageProcessing(config);
         services.AddPdf();
-        services.AddAlbumProcessor(config);
+        services.AddInProcessAlbumProcessor(config);
         services.AddSingleton<IConfiguration>(config);
         services.AddLogging();
 

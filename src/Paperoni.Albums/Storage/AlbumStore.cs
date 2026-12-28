@@ -1,8 +1,8 @@
-using Paperoni.AlbumProcessing.Publishing;
+using Paperoni.Albums.Publishing;
 using Paperoni.Contract;
 using Paperoni.ImageProcessing;
 
-namespace Paperoni.AlbumProcessing.Storage;
+namespace Paperoni.Albums.Storage;
 
 public sealed record AlbumSummary(
     object Id,

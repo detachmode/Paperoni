@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums.Storage;
 using Paperoni.Diagnostics;
 
 namespace Paperoni.Web.Features.Logs;

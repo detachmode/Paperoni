@@ -1,10 +1,12 @@
 using System.Diagnostics;
-using Paperoni.AlbumProcessing.Publishing;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums;
+using Paperoni.Albums.Publishing;
+using Paperoni.Albums.Storage;
 using Paperoni.Contract;
 using Paperoni.Pdf;
+using Paperoni.Worker.Publishing;
 
-namespace Paperoni.AlbumProcessing.Processing;
+namespace Paperoni.Worker.Processing;
 
 internal sealed class AlbumWorkRunner(
     AlbumAiPipeline aiPipeline,

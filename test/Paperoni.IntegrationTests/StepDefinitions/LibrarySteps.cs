@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Paperoni.AlbumProcessing.Publishing;
+using Paperoni.Albums.Publishing;
 using Paperoni.Contract;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Writer;

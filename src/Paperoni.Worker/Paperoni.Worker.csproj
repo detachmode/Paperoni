@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.Extensions.Configuration"/>
+    <Using Include="Microsoft.Extensions.DependencyInjection"/>
+    <Using Include="Microsoft.Extensions.Hosting"/>
+    <Using Include="Microsoft.Extensions.Logging"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Paperoni.Contract/Paperoni.Contract.csproj"/>
+    <ProjectReference Include="../Paperoni.Diagnostics/Paperoni.Diagnostics.csproj"/>
+    <ProjectReference Include="../Paperoni.Albums/Paperoni.Albums.csproj"/>
+    <ProjectReference Include="../Paperoni.Ai/Paperoni.Ai.csproj"/>
+    <ProjectReference Include="../Paperoni.ImageProcessing/Paperoni.ImageProcessing.csproj"/>
+    <ProjectReference Include="../Paperoni.Pdf/Paperoni.Pdf.csproj"/>
+    <ProjectReference Include="../Paperoni.Telegram/Paperoni.Telegram.csproj"/>
+  </ItemGroup>
+</Project>

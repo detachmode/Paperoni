@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Paperoni.AlbumProcessing.Scripting;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
+using Paperoni.Worker.Scripting;
 using Serilog;
 using Serilog.Extensions.Logging;
 

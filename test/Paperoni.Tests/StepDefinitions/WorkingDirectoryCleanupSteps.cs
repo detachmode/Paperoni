@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums.Storage;
 using Paperoni.Contract;
 using Reqnroll;
 

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Paperoni.AlbumProcessing.Library;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums.Library;
+using Paperoni.Albums.Storage;
 using Paperoni.Web.Infrastructure;
 
 namespace Paperoni.Web.Features.Albums;

@@ -1,10 +1,9 @@
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Paperoni.AlbumProcessing.Library;
-using Paperoni.AlbumProcessing.Storage;
+using Paperoni.Albums.Library;
+using Paperoni.Albums.Storage;
 using Paperoni.Contract;
-using Paperoni.Pdf;
 
 namespace Paperoni.Web.Features.Preview;
 

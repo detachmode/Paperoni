@@ -1,4 +1,4 @@
-namespace Paperoni.AlbumProcessing;
+namespace Paperoni.Worker;
 
 internal static partial class Logs
 {

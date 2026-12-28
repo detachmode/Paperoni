@@ -1,14 +1,17 @@
-using System.Runtime;
-using System.Runtime.InteropServices;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 
-namespace Paperoni.AlbumProcessing.Processing;
+namespace Paperoni.Albums;
 
-internal sealed partial class AlbumProcessor(
+/// <summary>
+///     Background queue consumer that dequeues albums one at a time, delegates execution to the configured
+///     <see cref="AlbumExecutor" /> (worker subprocess in the daemon, or in-process runner in tests), and
+///     persists the per-album failed marker on failure.
+/// </summary>
+internal sealed class AlbumProcessor(
     AlbumQueue queue,
     WorkingDirectory workingDirectory,
-    AlbumWorkRunner workRunner,
+    AlbumExecutor executeAlbum,
     AlbumIdAccessor albumIdAccessor,
     ILogger<AlbumProcessor> logger) : BackgroundService
 {
@@ -31,7 +34,7 @@ internal sealed partial class AlbumProcessor(
 
                     using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.AlbumId });
                     logger.ProcessingAlbum(item.IsRetry);
-                    success = await workRunner.RunAsync(item, () => queue.PendingCount, stoppingToken);
+                    success = await executeAlbum(item, () => queue.PendingCount, stoppingToken);
                 });
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -54,31 +57,10 @@ internal sealed partial class AlbumProcessor(
                     }
 
                     queue.Complete(item.AlbumId);
-                    TrimMemory();
                 }
             }
         }
     }
-
-    private static void TrimMemory()
-    {
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-
-        if (OperatingSystem.IsLinux())
-        {
-            try
-            {
-                _ = malloc_trim(0);
-            }
-            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
-            {
-            }
-        }
-    }
-
-    [LibraryImport("libc", EntryPoint = "malloc_trim")]
-    private static partial int malloc_trim(nuint pad);
 
     private void RecordOutcome(int id, bool success)
     {

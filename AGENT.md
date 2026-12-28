@@ -17,8 +17,9 @@ Paperoni is built for **self-hosters and single-user setups** (e.g., a home serv
 
 The long-lived process should stay lightweight while idle and under normal use.
 
+- Heavy album processing (Roslyn `.csx` script compilation/execution, OpenAI vision extraction, OpenCV correction, QuestPDF generation) runs in a short-lived `Paperoni.Worker` console process spawned per album (and for startup script validation) so the OS reclaims 100% of JIT code, Roslyn metadata, and native memory when each job finishes.
+- The long-lived `Paperoni` daemon does not reference Roslyn, QuestPDF, or `Paperoni.Worker`, keeping idle RAM minimal.
 - Container runtime uses workstation GC (`DOTNET_gcServer=0`), `DOTNET_GCConserveMemory=9`, and `MALLOC_ARENA_MAX=2` to limit glibc native arena retention.
-- After each album finishes processing, `AlbumProcessor` compacts the LOH, runs an aggressive full GC, and calls `malloc_trim(0)` on Linux to return native OpenCV/QuestPDF scratch memory to the OS.
 - Avoid unbounded in-memory caches or retaining large image buffers across albums.
 
 ### 2. Fast Startup Time for the Web App
@@ -47,9 +48,10 @@ Handle interactive, latency-sensitive UX in the browser instead of adding server
 
 ## Repository Overview
 
-- `src/Paperoni` — Entrypoint, host wiring, configuration, and `defaultPipeline.csx`.
+- `src/Paperoni` — Lightweight daemon entrypoint, host wiring, `WorkerProcessSpawner`, configuration, and `defaultPipeline.csx`.
+- `src/Paperoni.Worker` — Short-lived worker console app for `.csx` script validation, AI extraction, PDF generation, and publishing.
+- `src/Paperoni.Albums` — Lightweight shared library for album storage, status, working directory cleanup, published library catalog, `AlbumProcessor` queue consumer, and `pdftoppm` PDF thumbnails.
 - `src/Paperoni.Web` — Embedded ASP.NET Core HTTP server (`Features/`) and React/Vite frontend (`Client/`).
-- `src/Paperoni.AlbumProcessing` — Queue consumer, worker execution, working directory management, file publishing, and document library.
 - `src/Paperoni.Ai` — OpenAI-compatible vision extraction, `.csx` pipeline script execution, and Ask AI chat.
 - `src/Paperoni.ImageProcessing` — OpenCV document detection, cropping, correction, and photo thumbnails.
 - `src/Paperoni.Pdf` — QuestPDF A4 PDF generation and first-page PDF thumbnail rendering.

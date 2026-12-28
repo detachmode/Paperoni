@@ -8,12 +8,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paperoni.Ai;
-using Paperoni.AlbumProcessing.Publishing;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
 using Paperoni.Pdf;
 using Paperoni.Shared;
+using Paperoni.Worker.Publishing;
 using Reqnroll;
 using Serilog;
 using UglyToad.PdfPig;
@@ -194,7 +194,7 @@ public class AlbumProcessingSteps
         services.AddSingleton<IChatClient>(_fakeChatClient);
         services.AddImageProcessing(config);
         services.AddPdf();
-        services.AddAlbumProcessor(config);
+        services.AddInProcessAlbumProcessor(config);
         services.AddDiagnostics(config);
 
         services.AddKeyedSingleton<IFilePublisher>(PublisherTarget.Markdown, (_, _) =>

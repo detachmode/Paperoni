@@ -1,7 +1,7 @@
 using Paperoni.Contract;
 using static Paperoni.Diagnostics.ActivityExtensions;
 
-namespace Paperoni.AlbumProcessing.Publishing;
+namespace Paperoni.Worker.Publishing;
 
 public sealed class FilePublisher(
     string outputPath,

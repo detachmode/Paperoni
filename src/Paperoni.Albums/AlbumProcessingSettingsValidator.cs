@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace Paperoni.AlbumProcessing;
+namespace Paperoni.Albums;
 
 internal sealed class AlbumProcessingSettingsValidator : AbstractValidator<AlbumProcessingSettings>
 {

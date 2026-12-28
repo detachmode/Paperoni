@@ -1,8 +1,8 @@
 using System.Text.Json;
-using Paperoni.AlbumProcessing.Publishing;
+using Paperoni.Albums.Publishing;
 using Paperoni.Contract;
 
-namespace Paperoni.AlbumProcessing.Storage;
+namespace Paperoni.Albums.Storage;
 
 public sealed record UploadedPageInput(
     Func<Stream> OpenStream,

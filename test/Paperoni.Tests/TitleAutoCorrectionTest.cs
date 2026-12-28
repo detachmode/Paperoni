@@ -1,4 +1,4 @@
-using Paperoni.AlbumProcessing.Scripting;
+using Paperoni.Worker.Scripting;
 
 namespace Paperoni.Tests;
 

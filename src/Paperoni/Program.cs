@@ -1,10 +1,9 @@
 using Paperoni;
 using Paperoni.Ai;
-using Paperoni.AlbumProcessing;
+using Paperoni.Albums;
 using Paperoni.Contract;
 using Paperoni.Diagnostics;
 using Paperoni.ImageProcessing;
-using Paperoni.Pdf;
 using Paperoni.Telegram;
 using Paperoni.Web;
 
@@ -30,17 +29,19 @@ var builder = Host.CreateApplicationBuilder(args);
 
 var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
 builder.Services.AddDiagnostics(builder.Configuration);
-builder.Services.AddAiService(builder.Configuration);
-builder.Services.AddImageProcessing(builder.Configuration);
-builder.Services.AddPdf();
-builder.Services.AddAlbumProcessor(builder.Configuration);
+builder.Services.AddAiSettings(builder.Configuration);
+builder.Services.AddImageProcessingSettings(builder.Configuration);
+builder.Services.AddSingleton<WorkerProcessSpawner>();
+builder.Services.AddAlbumQueueProcessor(
+    builder.Configuration,
+    sp => sp.GetRequiredService<WorkerProcessSpawner>().ProcessAlbumAsync);
 builder.Services.AddPaperoniTelegram(builder.Configuration);
 builder.Services.AddPaperoniWeb(builder.Configuration);
 builder.Services.AddPaperoniTelemetry(workingDir);
 
 using var host = builder.Build();
 
-await host.Services.ValidatePipelineScript();
+await WorkerProcessSpawner.ValidateScriptAsync();
 
 host.Run();
 return 0;

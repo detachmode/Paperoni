@@ -34,7 +34,7 @@ internal sealed class AlbumProcessor(
 
                     using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = item.AlbumId });
                     logger.ProcessingAlbum(item.IsRetry);
-                    success = await executeAlbum(item, () => queue.PendingCount, stoppingToken);
+                    success = await executeAlbum(item, queue.PendingCount, stoppingToken);
                 });
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

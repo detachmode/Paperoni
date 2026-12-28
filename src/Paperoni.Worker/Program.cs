@@ -13,30 +13,28 @@ using Paperoni.Telegram;
 using Paperoni.Worker;
 using Paperoni.Worker.Processing;
 
-if (args.Length == 0)
+return args switch
 {
-    Console.Error.WriteLine("Usage: Paperoni.Worker <validate-script | process-album <id> [--retry] [--pending N]>");
-    return 1;
-}
-
-return args[0] switch
-{
-    "validate-script" => await RunValidateScriptAsync(args[1..]),
-    "process-album" => await RunProcessAlbumAsync(args[1..]),
-    _ => UnknownCommand(args[0])
+    ["validate-script"] => await RunValidateScriptAsync(),
+    ["process-album", var idArg, var pendingArg, var retryArg]
+        when int.TryParse(idArg, out var albumId)
+             && int.TryParse(pendingArg, out var pendingCount)
+             && bool.TryParse(retryArg, out var isRetry)
+        => await RunProcessAlbumAsync(albumId, pendingCount, isRetry),
+    _ => PrintUsage()
 };
 
-static int UnknownCommand(string command)
+static int PrintUsage()
 {
-    Console.Error.WriteLine($"Unknown worker command: {command}");
+    Console.Error.WriteLine("Usage: Paperoni.Worker <validate-script | process-album <id> <pending> <isRetry>>");
     return 1;
 }
 
-static async Task<int> RunValidateScriptAsync(string[] args)
+static async Task<int> RunValidateScriptAsync()
 {
     try
     {
-        var builder = Host.CreateApplicationBuilder(args);
+        var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
         builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
         builder.Services.AddAiService(builder.Configuration);
@@ -53,22 +51,9 @@ static async Task<int> RunValidateScriptAsync(string[] args)
     }
 }
 
-static async Task<int> RunProcessAlbumAsync(string[] args)
+static async Task<int> RunProcessAlbumAsync(int albumId, int pendingCount, bool isRetry)
 {
-    if (args.Length == 0 || !int.TryParse(args[0], out var albumId))
-    {
-        Console.Error.WriteLine("Missing or invalid album ID.");
-        return 1;
-    }
-
-    var isRetry = args.Contains("--retry");
-    var pendingIndex = Array.IndexOf(args, "--pending");
-    var pendingCount = pendingIndex >= 0 && pendingIndex + 1 < args.Length
-                       && int.TryParse(args[pendingIndex + 1], out var parsedPending)
-        ? parsedPending
-        : 0;
-
-    var builder = Host.CreateApplicationBuilder(args);
+    var builder = Host.CreateApplicationBuilder();
     var workingDir = builder.Services.AddPaperoniWorkingDirectory(builder.Configuration);
     builder.Services.AddDiagnostics(builder.Configuration);
     builder.Services.AddAiService(builder.Configuration);
@@ -101,7 +86,7 @@ static async Task<int> RunProcessAlbumAsync(string[] args)
         {
             scope.SetTag("isRetry", isRetry);
             using var _ = logger.BeginScope(new Dictionary<string, object> { ["AlbumId"] = albumId });
-            success = await runner.RunAsync(new WorkItem(albumId, isRetry), () => pendingCount, CancellationToken.None);
+            success = await runner.RunAsync(new WorkItem(albumId, isRetry), pendingCount, CancellationToken.None);
         });
     }
     catch (Exception ex)

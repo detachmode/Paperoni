@@ -20,7 +20,7 @@ internal sealed class AlbumWorkRunner(
     ILogger<AlbumWorkRunner> logger,
     AlbumProcessingSettings settings)
 {
-    public async Task<bool> RunAsync(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken)
+    public async Task<bool> RunAsync(WorkItem item, int pendingCount, CancellationToken stoppingToken)
     {
         var albumId = item.AlbumId;
         var progress = new AlbumProgress(workingDirectory.GetAlbumDirectory(albumId));
@@ -34,16 +34,16 @@ internal sealed class AlbumWorkRunner(
                 if (!retry.IsValid)
                 {
                     await FailAsync(albumId, retry.ErrorMessage ?? $"Unknown AlbumId {albumId} for retry.",
-                        progress, getPendingCount);
+                        progress, pendingCount);
                     return false;
                 }
 
                 previousName = retry.PreviousName;
             }
 
-            var result = await RunAiSummaryAsync(albumId, progress, getPendingCount, stoppingToken);
-            await RunPdfCreationAsync(albumId, progress, getPendingCount, stoppingToken);
-            await PublishAsync(albumId, result, previousName, progress, getPendingCount, stoppingToken);
+            var result = await RunAiSummaryAsync(albumId, progress, pendingCount, stoppingToken);
+            await RunPdfCreationAsync(albumId, progress, pendingCount, stoppingToken);
+            await PublishAsync(albumId, result, previousName, progress, pendingCount, stoppingToken);
 
             await notifications.SetReaction(albumId, "👏");
             var durationText = progress.Complete();
@@ -59,7 +59,7 @@ internal sealed class AlbumWorkRunner(
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.AlbumProcessingFailed(e, albumId);
-            await FailAsync(albumId, e.Message, progress, getPendingCount);
+            await FailAsync(albumId, e.Message, progress, pendingCount);
             return false;
         }
     }
@@ -89,17 +89,17 @@ internal sealed class AlbumWorkRunner(
     }
 
     private async Task<AlbumAiResult> RunAiSummaryAsync(
-        int albumId, AlbumProgress progress, Func<int> getPendingCount, CancellationToken stoppingToken)
+        int albumId, AlbumProgress progress, int pendingCount, CancellationToken stoppingToken)
     {
         logger.AiSummaryStarting();
         progress.Start(AlbumStepId.Ai, "AI is reading document...");
-        await notifications.UpdateDashboard(albumId, "🤖 AI is reading ..", getPendingCount());
+        await notifications.UpdateDashboard(albumId, "🤖 AI is reading ..", pendingCount);
 
         var result = await aiPipeline.RunAsync(albumId,
             desc =>
             {
                 progress.Update(desc);
-                return notifications.UpdateDashboard(albumId, desc, getPendingCount());
+                return notifications.UpdateDashboard(albumId, desc, pendingCount);
             },
             stoppingToken);
 
@@ -109,17 +109,17 @@ internal sealed class AlbumWorkRunner(
     }
 
     private async Task RunPdfCreationAsync(
-        int albumId, AlbumProgress progress, Func<int> getPendingCount, CancellationToken stoppingToken)
+        int albumId, AlbumProgress progress, int pendingCount, CancellationToken stoppingToken)
     {
         logger.PdfCreationStarting();
         progress.Start(AlbumStepId.Pdf, "Creating PDF...");
-        await notifications.UpdateDashboard(albumId, "📄 Creating PDF ..", getPendingCount());
+        await notifications.UpdateDashboard(albumId, "📄 Creating PDF ..", pendingCount);
 
         await pdfCreator.CreatePdf(albumId,
             status =>
             {
                 progress.Update(status);
-                return notifications.UpdateDashboard(albumId, status, getPendingCount());
+                return notifications.UpdateDashboard(albumId, status, pendingCount);
             },
             stoppingToken);
 
@@ -129,7 +129,7 @@ internal sealed class AlbumWorkRunner(
 
     private async Task PublishAsync(
         int albumId, AlbumAiResult result, string? previousName, AlbumProgress progress,
-        Func<int> getPendingCount, CancellationToken stoppingToken)
+        int pendingCount, CancellationToken stoppingToken)
     {
         if (previousName is not null)
         {
@@ -140,7 +140,7 @@ internal sealed class AlbumWorkRunner(
 
         logger.PublishingMarkdown();
         progress.Start(AlbumStepId.Publish, "Publishing PDF and Markdown...");
-        await notifications.UpdateDashboard(albumId, "📤 Publishing..", getPendingCount());
+        await notifications.UpdateDashboard(albumId, "📤 Publishing..", pendingCount);
 
         await markdownPublisher.PublishStringAsync(result.FormattedContent, result.Filename, stoppingToken);
 
@@ -155,11 +155,11 @@ internal sealed class AlbumWorkRunner(
     }
 
     private async Task FailAsync(
-        int albumId, string errorMessage, AlbumProgress progress, Func<int> getPendingCount)
+        int albumId, string errorMessage, AlbumProgress progress, int pendingCount)
     {
         progress.Fail(errorMessage);
         await notifications.ReplyError(albumId, errorMessage);
-        await notifications.UpdateDashboard(albumId, $"❌ Failed: {errorMessage}", getPendingCount());
+        await notifications.UpdateDashboard(albumId, $"❌ Failed: {errorMessage}", pendingCount);
     }
 
     private sealed class AlbumProgress(string albumDir)

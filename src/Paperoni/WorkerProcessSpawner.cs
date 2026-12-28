@@ -25,23 +25,12 @@ internal sealed class WorkerProcessSpawner(ILogger<WorkerProcessSpawner> logger)
 
     public async Task<bool> ProcessAlbumAsync(
         WorkItem item,
-        Func<int> getPendingCount,
+        int pendingCount,
         CancellationToken stoppingToken)
     {
-        var args = new List<string>
-        {
-            "process-album",
-            item.AlbumId.ToString(),
-            "--pending",
-            getPendingCount().ToString()
-        };
-
-        if (item.IsRetry)
-        {
-            args.Add("--retry");
-        }
-
-        var exitCode = await RunAsync(args, stoppingToken);
+        var exitCode = await RunAsync(
+            ["process-album", item.AlbumId.ToString(), pendingCount.ToString(), item.IsRetry.ToString()],
+            stoppingToken);
         if (exitCode != 0)
         {
             logger.LogWarning("Worker subprocess for album {AlbumId} exited with code {ExitCode}",

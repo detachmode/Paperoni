@@ -4,6 +4,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Paperoni.Contract;
 
+/// <summary>
+/// Shared class so different modules can interact with each other. For example telegram bot listener can queue a album
+/// </summary>
 public class AlbumQueue
 {
     private readonly ConcurrentDictionary<int, AlbumStatus> _active = new();

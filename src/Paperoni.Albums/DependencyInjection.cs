@@ -11,7 +11,7 @@ namespace Paperoni.Albums;
 ///     Executes a single queued album. In production the daemon wires <c>WorkerProcessSpawner.ProcessAlbumAsync</c>
 ///     so work runs in an isolated child process; in-process tests wire <c>AlbumWorkRunner.RunAsync</c> directly.
 /// </summary>
-public delegate Task<bool> AlbumExecutor(WorkItem item, Func<int> getPendingCount, CancellationToken stoppingToken);
+public delegate Task<bool> AlbumExecutor(WorkItem item, int pendingCount, CancellationToken stoppingToken);
 
 /// <summary>
 ///     DI registrations for the lightweight shared album library (storage, catalog, queue consumer, and

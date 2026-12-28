@@ -52,7 +52,7 @@ public class ScriptLoader(ILoggerFactory loggerFactory) : IScriptLoader
 
             var scriptOptions = ScriptOptions.Default
                 .WithImports("System", "System.Collections.Generic", "System.Linq", "System.ComponentModel",
-                    "Microsoft.Extensions.Logging", "Paperoni.AlbumProcessing.Scripting")
+                    "Microsoft.Extensions.Logging", "Paperoni.AlbumProcessing.Scripting", "Paperoni.Contract")
                 .WithReferences(assemblyPaths);
             field = scriptOptions;
 
